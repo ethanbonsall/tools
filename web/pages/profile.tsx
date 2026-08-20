@@ -4,9 +4,19 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import { ArrowLeft, LogOut } from "lucide-react";
 import AppNav from "@/components/tools/AppNav";
+import { ProfileSkeleton } from "@/components/tools/Skeleton";
 import { signOut, useRequireAuth } from "@/lib/auth";
 import { useAppearance } from "@/context/themecontext";
-import { DEFAULT_APPEARANCE } from "@/lib/appearance";
+import {
+  APPEARANCE_PRESETS,
+  DEFAULT_APPEARANCE,
+  matchingPresetId,
+} from "@/lib/appearance";
+import {
+  patchUserCache,
+  readUserCache,
+  syncUserFromServer,
+} from "@/lib/userCache";
 import { supabase } from "@/lib/supabaseClient";
 
 export default function ProfilePage() {
@@ -22,14 +32,23 @@ export default function ProfilePage() {
   useEffect(() => {
     if (!userId || !user) return;
     setEmail(user.email ?? "");
-    (async () => {
-      const { data } = await supabase
-        .from("users")
-        .select("username,email")
-        .eq("user_id", userId)
-        .maybeSingle();
-      if (data?.username) setUsername(data.username);
-      if (data?.email) setEmail(data.email);
+
+    const cached = readUserCache(userId);
+    if (cached) {
+      if (cached.username) setUsername(cached.username);
+      if (cached.email) setEmail(cached.email);
+      return;
+    }
+
+    void (async () => {
+      try {
+        const snap = await syncUserFromServer(userId);
+        if (snap.username) setUsername(snap.username);
+        if (snap.email) setEmail(snap.email);
+        else if (user.email) setEmail(user.email);
+      } catch {
+        /* ignore */
+      }
     })();
   }, [userId, user]);
 
@@ -39,17 +58,22 @@ export default function ProfilePage() {
     setSaving(true);
     setErr(null);
     setMsg(null);
+    const nextUsername = username.trim() || null;
+    const nextEmail = email.trim() || user?.email || null;
     const { error } = await supabase.from("users").upsert(
       {
         user_id: userId,
-        username: username.trim() || null,
-        email: email.trim() || user?.email || null,
+        username: nextUsername,
+        email: nextEmail,
       },
       { onConflict: "user_id" }
     );
     setSaving(false);
     if (error) setErr(error.message);
-    else setMsg("Saved");
+    else {
+      patchUserCache(userId, { username: nextUsername, email: nextEmail });
+      setMsg("Saved");
+    }
   }
 
   async function handleSignOut() {
@@ -58,11 +82,7 @@ export default function ProfilePage() {
   }
 
   if (loading) {
-    return (
-      <div className="dashboard-shell flex min-h-screen items-center justify-center text-muted">
-        …
-      </div>
-    );
+    return <ProfileSkeleton />;
   }
 
   return (
@@ -120,7 +140,48 @@ export default function ProfilePage() {
             Appearance
           </h2>
 
-          <div className="grid grid-cols-3 gap-4">
+          <div>
+            <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">
+              Preset
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {APPEARANCE_PRESETS.map((preset) => {
+                const active = matchingPresetId(appearance) === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setAppearance({ ...preset.colors })}
+                    className={[
+                      "rounded-xl border px-3 py-3 text-left transition",
+                      active
+                        ? "border-mint bg-mint/10 text-ink"
+                        : "border-line text-muted hover:text-ink",
+                    ].join(" ")}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="h-4 w-4 rounded-full border border-line"
+                        style={{ background: preset.colors.background }}
+                      />
+                      <span
+                        className="h-4 w-4 rounded-full border border-line"
+                        style={{ background: preset.colors.boxes }}
+                      />
+                      <span
+                        className="h-4 w-4 rounded-full"
+                        style={{ background: preset.colors.accent }}
+                      />
+                      <span className="text-sm font-medium text-ink">{preset.label}</span>
+                    </div>
+                    <div className="mt-1 text-xs text-muted">{preset.description}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <label className="flex flex-col items-center gap-2">
               <span className="text-[10px] uppercase tracking-wide text-muted">Background</span>
               <input
@@ -148,6 +209,15 @@ export default function ProfilePage() {
                 className="h-12 w-12 cursor-pointer rounded-full border border-line bg-transparent p-0.5"
               />
             </label>
+            <label className="flex flex-col items-center gap-2">
+              <span className="text-[10px] uppercase tracking-wide text-muted">Boxes</span>
+              <input
+                type="color"
+                value={appearance.boxes}
+                onChange={(e) => setAppearance({ boxes: e.target.value })}
+                className="h-12 w-12 cursor-pointer rounded-full border border-line bg-transparent p-0.5"
+              />
+            </label>
           </div>
 
           <div
@@ -159,11 +229,19 @@ export default function ProfilePage() {
             }}
           >
             <div className="text-xs opacity-60">Preview</div>
-            <div className="mt-1 font-display text-lg font-semibold">Ethan&apos;s Tools</div>
             <div
-              className="mt-3 h-1.5 w-2/3 rounded-full"
-              style={{ background: appearance.accent }}
-            />
+              className="mt-3 rounded-lg border p-3"
+              style={{
+                background: appearance.boxes,
+                borderColor: appearance.accent + "66",
+              }}
+            >
+              <div className="font-display text-lg font-semibold">Ethan&apos;s Tools</div>
+              <div
+                className="mt-3 h-1.5 w-2/3 rounded-full"
+                style={{ background: appearance.accent }}
+              />
+            </div>
           </div>
 
           <button

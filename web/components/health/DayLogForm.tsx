@@ -39,7 +39,7 @@ function MealBlock({
   }
 
   return (
-    <div className="rounded-xl border border-line bg-paper/40 p-3">
+    <div className="rounded-xl border border-line bg-paper p-3">
       <div className="mb-2 flex min-h-[30px] items-center justify-between gap-2">
         <h3 className="text-sm font-semibold tracking-wide">{title}</h3>
         {showEnergy ? (
@@ -210,7 +210,7 @@ export default function DayLogForm({
         </div>
 
         <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-line bg-paper/40 p-3">
+          <div className="rounded-xl border border-line bg-paper p-3">
             <label className="mb-1.5 block text-sm font-semibold">Overall mood</label>
             <select
               value={draft.mood}
@@ -224,14 +224,14 @@ export default function DayLogForm({
               ))}
             </select>
           </div>
-          <div className="rounded-xl border border-line bg-paper/40 p-3">
+          <div className="rounded-xl border border-line bg-paper p-3">
             <label className="mb-1.5 block text-sm font-semibold">Overall energy</label>
             <div className="flex h-[34px] items-center rounded-lg border border-line bg-surface px-3 text-sm tabular-nums text-ink">
               {overallEnergy != null ? `${overallEnergy} / 5` : "—"}
               <span className="ml-2 text-xs text-muted">avg of meals</span>
             </div>
           </div>
-          <div className="rounded-xl border border-line bg-paper/40 p-3">
+          <div className="rounded-xl border border-line bg-paper p-3">
             <label className="mb-1.5 block text-sm font-semibold">Weight</label>
             <input
               type="number"
@@ -244,7 +244,7 @@ export default function DayLogForm({
           </div>
         </div>
 
-        <div className="rounded-xl border border-line bg-paper/40 p-3">
+        <div className="rounded-xl border border-line bg-paper p-3">
           <label className="mb-1.5 block text-sm font-semibold">Sleep (hours)</label>
           <input
             type="number"
@@ -258,7 +258,7 @@ export default function DayLogForm({
           />
         </div>
 
-        <div className="rounded-xl border border-line bg-paper/40 p-3">
+        <div className="rounded-xl border border-line bg-paper p-3">
           <div className="mb-2 flex items-center justify-between">
             <h3 className="text-sm font-semibold">Exercise</h3>
             <button

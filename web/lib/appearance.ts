@@ -3,9 +3,20 @@ export const DEFAULT_APPEARANCE = {
   background: "#0a0a0a",
   accent: "#5eead4",
   text: "#f4f4f5",
+  boxes: "#1f1f1f",
   /** true = stacked days on mobile; false = horizontal scroll */
   mobile: true,
   /** true = side-by-side days on desktop; false = horizontal scroll */
+  desktop: true,
+};
+
+/** Light preset: pale canvas, slate text, blue accent, white boxes */
+export const LIGHT_APPEARANCE = {
+  background: "#f4f7fb",
+  accent: "#3b82f6",
+  text: "#0f172a",
+  boxes: "#ffffff",
+  mobile: true,
   desktop: true,
 };
 
@@ -13,14 +24,98 @@ export type Appearance = {
   background: string;
   accent: string;
   text: string;
+  boxes: string;
   mobile: boolean;
   desktop: boolean;
 };
+
+export type AppearancePresetId = "dark" | "light";
+
+export type AppearanceColors = Pick<
+  Appearance,
+  "background" | "accent" | "text" | "boxes"
+>;
+
+export const APPEARANCE_PRESETS: {
+  id: AppearancePresetId;
+  label: string;
+  description: string;
+  colors: AppearanceColors;
+}[] = [
+  {
+    id: "dark",
+    label: "Dark",
+    description: "Black canvas, mint accent",
+    colors: {
+      background: DEFAULT_APPEARANCE.background,
+      accent: DEFAULT_APPEARANCE.accent,
+      text: DEFAULT_APPEARANCE.text,
+      boxes: DEFAULT_APPEARANCE.boxes,
+    },
+  },
+  {
+    id: "light",
+    label: "Light",
+    description: "Soft paper, blue accent",
+    colors: {
+      background: LIGHT_APPEARANCE.background,
+      accent: LIGHT_APPEARANCE.accent,
+      text: LIGHT_APPEARANCE.text,
+      boxes: LIGHT_APPEARANCE.boxes,
+    },
+  },
+];
+
+export function matchingPresetId(a: AppearanceColors): AppearancePresetId | null {
+  for (const preset of APPEARANCE_PRESETS) {
+    if (
+      a.background.toLowerCase() === preset.colors.background.toLowerCase() &&
+      a.accent.toLowerCase() === preset.colors.accent.toLowerCase() &&
+      a.text.toLowerCase() === preset.colors.text.toLowerCase() &&
+      a.boxes.toLowerCase() === preset.colors.boxes.toLowerCase()
+    ) {
+      return preset.id;
+    }
+  }
+  return null;
+}
+
+function hexLuminance(hex: string): number {
+  const cleaned = hex.replace("#", "").trim();
+  const full =
+    cleaned.length === 3
+      ? cleaned
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : cleaned;
+  const n = parseInt(full, 16);
+  if (Number.isNaN(n) || full.length !== 6) return 0;
+  const r = ((n >> 16) & 255) / 255;
+  const g = ((n >> 8) & 255) / 255;
+  const b = (n & 255) / 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function isLightAppearance(a: Pick<Appearance, "background">): boolean {
+  return hexLuminance(a.background) > 0.55;
+}
+
+/** Fallback box color when migrating older prefs without an explicit boxes value */
+export function defaultBoxesForBackground(background: string): string {
+  if (isLightAppearance({ background })) {
+    return hexLuminance(background) > 0.9
+      ? mixToward(background, false, 0.06)
+      : "#ffffff";
+  }
+  return mixToward(background, true, 0.12);
+}
 
 export type UserAppearanceRow = {
   color?: string | null;
   text?: string | null;
   accent?: string | null;
+  boxes?: string | null;
   mobile?: boolean | null;
   desktop?: boolean | null;
 };
@@ -34,10 +129,12 @@ function asBool(v: unknown, fallback: boolean) {
 
 export function appearanceFromRow(row: UserAppearanceRow | null | undefined): Appearance {
   if (!row) return { ...DEFAULT_APPEARANCE };
+  const background = row.color || DEFAULT_APPEARANCE.background;
   return {
-    background: row.color || DEFAULT_APPEARANCE.background,
+    background,
     text: row.text || DEFAULT_APPEARANCE.text,
     accent: row.accent || DEFAULT_APPEARANCE.accent,
+    boxes: row.boxes || defaultBoxesForBackground(background),
     mobile: asBool(row.mobile, DEFAULT_APPEARANCE.mobile),
     desktop: asBool(row.desktop, DEFAULT_APPEARANCE.desktop),
   };
@@ -48,6 +145,7 @@ export function appearanceToRow(a: Appearance): UserAppearanceRow {
     color: a.background,
     text: a.text,
     accent: a.accent,
+    boxes: a.boxes,
     mobile: a.mobile,
     desktop: a.desktop,
   };
@@ -71,10 +169,12 @@ export function loadAppearance(): Appearance {
       mobile = true;
       desktop = true;
     }
+    const background = parsed.background || DEFAULT_APPEARANCE.background;
     return {
-      background: parsed.background || DEFAULT_APPEARANCE.background,
+      background,
       accent: parsed.accent || DEFAULT_APPEARANCE.accent,
       text: parsed.text || DEFAULT_APPEARANCE.text,
+      boxes: parsed.boxes || defaultBoxesForBackground(background),
       mobile,
       desktop,
     };
@@ -147,13 +247,14 @@ function mixToward(hex: string, towardWhite: boolean, amount: number): string {
 
 export function applyAppearance(a: Appearance) {
   const root = document.documentElement;
+  const light = isLightAppearance(a);
   const bg = hexToHslChannels(a.background);
   const accent = hexToHslChannels(a.accent);
   const text = hexToHslChannels(a.text);
-  const surfaceHex = mixToward(a.background, true, 0.06);
-  const lineHex = mixToward(a.text, false, 0.65);
-  const mutedHex = mixToward(a.text, false, 0.35);
-  const softHex = mixToward(a.accent, false, 0.75);
+  const surface = hexToHslChannels(a.boxes);
+  const lineHex = mixToward(a.text, light, light ? 0.68 : 0.6);
+  const mutedHex = mixToward(a.text, light, light ? 0.4 : 0.35);
+  const softHex = mixToward(a.accent, light, light ? 0.88 : 0.75);
 
   root.style.setProperty("--paper", bg);
   root.style.setProperty("--background", bg);
@@ -163,12 +264,12 @@ export function applyAppearance(a: Appearance) {
   root.style.setProperty("--primary", accent);
   root.style.setProperty("--accent", accent);
   root.style.setProperty("--pop", accent);
-  root.style.setProperty("--surface", hexToHslChannels(surfaceHex));
-  root.style.setProperty("--secondary", hexToHslChannels(surfaceHex));
+  root.style.setProperty("--surface", surface);
+  root.style.setProperty("--secondary", surface);
   root.style.setProperty("--line", hexToHslChannels(lineHex));
   root.style.setProperty("--muted", hexToHslChannels(mutedHex));
   root.style.setProperty("--mint-soft", hexToHslChannels(softHex));
   root.style.setProperty("--reverse", bg);
   root.style.setProperty("--scroll", a.accent + "66");
-  root.style.setProperty("color-scheme", "dark");
+  root.style.setProperty("color-scheme", light ? "light" : "dark");
 }

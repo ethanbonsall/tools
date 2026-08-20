@@ -21,21 +21,17 @@ import { CSS } from "@dnd-kit/utilities";
 import Head from "next/head";
 import { Minus } from "lucide-react";
 import AppNav from "@/components/tools/AppNav";
+import { TodoSkeleton } from "@/components/tools/Skeleton";
 import { useAppearance } from "@/context/themecontext";
-import { supabase } from "@/lib/supabaseClient";
 import { useRequireAuth } from "@/lib/auth";
-
-type TodoRow = {
-  id: number;
-  created_at: string;
-  task_date: string | null;
-  priority: number;
-  due_date: string | null;
-  title: string;
-  content: string | null;
-  user_id: string;
-  completed: boolean;
-};
+import { supabase } from "@/lib/supabaseClient";
+import {
+  type TodoRow,
+  patchTodosCache,
+  readTodosCache,
+  splitTodosForWeek,
+  syncTodosFromServer,
+} from "@/lib/todoCache";
 
 const BACKLOG_ID = "day:backlog";
 
@@ -370,38 +366,41 @@ export default function WeekTodoCalendarPage() {
     [backlog, showCompleted]
   );
 
-  async function loadData() {
+  function applyTodos(all: TodoRow[]) {
+    const { week, backlog: undated } = splitTodosForWeek(
+      all,
+      rangeStartISO,
+      rangeEndISOExclusive
+    );
+    setTodos(week);
+    setBacklog(undated);
+  }
+
+  function updateTodosCache(mutator: (all: TodoRow[]) => TodoRow[]) {
     if (!userId) return;
-    setLoading(true);
+    const prev = readTodosCache(userId)?.todos ?? [...todos, ...backlog];
+    patchTodosCache(userId, mutator(prev));
+  }
+
+  async function loadData(opts?: { force?: boolean }) {
+    if (!userId) return;
+    const force = Boolean(opts?.force);
+    const cached = readTodosCache(userId);
+
+    if (cached && !force) {
+      applyTodos(cached.todos);
+      setLoading(false);
+      return;
+    }
+
+    if (!cached) setLoading(true);
     setErrMsg(null);
     try {
-      const [weekRes, backlogRes] = await Promise.all([
-        supabase
-          .from("todos")
-          .select(
-            "id,created_at,task_date,priority,due_date,title,content,user_id,completed"
-          )
-          .eq("user_id", userId)
-          .gte("task_date", rangeStartISO)
-          .lt("task_date", rangeEndISOExclusive)
-          .order("task_date", { ascending: true })
-          .order("priority", { ascending: true }),
-        supabase
-          .from("todos")
-          .select(
-            "id,created_at,task_date,priority,due_date,title,content,user_id,completed"
-          )
-          .eq("user_id", userId)
-          .is("task_date", null)
-          .order("priority", { ascending: true }),
-      ]);
-
-      if (weekRes.error) throw weekRes.error;
-      if (backlogRes.error) throw backlogRes.error;
-      setTodos((weekRes.data ?? []) as TodoRow[]);
-      setBacklog((backlogRes.data ?? []) as TodoRow[]);
+      const snap = await syncTodosFromServer(userId);
+      applyTodos(snap.todos);
     } catch (e: any) {
-      setErrMsg(e?.message ?? "Failed to load todos.");
+      if (!cached) setErrMsg(e?.message ?? "Failed to load todos.");
+      else applyTodos(cached.todos);
     } finally {
       setLoading(false);
     }
@@ -449,9 +448,14 @@ export default function WeekTodoCalendarPage() {
         );
       if (todo.task_date === null) setBacklog(updater);
       else setTodos(updater);
+      updateTodosCache((all) =>
+        all.map((t) =>
+          t.id === todo.id ? { ...t, completed: !t.completed } : t
+        )
+      );
     } catch (e: any) {
       setErrMsg(e?.message ?? "Failed to toggle completion.");
-      await loadData();
+      await loadData({ force: true });
     }
   }
 
@@ -490,6 +494,17 @@ export default function WeekTodoCalendarPage() {
         })
     );
     setBacklog((prev) => [...prev, moved]);
+    updateTodosCache((all) => {
+      const without = all.filter((t) => t.id !== todo.id);
+      return [
+        ...without.map((t) => {
+          if (t.task_date !== fromDay) return t;
+          const found = remaining.find((x) => x.id === t.id);
+          return found ? { ...t, priority: found.priority } : t;
+        }),
+        moved,
+      ];
+    });
 
     try {
       await persistDayPriorities(fromDay, remaining);
@@ -499,7 +514,7 @@ export default function WeekTodoCalendarPage() {
         .eq("id", todo.id);
     } catch (e: any) {
       setErrMsg(e?.message ?? "Failed to move to backlog.");
-      await loadData();
+      await loadData({ force: true });
     }
   }
 
@@ -542,7 +557,7 @@ export default function WeekTodoCalendarPage() {
           .update(patch)
           .eq("id", editing.id);
         if (error) throw error;
-        await loadData();
+        await loadData({ force: true });
       } else {
         const nextPriority =
           taskDate === null
@@ -572,13 +587,14 @@ export default function WeekTodoCalendarPage() {
           const row = data as TodoRow;
           if (row.task_date === null) setBacklog((prev) => [...prev, row]);
           else setTodos((prev) => [...prev, row]);
+          updateTodosCache((all) => [...all, row]);
         }
       }
 
       setModalOpen(false);
     } catch (e: any) {
       setErrMsg(e?.message ?? "Save failed.");
-      await loadData();
+      await loadData({ force: true });
     } finally {
       setSaving(false);
     }
@@ -593,9 +609,10 @@ export default function WeekTodoCalendarPage() {
       } else {
         setTodos((prev) => prev.filter((t) => t.id !== todo.id));
       }
+      updateTodosCache((all) => all.filter((t) => t.id !== todo.id));
     } catch (e: any) {
       setErrMsg(e?.message ?? "Delete failed.");
-      await loadData();
+      await loadData({ force: true });
     }
   }
 
@@ -675,9 +692,15 @@ export default function WeekTodoCalendarPage() {
       }
       try {
         await persistDayPriorities(dayISO, moved);
+        updateTodosCache((all) => {
+          const others = all.filter((t) =>
+            fromKey === "backlog" ? t.task_date != null : t.task_date !== fromKey
+          );
+          return [...others, ...moved];
+        });
       } catch (e: any) {
         setErrMsg(e?.message ?? "Reorder failed.");
-        await loadData();
+        await loadData({ force: true });
       }
       return;
     }
@@ -747,9 +770,27 @@ export default function WeekTodoCalendarPage() {
         newFrom
       );
       await persistDayPriorities(toDate, newTo);
+      updateTodosCache((all) => {
+        const fromISO = fromKey === "backlog" ? null : fromKey;
+        const others = all.filter((t) => {
+          if (t.id === dragged.id) return false;
+          if (fromISO === null) {
+            if (t.task_date == null) return false;
+          } else if (t.task_date === fromISO) {
+            return false;
+          }
+          if (toDate === null) {
+            if (t.task_date == null) return false;
+          } else if (t.task_date === toDate) {
+            return false;
+          }
+          return true;
+        });
+        return [...others, ...newFrom, ...newTo];
+      });
     } catch (e: any) {
       setErrMsg(e?.message ?? "Move failed.");
-      await loadData();
+      await loadData({ force: true });
     }
   }
 
@@ -763,12 +804,8 @@ export default function WeekTodoCalendarPage() {
     return `${prettyMD(weekStart)} – ${prettyMD(end)}, ${end.getFullYear()}`;
   }, [weekStart]);
 
-  if (authLoading) {
-    return (
-      <div className="dashboard-shell flex min-h-screen items-center justify-center text-muted">
-        …
-      </div>
-    );
+  if (authLoading || (loading && todos.length === 0 && backlog.length === 0)) {
+    return <TodoSkeleton />;
   }
 
   return (
@@ -941,7 +978,7 @@ export default function WeekTodoCalendarPage() {
                 {showCompleted ? "Hide" : "Show"} Completed
               </button>
               <button
-                onClick={loadData}
+                onClick={() => loadData({ force: true })}
                 className="rounded-xl border border-line bg-surface px-3 py-2 text-sm hover:bg-paper"
                 type="button"
               >

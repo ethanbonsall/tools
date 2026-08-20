@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import type { User, AuthError } from "@supabase/supabase-js";
+import { clearAllAppCaches } from "@/lib/appCache";
 import { supabase } from "@/lib/supabaseClient";
-import { clearAllAppCaches } from "@/lib/financeCache";
+import { warmAppCaches } from "@/lib/warmCaches";
 
 export function useRequireAuth() {
   const router = useRouter();
@@ -36,6 +37,9 @@ export function useRequireAuth() {
       } else {
         setUser(session.user);
         setLoading(false);
+        if (event === "SIGNED_IN") {
+          void warmAppCaches(session.user.id);
+        }
       }
     });
 
@@ -72,6 +76,9 @@ export function useOptionalAuth() {
       if (event === "SIGNED_OUT") clearAllAppCaches();
       setUser(session?.user ?? null);
       setLoading(false);
+      if (event === "SIGNED_IN" && session?.user) {
+        void warmAppCaches(session.user.id);
+      }
     });
 
     return () => {
@@ -87,7 +94,7 @@ export function useOptionalAuth() {
 export async function signInWithIdentifier(
   identifier: string,
   password: string
-): Promise<{ error: AuthError | Error | null }> {
+): Promise<{ error: AuthError | Error | null; userId?: string }> {
   const cleaned = identifier.trim();
   if (!cleaned) {
     return { error: new Error("Enter your email or username.") };
@@ -105,11 +112,17 @@ export async function signInWithIdentifier(
     email = data;
   }
 
-  const { error } = await supabase.auth.signInWithPassword({
+  const { data, error } = await supabase.auth.signInWithPassword({
     email,
     password,
   });
-  return { error: error ?? null };
+  if (error) return { error };
+  const userId = data.user?.id;
+  if (userId) {
+    // Prefetch everything before navigating so pages can paint from cache.
+    await warmAppCaches(userId);
+  }
+  return { error: null, userId };
 }
 
 export async function signOut() {

@@ -14,7 +14,7 @@ import { HeartPulse, LayoutGrid, ListTodo, User, Wallet } from "lucide-react";
 const LINKS = [
   { href: "/app", label: "Home", icon: LayoutGrid },
   { href: "/todo", label: "Todo", icon: ListTodo },
-  { href: "/finances", label: "Money", icon: Wallet },
+  { href: "/finances", label: "Finances", icon: Wallet },
   { href: "/health", label: "Health", icon: HeartPulse },
 ] as const;
 
@@ -210,7 +210,7 @@ function SlidingNav({
     <div
       ref={trackRef}
       className={clsx(
-        "relative flex touch-none select-none items-center gap-0.5 rounded-full border border-line/80 bg-surface/70 p-1 shadow-[inset_0_1px_0_hsl(var(--ink)/0.08)] backdrop-blur-xl",
+        "relative flex touch-none select-none items-center gap-0.5 rounded-full border border-line/80 bg-surface p-1 shadow-[inset_0_1px_0_hsl(var(--ink)/0.08)]",
         stretch ? "w-full" : "w-fit",
         className
       )}
@@ -290,7 +290,7 @@ export default function AppNav() {
             aria-label="Profile"
             draggable={false}
             className={clsx(
-              "flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface/70 text-muted backdrop-blur-xl transition hover:text-ink",
+              "flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-muted transition hover:text-ink",
               pathname === "/profile" && "text-mint ring-1 ring-mint/40"
             )}
           >

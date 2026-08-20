@@ -1,3 +1,4 @@
+import { FINANCE_CACHE_PREFIX } from "@/lib/appCache";
 import { supabase } from "@/lib/supabaseClient";
 import type {
   Account,
@@ -7,8 +8,9 @@ import type {
 } from "@/lib/finance";
 import { materializeRecurring, migrateLegacyFinance, toISODate } from "@/lib/finance";
 
-const FINANCE_PREFIX = "ethans-tools-finance:";
-const APP_CACHE_PREFIXES = [FINANCE_PREFIX] as const;
+export { clearAllAppCaches } from "@/lib/appCache";
+
+const FINANCE_PREFIX = FINANCE_CACHE_PREFIX;
 
 export type FinanceSnapshot = {
   userId: string;
@@ -70,22 +72,6 @@ export function clearFinanceCache(userId?: string) {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k?.startsWith(FINANCE_PREFIX)) keys.push(k);
-    }
-    keys.forEach((k) => localStorage.removeItem(k));
-  } catch {
-    /* ignore */
-  }
-}
-
-/** Clear all known app local caches (call on logout). */
-export function clearAllAppCaches() {
-  if (typeof window === "undefined") return;
-  try {
-    const keys: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (!k) continue;
-      if (APP_CACHE_PREFIXES.some((p) => k.startsWith(p))) keys.push(k);
     }
     keys.forEach((k) => localStorage.removeItem(k));
   } catch {

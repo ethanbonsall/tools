@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { FormEvent, useEffect, useState } from "react";
 import { DEFAULT_APPEARANCE, appearanceToRow } from "@/lib/appearance";
-import { supabase } from "@/lib/supabaseClient";
 import { useOptionalAuth } from "@/lib/auth";
+import { supabase } from "@/lib/supabaseClient";
+import { warmAppCaches } from "@/lib/warmCaches";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -52,6 +53,7 @@ export default function SignupPage() {
       if (insertErr) {
         await supabase.from("users").upsert(row, { onConflict: "user_id" });
       }
+      await warmAppCaches(authUserId);
     }
 
     setSaving(false);

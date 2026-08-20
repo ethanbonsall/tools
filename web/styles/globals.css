@@ -9,12 +9,12 @@
   --mint: 166 72% 65%;
   --mint-soft: 166 30% 14%;
   --muted: 240 5% 55%;
-  --surface: 0 0% 8%;
+  --surface: 0 0% 12%;
   --line: 240 4% 18%;
   --text: 240 5% 96%;
   --background: 0 0% 4%;
   --primary: 166 72% 65%;
-  --secondary: 0 0% 8%;
+  --secondary: 0 0% 12%;
   --accent: 166 72% 65%;
   --reverse: 0 0% 4%;
   --pop: 166 72% 65%;
@@ -98,7 +98,7 @@ button:active {
 }
 
 .panel {
-  @apply rounded-2xl border border-line bg-surface/80 backdrop-blur-sm;
+  @apply rounded-2xl border border-line bg-surface;
 }
 
 /* Apple-style liquid glass segmented control */

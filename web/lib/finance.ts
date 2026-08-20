@@ -21,11 +21,37 @@ export type RecurringRule = {
   interval_unit: "days" | "weeks" | "months" | "years";
   start_date: string;
   end_date: string | null;
+  /** Source account (money taken from). */
   account_id: number | null;
+  /** Destination account (money added to). */
+  to_account_id: number | null;
   counterparty: string | null;
   last_materialized_date: string | null;
   skip_dates: string[] | null;
 };
+
+/** Resolve from/to accounts, including legacy income stored only on account_id. */
+export function ruleAccounts(rule: RecurringRule): {
+  fromId: number | null;
+  toId: number | null;
+} {
+  if (rule.to_account_id != null) {
+    return { fromId: rule.account_id, toId: rule.to_account_id };
+  }
+  if (rule.is_income && rule.account_id != null) {
+    return { fromId: null, toId: rule.account_id };
+  }
+  return { fromId: rule.account_id, toId: null };
+}
+
+export function ruleFlow(
+  rule: RecurringRule
+): "income" | "expense" | "transfer" {
+  const { fromId, toId } = ruleAccounts(rule);
+  if (fromId != null && toId != null) return "transfer";
+  if (toId != null && fromId == null) return "income";
+  return "expense";
+}
 
 export type Transaction = {
   id: number;
@@ -85,6 +111,8 @@ export type UpcomingEvent = {
   name: string;
   amount: number;
   is_income: boolean;
+  /** Transfer between accounts — does not change net worth. */
+  is_transfer?: boolean;
   counterparty: string | null;
   source: "recurring" | "transaction";
   rule_id?: number;
@@ -153,6 +181,7 @@ export function listUpcomingEvents(
             name: override.name,
             amount: Number(override.amount) || 0,
             is_income: override.is_income,
+            is_transfer: false,
             counterparty: override.counterparty,
             source: "recurring",
             rule_id: rule.id,
@@ -160,12 +189,14 @@ export function listUpcomingEvents(
             amount_overridden: Boolean(override.detached),
           });
         } else {
+          const flow = ruleFlow(rule);
           events.push({
             key: `rule-${rule.id}-${cursor}`,
             date: cursor,
             name: rule.name,
             amount: Number(rule.amount) || 0,
-            is_income: rule.is_income,
+            is_income: flow === "income",
+            is_transfer: flow === "transfer",
             counterparty: rule.counterparty,
             source: "recurring",
             rule_id: rule.id,
@@ -227,7 +258,9 @@ export function withProjectedBalances(
 ): UpcomingEvent[] {
   let running = startingBalance;
   return events.map((ev) => {
-    running += ev.is_income ? ev.amount : -ev.amount;
+    if (!ev.is_transfer) {
+      running += ev.is_income ? ev.amount : -ev.amount;
+    }
     return { ...ev, balance_after: running };
   });
 }
@@ -258,28 +291,56 @@ export async function materializeRecurring(
 
       const skips = skipSet(rule);
       if (!skips.has(next)) {
-        const { data: existing } = await supabase
+        const { data: existingRows } = await supabase
           .from("transactions")
           .select("id")
           .eq("user_id", userId)
           .eq("recurring_rule_id", rule.id)
           .eq("date", next)
-          .maybeSingle();
+          .limit(1);
 
-        if (!existing) {
-          const { error: insErr } = await supabase.from("transactions").insert({
+        if (!existingRows?.length) {
+          const { fromId, toId } = ruleAccounts(rule);
+          const flow = ruleFlow(rule);
+          const base = {
             user_id: userId,
             name: rule.name,
             amount: rule.amount,
             date: next,
-            account_id: rule.account_id,
             counterparty: rule.counterparty,
-            is_income: rule.is_income,
             recurring_rule_id: rule.id,
             category: rule.category,
             detached: false,
-          });
-          if (insErr) throw insErr;
+          };
+
+          if (flow === "transfer" && fromId != null && toId != null) {
+            const { error: outErr } = await supabase.from("transactions").insert({
+              ...base,
+              account_id: fromId,
+              is_income: false,
+            });
+            if (outErr) throw outErr;
+            const { error: inErr } = await supabase.from("transactions").insert({
+              ...base,
+              account_id: toId,
+              is_income: true,
+            });
+            if (inErr) throw inErr;
+          } else if (flow === "income") {
+            const { error: insErr } = await supabase.from("transactions").insert({
+              ...base,
+              account_id: toId,
+              is_income: true,
+            });
+            if (insErr) throw insErr;
+          } else {
+            const { error: insErr } = await supabase.from("transactions").insert({
+              ...base,
+              account_id: fromId,
+              is_income: false,
+            });
+            if (insErr) throw insErr;
+          }
         }
       }
 
@@ -500,8 +561,8 @@ export function monthlyRuleCashflow(rules: RecurringRule[], today = toISODate())
       perMonth = (amt * 365) / 12 / (r.interval_every || 1);
     else if (r.interval_unit === "years")
       perMonth = amt / 12 / (r.interval_every || 1);
-    if (r.is_income) income += perMonth;
-    else expense += perMonth;
+    if (ruleFlow(r) === "income") income += perMonth;
+    else if (ruleFlow(r) === "expense") expense += perMonth;
   }
   return { income, expense, net: income - expense };
 }

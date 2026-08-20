@@ -2,6 +2,7 @@ import Head from "next/head";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, LayoutDashboard, UtensilsCrossed, X } from "lucide-react";
 import AppNav from "@/components/tools/AppNav";
+import { HealthSkeleton } from "@/components/tools/Skeleton";
 import CalendarPanel from "@/components/health/CalendarPanel";
 import DashboardPanel from "@/components/health/DashboardPanel";
 import DayLogForm from "@/components/health/DayLogForm";
@@ -21,18 +22,23 @@ import {
   addDays,
   buildDayDraft,
   emptyDayDraft,
-  endOfMonth,
   isWeightGoalHit,
   macroPercentTotal,
   macrosFromCaloriesAndPercents,
   monthGrid,
   parseDurationInput,
   parseISODate,
-  startOfMonth,
   toISODate,
   todayISO,
   weekGrid,
 } from "@/lib/health";
+import {
+  cacheCoversRange,
+  healthRangeForCursor,
+  readHealthCache,
+  syncHealthFromServer,
+  type HealthSnapshot,
+} from "@/lib/healthCache";
 import { supabase } from "@/lib/supabaseClient";
 
 const inputClass =
@@ -110,83 +116,62 @@ export default function HealthPage() {
   );
   const onboardPctTotal = macroPercentTotal(onboardPercents);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (opts?: { force?: boolean }) => {
     if (!userId) return;
-    const showSpinner = initialLoad.current;
-    if (showSpinner) setLoading(true);
+    const force = Boolean(opts?.force);
+    const needed = healthRangeForCursor(calCursor);
+    const cached = readHealthCache(userId);
+    const canPaint =
+      cached && cacheCoversRange(cached, needed.rangeStart, needed.rangeEnd);
+
+    function applySnap(snap: HealthSnapshot) {
+      setProfile(snap.profile);
+      setLogs(snap.logs);
+      setGoals(snap.goals);
+      setMeals(snap.meals);
+      setMealItems(snap.mealItems);
+      setExercises(snap.exercises);
+    }
+
+    if (canPaint && !force) {
+      applySnap(cached);
+      initialLoad.current = false;
+      setLoading(false);
+      return;
+    }
+
+    if (!canPaint && initialLoad.current) setLoading(true);
+
     setErr(null);
     try {
-      const trendStart = toISODate(addDays(new Date(), -90));
-      const calStart = toISODate(addDays(startOfMonth(calCursor), -7));
-      const rangeStart = trendStart < calStart ? trendStart : calStart;
-      const rangeEnd = toISODate(addDays(endOfMonth(calCursor), 14));
-
-      const [p, l, g] = await Promise.all([
-        supabase.from("health_profiles").select("*").eq("user_id", userId).maybeSingle(),
-        supabase
-          .from("health_daily_logs")
-          .select("*")
-          .eq("user_id", userId)
-          .gte("log_date", rangeStart)
-          .lte("log_date", rangeEnd)
-          .order("log_date"),
-        supabase
-          .from("health_weight_goals")
-          .select("*")
-          .eq("user_id", userId)
-          .order("target_date"),
-      ]);
-
-      if (p.error) throw p.error;
-      if (l.error) throw l.error;
-      if (g.error) throw g.error;
-
-      const logRows = (l.data ?? []) as DailyLog[];
-      setProfile((p.data as HealthProfile) ?? null);
-      setLogs(logRows);
-      setGoals((g.data ?? []) as WeightGoal[]);
-
-      const logIds = logRows.map((row) => row.id);
-      if (logIds.length === 0) {
-        setMeals([]);
-        setMealItems([]);
-        setExercises([]);
-        return;
-      }
-
-      const [m, ex] = await Promise.all([
-        supabase.from("health_meals").select("*").in("daily_log_id", logIds),
-        supabase.from("health_exercises").select("*").in("daily_log_id", logIds),
-      ]);
-      if (m.error) throw m.error;
-      if (ex.error) throw ex.error;
-
-      const mealRows = (m.data ?? []) as Meal[];
-      setMeals(mealRows);
-      setExercises((ex.data ?? []) as Exercise[]);
-
-      const mealIds = mealRows.map((row) => row.id);
-      if (mealIds.length > 0) {
-        const items = await supabase
-          .from("health_meal_items")
-          .select("id, meal_id, description, sort_order")
-          .in("meal_id", mealIds)
-          .order("sort_order");
-        if (items.error) throw items.error;
-        setMealItems((items.data ?? []) as MealItem[]);
-      } else {
-        setMealItems([]);
-      }
+      const rangeStart =
+        cached && cached.rangeStart < needed.rangeStart
+          ? cached.rangeStart
+          : needed.rangeStart;
+      const rangeEnd =
+        cached && cached.rangeEnd > needed.rangeEnd
+          ? cached.rangeEnd
+          : needed.rangeEnd;
+      const snap = await syncHealthFromServer(userId, {
+        cached,
+        rangeStart,
+        rangeEnd,
+      });
+      applySnap(snap);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Failed to load health.";
-      setErr(
-        msg.includes("relation") || msg.includes("schema cache")
-          ? "Health tables need an update. Run supabase/migrations/004_health_day_log_v2.sql."
-          : msg
-      );
+      if (canPaint && cached) {
+        applySnap(cached);
+      } else {
+        setErr(
+          msg.includes("relation") || msg.includes("schema cache")
+            ? "Health tables need an update. Run supabase/migrations/004_health_day_log_v2.sql."
+            : msg
+        );
+      }
     } finally {
       initialLoad.current = false;
-      if (showSpinner) setLoading(false);
+      setLoading(false);
     }
   }, [userId, calCursor]);
 
@@ -339,7 +324,7 @@ export default function HealthPage() {
         });
       }
       setErr(null);
-      await load();
+      await load({ force: true });
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : "Onboarding failed.");
     }
@@ -451,7 +436,7 @@ export default function HealthPage() {
         await markReachedWeightGoals(Number(draft.weight), profile.goal_type);
       }
 
-      await load();
+      await load({ force: true });
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : "Failed to save day.");
       throw e;
@@ -535,15 +520,11 @@ export default function HealthPage() {
         if (insErr) throw insErr;
       }
     }
-    await load();
+    await load({ force: true });
   }
 
   if (authLoading || loading) {
-    return (
-      <div className="dashboard-shell flex min-h-screen items-center justify-center text-muted">
-        …
-      </div>
-    );
+    return <HealthSkeleton />;
   }
 
   return (
@@ -654,7 +635,7 @@ export default function HealthPage() {
               {onboardGoals.map((g, i) => (
                 <div
                   key={g.key}
-                  className="grid gap-2 rounded-xl border border-line bg-surface/50 p-3 sm:grid-cols-[1fr_1fr_1fr_auto]"
+                  className="grid gap-2 rounded-xl border border-line bg-surface p-3 sm:grid-cols-[1fr_1fr_1fr_auto]"
                 >
                   <input
                     type="number"
@@ -759,7 +740,7 @@ export default function HealthPage() {
                   className={`flex h-12 w-12 items-center justify-center rounded-full border transition ${
                     active
                       ? "border-mint bg-mint-soft text-mint ring-1 ring-mint/40"
-                      : "border-line bg-surface/80 text-muted hover:text-ink"
+                      : "border-line bg-surface text-muted hover:text-ink"
                   }`}
                 >
                   <Icon className="h-5 w-5" />
@@ -778,7 +759,7 @@ export default function HealthPage() {
               ref={(el) => {
                 sectionRefs.current.dashboard = el;
               }}
-              className="flex min-h-[calc(100dvh-7.5rem)] shrink-0 snap-start snap-always flex-col overflow-hidden rounded-2xl border border-line bg-surface/80 p-4 sm:p-5"
+              className="flex min-h-[calc(100dvh-7.5rem)] shrink-0 snap-start snap-always flex-col overflow-hidden rounded-2xl border border-line bg-surface p-4 sm:p-5"
             >
               {profile ? (
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -797,7 +778,7 @@ export default function HealthPage() {
               ref={(el) => {
                 sectionRefs.current.log = el;
               }}
-              className="flex min-h-[calc(100dvh-7.5rem)] shrink-0 snap-start snap-always flex-col overflow-hidden rounded-2xl border border-line bg-surface/80 p-4 sm:p-5"
+              className="flex min-h-[calc(100dvh-7.5rem)] shrink-0 snap-start snap-always flex-col overflow-hidden rounded-2xl border border-line bg-surface p-4 sm:p-5"
             >
               <DayLogForm
                 date={logDate}
@@ -814,7 +795,7 @@ export default function HealthPage() {
               ref={(el) => {
                 sectionRefs.current.calendar = el;
               }}
-              className="mb-1 flex min-h-[calc(100dvh-7.5rem)] shrink-0 snap-start snap-always flex-col overflow-hidden rounded-2xl border border-line bg-surface/80 p-4 sm:p-5"
+              className="mb-1 flex min-h-[calc(100dvh-7.5rem)] shrink-0 snap-start snap-always flex-col overflow-hidden rounded-2xl border border-line bg-surface p-4 sm:p-5"
             >
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 <CalendarPanel
@@ -822,6 +803,10 @@ export default function HealthPage() {
                   calCursor={calCursor}
                   cells={cells}
                   logsByDate={logsByDate}
+                  goals={goals}
+                  mealsByLog={mealsByLog}
+                  itemsByMeal={itemsByMeal}
+                  exercisesByLog={exercisesByLog}
                   onViewChange={setCalView}
                   onShift={(dir) => {
                     setCalCursor((prev) => {

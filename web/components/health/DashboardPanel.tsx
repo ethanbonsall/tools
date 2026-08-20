@@ -31,7 +31,7 @@ function TrendChart({
 }) {
   const points = data.filter((d) => d.value != null);
   return (
-    <div className="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-paper/40 p-3">
+    <div className="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-paper p-3">
       <h3 className="mb-2 shrink-0 text-sm font-semibold">{title}</h3>
       {points.length < 2 ? (
         <div className="flex flex-1 items-center justify-center text-xs text-muted">
@@ -145,7 +145,7 @@ export default function DashboardPanel({
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-line bg-paper/40 p-4">
+        <div className="rounded-xl border border-line bg-paper p-4">
           <div className="text-xs uppercase tracking-wider text-muted">Weight</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums tracking-tight">
             {latestWeight != null ? latestWeight : "—"}
@@ -166,7 +166,7 @@ export default function DashboardPanel({
             </p>
           ) : null}
         </div>
-        <div className="rounded-xl border border-line bg-paper/40 p-4">
+        <div className="rounded-xl border border-line bg-paper p-4">
           <div className="text-xs uppercase tracking-wider text-muted">
             Next target
             {openGoals.length > 1 ? ` · ${openGoals.length} open` : ""}
@@ -192,14 +192,14 @@ export default function DashboardPanel({
             </ul>
           ) : null}
         </div>
-        <div className="rounded-xl border border-line bg-paper/40 p-4">
+        <div className="rounded-xl border border-line bg-paper p-4">
           <div className="text-xs uppercase tracking-wider text-muted">Calories</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums tracking-tight">
             {profile.calories_goal ?? "—"}
           </div>
           <p className="mt-1 text-xs text-muted">daily target</p>
         </div>
-        <div className="rounded-xl border border-line bg-paper/40 p-4">
+        <div className="rounded-xl border border-line bg-paper p-4">
           <div className="text-xs uppercase tracking-wider text-muted">Macros</div>
           <div className="mt-1 text-lg font-semibold tabular-nums tracking-tight">
             P {profile.protein_goal ?? "—"} · C {profile.carbs_goal ?? "—"} · F{" "}

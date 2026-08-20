@@ -9,6 +9,7 @@ import {
 } from "react";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import AppNav from "@/components/tools/AppNav";
+import { FinancesSkeleton } from "@/components/tools/Skeleton";
 import { useRequireAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabaseClient";
 import {
@@ -20,6 +21,8 @@ import {
   accountBalances,
   formatMoney,
   listUpcomingEvents,
+  ruleAccounts,
+  ruleFlow,
   toISODate,
   withProjectedBalances,
 } from "@/lib/finance";
@@ -61,9 +64,9 @@ type RuleDraft = {
   every: string;
   unit: RecurringRule["interval_unit"];
   counterparty: string;
-  is_income: boolean;
   category: string;
-  account_id: string;
+  from_account_id: string;
+  to_account_id: string;
   start_date: string;
   end_date: string;
 };
@@ -96,23 +99,24 @@ const emptyRuleDraft = (): RuleDraft => ({
   every: "1",
   unit: "months",
   counterparty: "",
-  is_income: false,
   category: "",
-  account_id: "",
+  from_account_id: "",
+  to_account_id: "",
   start_date: toISODate(),
   end_date: "",
 });
 
 function ruleToDraft(r: RecurringRule): RuleDraft {
+  const { fromId, toId } = ruleAccounts(r);
   return {
     name: r.name,
     amount: String(r.amount),
     every: String(r.interval_every),
     unit: r.interval_unit,
     counterparty: r.counterparty ?? "",
-    is_income: r.is_income,
     category: r.category ?? "",
-    account_id: r.account_id != null ? String(r.account_id) : "",
+    from_account_id: fromId != null ? String(fromId) : "",
+    to_account_id: toId != null ? String(toId) : "",
     start_date: r.start_date ?? "",
     end_date: r.end_date ?? "",
   };
@@ -163,7 +167,7 @@ export default function FinancesPage() {
   const [accountDraft, setAccountDraft] = useState<AccountDraft>(emptyAccountDraft());
   const [editingAccountId, setEditingAccountId] = useState<number | null>(null);
 
-  const [addingRule, setAddingRule] = useState(false);
+  const [showRulePopup, setShowRulePopup] = useState(false);
   const [ruleDraft, setRuleDraft] = useState<RuleDraft>(emptyRuleDraft());
   const [editingRuleId, setEditingRuleId] = useState<number | null>(null);
 
@@ -231,14 +235,22 @@ export default function FinancesPage() {
   );
 
   const load = useCallback(
-    async (opts?: { background?: boolean }) => {
+    async (opts?: { background?: boolean; force?: boolean }) => {
       if (!userId) return;
       const background = Boolean(opts?.background);
+      const force = Boolean(opts?.force);
       const cached = readFinanceCache(userId);
+      const today = toISODate();
+      const freshEnough =
+        Boolean(cached) &&
+        cached!.materializedDay === today &&
+        !force &&
+        !background;
 
       if (cached && !background) {
         applySnapshot(cached);
         setLoading(false);
+        if (freshEnough) return;
       } else if (!cached) {
         setLoading(true);
       }
@@ -298,6 +310,7 @@ export default function FinancesPage() {
 
   const upcoming = useMemo(() => {
     const filtered = listUpcomingEvents(rules, txs, today).filter((ev) => {
+      if (ev.is_transfer) return showIncome || showExpense;
       if (ev.is_income && !showIncome) return false;
       if (!ev.is_income && !showExpense) return false;
       return true;
@@ -375,7 +388,7 @@ export default function FinancesPage() {
       });
       if (profileErr) throw profileErr;
 
-      await load();
+      await load({ force: true });
       setShowDaily(true);
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : "Onboarding failed.");
@@ -565,7 +578,7 @@ export default function FinancesPage() {
   }
 
   function startEditRule(r: RecurringRule) {
-    setAddingRule(false);
+    setShowRulePopup(false);
     setEditingRuleId(r.id);
     setRuleDraft(ruleToDraft(r));
   }
@@ -573,34 +586,45 @@ export default function FinancesPage() {
   function startAddRule() {
     setEditingRuleId(null);
     setRuleDraft(emptyRuleDraft());
-    setAddingRule(true);
+    setShowRulePopup(true);
   }
 
   function cancelRuleEdit() {
-    setAddingRule(false);
+    setShowRulePopup(false);
     setEditingRuleId(null);
     setRuleDraft(emptyRuleDraft());
   }
 
-  async function saveRuleEdit() {
+  async function saveRuleEdit(e?: FormEvent) {
+    e?.preventDefault();
     if (!userId || !ruleDraft.name.trim() || !ruleDraft.amount) return;
     const prevRules = rules;
+    const creating = showRulePopup && editingRuleId == null;
+
+    const fromId = ruleDraft.from_account_id
+      ? Number(ruleDraft.from_account_id)
+      : null;
+    const toId = ruleDraft.to_account_id
+      ? Number(ruleDraft.to_account_id)
+      : null;
+    const is_income = fromId == null && toId != null;
 
     const payload = {
       user_id: userId,
       name: ruleDraft.name.trim(),
       amount: Number(ruleDraft.amount),
-      is_income: ruleDraft.is_income,
+      is_income,
       category: ruleDraft.category.trim() || null,
       interval_every: Number(ruleDraft.every) || 1,
       interval_unit: ruleDraft.unit,
-      account_id: ruleDraft.account_id ? Number(ruleDraft.account_id) : null,
+      account_id: fromId,
+      to_account_id: toId,
       counterparty: ruleDraft.counterparty.trim() || ruleDraft.name.trim(),
       start_date: ruleDraft.start_date || toISODate(),
       end_date: ruleDraft.end_date || null,
     };
 
-    if (addingRule) {
+    if (creating) {
       const temp: RecurringRule = {
         id: nextTempId(),
         created_at: new Date().toISOString(),
@@ -774,6 +798,8 @@ export default function FinancesPage() {
   function openOccurrenceEdit(ev: UpcomingEvent) {
     if (ev.rule_id == null) return;
     const rule = rules.find((r) => r.id === ev.rule_id);
+    const { fromId, toId } = rule ? ruleAccounts(rule) : { fromId: null, toId: null };
+    const defaultAccount = ev.is_income ? toId : fromId;
     setOccurrenceDraft({
       rule_id: ev.rule_id,
       original_date: ev.date,
@@ -782,7 +808,7 @@ export default function FinancesPage() {
       amount: String(ev.amount),
       is_income: ev.is_income,
       counterparty: ev.counterparty ?? "",
-      account_id: rule?.account_id != null ? String(rule.account_id) : "",
+      account_id: defaultAccount != null ? String(defaultAccount) : "",
       tx_id: ev.tx_id,
     });
   }
@@ -991,19 +1017,127 @@ export default function FinancesPage() {
     );
   }
 
+  function accountLabel(accountId: number | null | undefined) {
+    if (accountId == null) return null;
+    return accounts.find((a) => a.id === accountId)?.name ?? null;
+  }
+
+  function ruleAmountPrefix(r: RecurringRule) {
+    const flow = ruleFlow(r);
+    if (flow === "transfer") return "";
+    if (flow === "income") return "+";
+    return "-";
+  }
+
   function renderRuleEditor() {
-    const field =
-      "min-w-0 rounded-lg border border-line bg-paper px-2 py-1 text-sm focus:border-mint/50 focus:outline-none";
+    const ghost =
+      "min-w-0 bg-transparent outline-none placeholder:text-muted/70 focus:underline focus:underline-offset-2";
+    const mutedGhost = `${ghost} text-muted`;
+    const dateInput = `${ghost} w-auto [field-sizing:content]`;
     return (
-      <li className="px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
+      <li className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+        <div className="min-w-0 flex-1">
           <input
             autoFocus
             placeholder="Name"
             value={ruleDraft.name}
             onChange={(e) => setRuleDraft({ ...ruleDraft, name: e.target.value })}
-            className={`${field} w-28 flex-1 font-medium`}
+            className={`${ghost} w-full font-medium`}
           />
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-muted">
+            <span>every</span>
+            <input
+              type="number"
+              min={1}
+              value={ruleDraft.every}
+              onChange={(e) =>
+                setRuleDraft({ ...ruleDraft, every: e.target.value })
+              }
+              className={`${ghost} w-8 text-center`}
+            />
+            <select
+              value={ruleDraft.unit}
+              onChange={(e) =>
+                setRuleDraft({
+                  ...ruleDraft,
+                  unit: e.target.value as RecurringRule["interval_unit"],
+                })
+              }
+              className={`${mutedGhost} cursor-pointer appearance-none pr-0`}
+            >
+              <option value="days">days</option>
+              <option value="weeks">weeks</option>
+              <option value="months">months</option>
+              <option value="years">years</option>
+            </select>
+            <span>·</span>
+            <input
+              placeholder="category"
+              value={ruleDraft.category}
+              onChange={(e) =>
+                setRuleDraft({ ...ruleDraft, category: e.target.value })
+              }
+              className={`${ghost} w-20 ${!ruleDraft.category ? "text-muted/70" : ""}`}
+            />
+            <span>·</span>
+            <span>from</span>
+            <input
+              type="date"
+              value={ruleDraft.start_date}
+              onChange={(e) =>
+                setRuleDraft({ ...ruleDraft, start_date: e.target.value })
+              }
+              className={dateInput}
+            />
+            <span>·</span>
+            <span className={!ruleDraft.end_date ? "text-muted/70" : undefined}>
+              until
+            </span>
+            <input
+              type="date"
+              value={ruleDraft.end_date}
+              onChange={(e) =>
+                setRuleDraft({ ...ruleDraft, end_date: e.target.value })
+              }
+              className={`${dateInput} ${!ruleDraft.end_date ? "text-muted/70" : ""}`}
+            />
+            <span>·</span>
+            <select
+              value={ruleDraft.from_account_id}
+              onChange={(e) =>
+                setRuleDraft({ ...ruleDraft, from_account_id: e.target.value })
+              }
+              className={`${ghost} max-w-[9rem] cursor-pointer appearance-none ${
+                !ruleDraft.from_account_id ? "text-muted/70" : ""
+              }`}
+            >
+              <option value="">from account</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+            <span>·</span>
+            <select
+              value={ruleDraft.to_account_id}
+              onChange={(e) =>
+                setRuleDraft({ ...ruleDraft, to_account_id: e.target.value })
+              }
+              className={`${ghost} max-w-[9rem] cursor-pointer appearance-none ${
+                !ruleDraft.to_account_id ? "text-muted/70" : ""
+              }`}
+            >
+              <option value="">to account</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
           <input
             placeholder="0.00"
             type="number"
@@ -1012,81 +1146,21 @@ export default function FinancesPage() {
             onChange={(e) =>
               setRuleDraft({ ...ruleDraft, amount: e.target.value })
             }
-            className={`${field} w-20`}
+            className={`${ghost} w-[5.5rem] text-right font-medium text-ink/90`}
           />
-          <input
-            placeholder="Label"
-            value={ruleDraft.category}
-            onChange={(e) =>
-              setRuleDraft({ ...ruleDraft, category: e.target.value })
-            }
-            className={`${field} w-24`}
-          />
-          <span className="text-xs text-muted">every</span>
-          <input
-            type="number"
-            value={ruleDraft.every}
-            onChange={(e) =>
-              setRuleDraft({ ...ruleDraft, every: e.target.value })
-            }
-            className={`${field} w-12`}
-          />
-          <select
-            value={ruleDraft.unit}
-            onChange={(e) =>
-              setRuleDraft({
-                ...ruleDraft,
-                unit: e.target.value as RecurringRule["interval_unit"],
-              })
-            }
-            className={field}
-          >
-            <option value="days">days</option>
-            <option value="weeks">weeks</option>
-            <option value="months">months</option>
-            <option value="years">years</option>
-          </select>
-          <input
-            type="date"
-            title="Start date"
-            value={ruleDraft.start_date}
-            onChange={(e) =>
-              setRuleDraft({ ...ruleDraft, start_date: e.target.value })
-            }
-            className={`${field} w-[9.5rem] ${!ruleDraft.start_date ? "text-muted" : ""}`}
-          />
-          <input
-            type="date"
-            title="End date (optional)"
-            value={ruleDraft.end_date}
-            onChange={(e) =>
-              setRuleDraft({ ...ruleDraft, end_date: e.target.value })
-            }
-            className={`${field} w-[9.5rem] ${!ruleDraft.end_date ? "text-muted" : ""}`}
-          />
-          <label className="flex items-center gap-1 text-xs text-muted">
-            <input
-              type="checkbox"
-              checked={ruleDraft.is_income}
-              onChange={(e) =>
-                setRuleDraft({ ...ruleDraft, is_income: e.target.checked })
-              }
-            />
-            In
-          </label>
           <button
             type="button"
             aria-label="Cancel"
             onClick={cancelRuleEdit}
-            className="rounded-full p-1 text-muted hover:text-ink"
+            className="text-muted hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>
           <button
             type="button"
             aria-label="Save rule"
-            onClick={saveRuleEdit}
-            className="rounded-full bg-mint p-1 text-paper"
+            onClick={() => saveRuleEdit()}
+            className="text-mint hover:text-ink"
           >
             <Check className="h-4 w-4" />
           </button>
@@ -1096,11 +1170,7 @@ export default function FinancesPage() {
   }
 
   if (authLoading || loading) {
-    return (
-      <div className="dashboard-shell flex min-h-screen items-center justify-center text-muted">
-        …
-      </div>
-    );
+    return <FinancesSkeleton />;
   }
 
   return (
@@ -1309,6 +1379,162 @@ export default function FinancesPage() {
               <button
                 type="submit"
                 className="flex-1 rounded-full bg-mint py-2.5 text-sm font-semibold text-paper"
+              >
+                Save
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {showRulePopup ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            aria-label="Close"
+            onClick={cancelRuleEdit}
+          />
+          <form
+            onSubmit={saveRuleEdit}
+            className="relative z-10 w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <h2 className="font-display text-xl font-bold">Add recurring</h2>
+              <button
+                type="button"
+                onClick={cancelRuleEdit}
+                className="rounded-full p-1 text-muted hover:text-ink"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="mt-4 grid gap-2">
+              <input
+                autoFocus
+                placeholder="Name"
+                required
+                value={ruleDraft.name}
+                onChange={(e) =>
+                  setRuleDraft({ ...ruleDraft, name: e.target.value })
+                }
+                className={inputClass}
+              />
+              <input
+                placeholder="Amount"
+                type="number"
+                step="0.01"
+                required
+                value={ruleDraft.amount}
+                onChange={(e) =>
+                  setRuleDraft({ ...ruleDraft, amount: e.target.value })
+                }
+                className={inputClass}
+              />
+              <input
+                placeholder="From / to"
+                value={ruleDraft.counterparty}
+                onChange={(e) =>
+                  setRuleDraft({ ...ruleDraft, counterparty: e.target.value })
+                }
+                className={inputClass}
+              />
+              <input
+                placeholder="Category (optional)"
+                value={ruleDraft.category}
+                onChange={(e) =>
+                  setRuleDraft({ ...ruleDraft, category: e.target.value })
+                }
+                className={inputClass}
+              />
+              <div className="grid grid-cols-[1fr_1.2fr] gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="Every"
+                  value={ruleDraft.every}
+                  onChange={(e) =>
+                    setRuleDraft({ ...ruleDraft, every: e.target.value })
+                  }
+                  className={inputClass}
+                />
+                <select
+                  value={ruleDraft.unit}
+                  onChange={(e) =>
+                    setRuleDraft({
+                      ...ruleDraft,
+                      unit: e.target.value as RecurringRule["interval_unit"],
+                    })
+                  }
+                  className={inputClass}
+                >
+                  <option value="days">days</option>
+                  <option value="weeks">weeks</option>
+                  <option value="months">months</option>
+                  <option value="years">years</option>
+                </select>
+              </div>
+              <label className="grid gap-1 text-sm text-muted">
+                <span>From</span>
+                <input
+                  type="date"
+                  value={ruleDraft.start_date}
+                  onChange={(e) =>
+                    setRuleDraft({ ...ruleDraft, start_date: e.target.value })
+                  }
+                  className={inputClass}
+                />
+              </label>
+              <label className="grid gap-1 text-sm text-muted">
+                <span>Until (optional)</span>
+                <input
+                  type="date"
+                  value={ruleDraft.end_date}
+                  onChange={(e) =>
+                    setRuleDraft({ ...ruleDraft, end_date: e.target.value })
+                  }
+                  className={inputClass}
+                />
+              </label>
+              <select
+                value={ruleDraft.from_account_id}
+                onChange={(e) =>
+                  setRuleDraft({
+                    ...ruleDraft,
+                    from_account_id: e.target.value,
+                  })
+                }
+                className={inputClass}
+              >
+                <option value="">From account (optional)</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={ruleDraft.to_account_id}
+                onChange={(e) =>
+                  setRuleDraft({
+                    ...ruleDraft,
+                    to_account_id: e.target.value,
+                  })
+                }
+                className={inputClass}
+              >
+                <option value="">To account (optional)</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="mt-5">
+              <button
+                type="submit"
+                className="w-full rounded-full bg-mint py-2.5 text-sm font-semibold text-paper"
               >
                 Save
               </button>
@@ -1794,9 +2020,19 @@ export default function FinancesPage() {
                   )
                 )}
                 {addingAccount ? renderAccountEditor() : null}
-                {accounts.length === 0 && !addingAccount ? (
+                {accounts.length > 0 || addingAccount ? (
+                  <div className="flex min-h-[7.5rem] flex-col rounded-2xl border border-line bg-surface p-4">
+                    <div className="text-xs uppercase tracking-wide text-muted">
+                      Total
+                    </div>
+                    <div className="mt-1 font-semibold">All accounts</div>
+                    <div className="mt-auto pt-2 font-display text-2xl text-mint">
+                      {formatMoney(netWorth)}
+                    </div>
+                  </div>
+                ) : (
                   <p className="text-sm text-muted">No accounts yet.</p>
-                ) : null}
+                )}
               </div>
             </section>
 
@@ -1878,7 +2114,11 @@ export default function FinancesPage() {
                           </div>
                           <div className="flex shrink-0 items-center gap-2">
                             <div className="font-medium text-ink/90">
-                              {ev.is_income ? "+" : "-"}
+                              {ev.is_transfer
+                                ? ""
+                                : ev.is_income
+                                  ? "+"
+                                  : "-"}
                               {formatMoney(ev.amount)}
                             </div>
                             {ev.source === "recurring" && ev.rule_id != null ? (
@@ -1944,8 +2184,11 @@ export default function FinancesPage() {
                 </button>
               </div>
               <ul className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface">
-                {activeRules.map((r) =>
-                  editingRuleId === r.id ? (
+                {activeRules.map((r) => {
+                  const { fromId, toId } = ruleAccounts(r);
+                  const fromName = accountLabel(fromId);
+                  const toName = accountLabel(toId);
+                  return editingRuleId === r.id ? (
                     <Fragment key={r.id}>{renderRuleEditor()}</Fragment>
                   ) : (
                     <li
@@ -1963,11 +2206,13 @@ export default function FinancesPage() {
                           {r.category ? ` · ${r.category}` : ""}
                           {r.start_date ? ` · from ${r.start_date}` : ""}
                           {r.end_date ? ` · until ${r.end_date}` : ""}
+                          {fromName ? ` · from ${fromName}` : ""}
+                          {toName ? ` · to ${toName}` : ""}
                         </div>
                       </button>
                       <div className="flex shrink-0 items-center gap-2">
-                        <div className="font-medium text-ink/90">
-                          {r.is_income ? "+" : "-"}
+                        <div className="w-[5.5rem] text-right font-medium text-ink/90">
+                          {ruleAmountPrefix(r)}
                           {formatMoney(Number(r.amount))}
                         </div>
                         <button
@@ -1988,10 +2233,9 @@ export default function FinancesPage() {
                         </button>
                       </div>
                     </li>
-                  )
-                )}
-                {addingRule ? renderRuleEditor() : null}
-                {activeRules.length === 0 && !addingRule ? (
+                  );
+                })}
+                {activeRules.length === 0 ? (
                   <li className="px-4 py-6 text-sm text-muted">
                     No active recurring rules.
                   </li>

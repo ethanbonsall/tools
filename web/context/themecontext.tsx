@@ -18,6 +18,7 @@ import {
   saveAppearance,
 } from "@/lib/appearance";
 import { supabase } from "@/lib/supabaseClient";
+import { patchUserCache, readUserCache, syncUserFromServer } from "@/lib/userCache";
 
 type AppearanceContextValue = {
   appearance: Appearance;
@@ -41,10 +42,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const persistRemote = useCallback(async (next: Appearance) => {
     const uid = userIdRef.current;
     if (!uid) return;
-    await supabase
-      .from("users")
-      .update(appearanceToRow(next))
-      .eq("user_id", uid);
+    const row = appearanceToRow(next);
+    await supabase.from("users").update(row).eq("user_id", uid);
+    patchUserCache(uid, row);
   }, []);
 
   const applyLocal = useCallback((next: Appearance) => {
@@ -70,28 +70,86 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
     async function hydrateFromUser(userId: string) {
       userIdRef.current = userId;
-      const { data } = await supabase
-        .from("users")
-        .select("color,text,accent,mobile,desktop")
-        .eq("user_id", userId)
-        .maybeSingle();
+
+      const cached = readUserCache(userId);
+      if (
+        cached &&
+        (cached.color ||
+          cached.text ||
+          cached.accent ||
+          cached.boxes ||
+          cached.mobile != null ||
+          cached.desktop != null)
+      ) {
+        applyLocal(
+          appearanceFromRow({
+            color: cached.color,
+            text: cached.text,
+            accent: cached.accent,
+            boxes: cached.boxes,
+            mobile: cached.mobile,
+            desktop: cached.desktop,
+          })
+        );
+        return;
+      }
+
+      let data:
+        | {
+            color: string | null;
+            text: string | null;
+            accent: string | null;
+            boxes: string | null;
+            mobile: boolean | null;
+            desktop: boolean | null;
+          }
+        | null = null;
+
+      try {
+        const snap = await syncUserFromServer(userId);
+        data = {
+          color: snap.color,
+          text: snap.text,
+          accent: snap.accent,
+          boxes: snap.boxes,
+          mobile: snap.mobile,
+          desktop: snap.desktop,
+        };
+      } catch {
+        const res = await supabase
+          .from("users")
+          .select("color,text,accent,boxes,mobile,desktop")
+          .eq("user_id", userId)
+          .maybeSingle();
+        data = res.data;
+      }
+
       if (!data) return;
       const hasAny =
         data.color ||
         data.text ||
         data.accent ||
+        data.boxes ||
         data.mobile != null ||
         data.desktop != null;
       if (!hasAny) {
-        // Seed defaults onto the row once
         await supabase
           .from("users")
           .update(appearanceToRow(loaded))
           .eq("user_id", userId);
+        patchUserCache(userId, appearanceToRow(loaded));
         return;
       }
       const fromDb = appearanceFromRow(data);
       applyLocal(fromDb);
+      patchUserCache(userId, {
+        color: data.color,
+        text: data.text,
+        accent: data.accent,
+        boxes: data.boxes,
+        mobile: data.mobile,
+        desktop: data.desktop,
+      });
     }
 
     void (async () => {

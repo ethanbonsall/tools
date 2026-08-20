@@ -17,8 +17,16 @@ import {
   Wallet,
 } from "lucide-react";
 import AppNav from "@/components/tools/AppNav";
+import { DashboardSkeleton } from "@/components/tools/Skeleton";
 import { useRequireAuth } from "@/lib/auth";
+import { readFinanceCache, syncFinanceFromServer } from "@/lib/financeCache";
+import { readHealthCache, syncHealthFromServer } from "@/lib/healthCache";
 import { supabase } from "@/lib/supabaseClient";
+import {
+  patchTodosCache,
+  readTodosCache,
+  syncTodosFromServer,
+} from "@/lib/todoCache";
 
 function todayISO() {
   const d = new Date();
@@ -110,68 +118,109 @@ export default function DashboardPage() {
 
   const load = useCallback(async () => {
     if (!userId) return;
-    setLoading(true);
+    const uid = userId;
     const today = todayISO();
     const weekStart = daysAgoISO(6);
 
-    const [todoRes, txRes, logRes, profileRes, goalRes, financeRes] =
-      await Promise.all([
-        supabase
-          .from("todos")
-          .select("id,title,completed,priority")
-          .eq("user_id", userId)
-          .eq("task_date", today)
-          .order("priority", { ascending: true }),
-        supabase
-          .from("transactions")
-          .select("id,name,amount,is_income,counterparty")
-          .eq("user_id", userId)
-          .eq("date", today)
-          .order("id", { ascending: false }),
-        supabase
-          .from("health_daily_logs")
-          .select(
-            "log_date,energy_morning,energy_midday,energy_night,mood_morning,mood_midday,mood_night,activity"
-          )
-          .eq("user_id", userId)
-          .gte("log_date", weekStart)
-          .order("log_date", { ascending: true }),
-        supabase
-          .from("health_profiles")
-          .select("current_weight,onboarded_at")
-          .eq("user_id", userId)
-          .maybeSingle(),
-        supabase
-          .from("health_weight_goals")
-          .select("target_weight")
-          .eq("user_id", userId)
-          .eq("hit", false)
-          .order("target_date", { ascending: true })
-          .limit(1)
-          .maybeSingle(),
-        supabase
-          .from("finance_profiles")
-          .select("onboarded_at")
-          .eq("user_id", userId)
-          .maybeSingle(),
-      ]);
+    function applyFromCaches() {
+      const todosSnap = readTodosCache(uid);
+      const financeSnap = readFinanceCache(uid);
+      const healthSnap = readHealthCache(uid);
+      let painted = false;
 
-    setTodos((todoRes.data ?? []) as Todo[]);
-    setTxs((txRes.data ?? []) as Tx[]);
-    setLogs((logRes.data ?? []) as HealthLog[]);
-    setWeightNow(
-      profileRes.data?.current_weight != null
-        ? Number(profileRes.data.current_weight)
-        : null
-    );
-    setWeightGoal(
-      goalRes.data?.target_weight != null
-        ? Number(goalRes.data.target_weight)
-        : null
-    );
-    setFinanceReady(Boolean(financeRes.data?.onboarded_at));
-    setHealthReady(Boolean(profileRes.data?.onboarded_at));
-    setLoading(false);
+      if (todosSnap) {
+        setTodos(
+          todosSnap.todos
+            .filter((t) => t.task_date === today)
+            .sort((a, b) => a.priority - b.priority)
+            .map((t) => ({
+              id: t.id,
+              title: t.title,
+              completed: t.completed,
+              priority: t.priority,
+            }))
+        );
+        painted = true;
+      }
+
+      if (financeSnap) {
+        setTxs(
+          financeSnap.txs
+            .filter((t) => t.date === today)
+            .map((t) => ({
+              id: t.id,
+              name: t.name,
+              amount: t.amount,
+              is_income: t.is_income,
+              counterparty: t.counterparty,
+            }))
+        );
+        setFinanceReady(Boolean(financeSnap.profile?.onboarded_at));
+        painted = true;
+      }
+
+      if (healthSnap) {
+        setLogs(
+          healthSnap.logs
+            .filter((l) => l.log_date >= weekStart)
+            .map((l) => ({
+              log_date: l.log_date,
+              energy_morning: l.energy_morning,
+              energy_midday: l.energy_midday,
+              energy_night: l.energy_night,
+              mood_morning: l.mood_morning,
+              mood_midday: l.mood_midday,
+              mood_night: l.mood_night,
+              activity: l.activity,
+            }))
+        );
+        setWeightNow(
+          healthSnap.profile?.current_weight != null
+            ? Number(healthSnap.profile.current_weight)
+            : null
+        );
+        const openGoal = healthSnap.goals.find((g) => !g.hit);
+        setWeightGoal(
+          openGoal?.target_weight != null ? Number(openGoal.target_weight) : null
+        );
+        setHealthReady(Boolean(healthSnap.profile?.onboarded_at));
+        painted = true;
+      }
+
+      return {
+        painted,
+        missingTodos: !todosSnap,
+        missingFinance: !financeSnap,
+        missingHealth: !healthSnap,
+      };
+    }
+
+    const status = applyFromCaches();
+    if (status.painted) setLoading(false);
+    else setLoading(true);
+
+    const needsFetch =
+      status.missingTodos || status.missingFinance || status.missingHealth;
+    if (!needsFetch) return;
+
+    try {
+      await Promise.all([
+        status.missingTodos ? syncTodosFromServer(uid) : Promise.resolve(null),
+        status.missingFinance
+          ? syncFinanceFromServer(uid, {
+              cached: readFinanceCache(uid),
+            })
+          : Promise.resolve(null),
+        status.missingHealth
+          ? syncHealthFromServer(uid, {
+              cached: readHealthCache(uid),
+            })
+          : Promise.resolve(null),
+      ]);
+      applyFromCaches();
+    } finally {
+      setLoading(false);
+    }
   }, [userId]);
 
   useEffect(() => {
@@ -185,10 +234,20 @@ export default function DashboardPage() {
   const incompleteTodos = todos.filter((t) => !t.completed);
 
   async function toggleTodo(todo: Todo) {
+    if (!userId) return;
     const next = !todo.completed;
     setTodos((prev) =>
       prev.map((t) => (t.id === todo.id ? { ...t, completed: next } : t))
     );
+    const cached = readTodosCache(userId);
+    if (cached) {
+      patchTodosCache(
+        userId,
+        cached.todos.map((t) =>
+          t.id === todo.id ? { ...t, completed: next } : t
+        )
+      );
+    }
     const { error } = await supabase
       .from("todos")
       .update({ completed: next })
@@ -199,6 +258,7 @@ export default function DashboardPage() {
           t.id === todo.id ? { ...t, completed: todo.completed } : t
         )
       );
+      if (cached) patchTodosCache(userId, cached.todos);
     }
   }
 
@@ -245,12 +305,8 @@ export default function DashboardPage() {
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Morning" : hour < 18 ? "Afternoon" : "Evening";
 
-  if (authLoading) {
-    return (
-      <div className="dashboard-shell flex min-h-screen items-center justify-center text-muted">
-        …
-      </div>
-    );
+  if (authLoading || loading) {
+    return <DashboardSkeleton />;
   }
 
   return (
@@ -274,9 +330,6 @@ export default function DashboardPage() {
               })}
             </h1>
           </div>
-          {loading ? (
-            <span className="text-xs text-muted">…</span>
-          ) : null}
         </div>
 
         <div className="grid gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -308,7 +361,7 @@ export default function DashboardPage() {
 
             {todoTotal === 0 ? (
               <div className="relative z-0 mt-6 flex flex-1 flex-col items-center justify-center gap-2 py-4 text-center pointer-events-none">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-paper/40 text-muted">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-paper text-muted">
                   <ListTodo className="h-5 w-5" />
                 </div>
                 <p className="font-display text-sm font-semibold text-ink">
@@ -387,7 +440,7 @@ export default function DashboardPage() {
 
             {!financeReady ? (
               <div className="mt-6 flex flex-1 flex-col items-center justify-center gap-2 py-4 text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-paper/40 text-muted transition group-hover:border-mint/40 group-hover:text-mint">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-paper text-muted transition group-hover:border-mint/40 group-hover:text-mint">
                   <Wallet className="h-5 w-5" />
                 </div>
                 <p className="font-display text-sm font-semibold text-ink">
@@ -399,7 +452,7 @@ export default function DashboardPage() {
               </div>
             ) : txs.length === 0 ? (
               <div className="mt-6 flex flex-1 flex-col items-center justify-center gap-2 py-4 text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-paper/40 text-muted transition group-hover:border-mint/40 group-hover:text-mint">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-paper text-muted transition group-hover:border-mint/40 group-hover:text-mint">
                   <Wallet className="h-5 w-5" />
                 </div>
                 <p className="font-display text-sm font-semibold text-ink">
@@ -465,7 +518,7 @@ export default function DashboardPage() {
 
             {!healthReady ? (
               <div className="mt-6 flex flex-1 flex-col items-center justify-center gap-2 py-4 text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-paper/40 text-muted transition group-hover:border-mint/40 group-hover:text-mint">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-paper text-muted transition group-hover:border-mint/40 group-hover:text-mint">
                   <HeartPulse className="h-5 w-5" />
                 </div>
                 <p className="font-display text-sm font-semibold text-ink">
@@ -477,7 +530,7 @@ export default function DashboardPage() {
               </div>
             ) : logs.length === 0 ? (
               <div className="mt-6 flex flex-1 flex-col items-center justify-center gap-2 py-4 text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-paper/40 text-muted transition group-hover:border-mint/40 group-hover:text-mint">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-paper text-muted transition group-hover:border-mint/40 group-hover:text-mint">
                   <HeartPulse className="h-5 w-5" />
                 </div>
                 <p className="font-display text-sm font-semibold text-ink">
@@ -490,7 +543,7 @@ export default function DashboardPage() {
             ) : (
               <>
                 <div className="mt-5 grid grid-cols-2 gap-3">
-                  <div className="rounded-xl border border-line bg-paper/40 p-3">
+                  <div className="rounded-xl border border-line bg-paper p-3">
                     <div className="flex items-center justify-between">
                       <Smile className="h-3.5 w-3.5 text-muted" />
                       <TrendIcon
@@ -514,7 +567,7 @@ export default function DashboardPage() {
                     ) : null}
                   </div>
 
-                  <div className="rounded-xl border border-line bg-paper/40 p-3">
+                  <div className="rounded-xl border border-line bg-paper p-3">
                     <div className="flex items-center justify-between">
                       <Activity className="h-3.5 w-3.5 text-muted" />
                       <TrendIcon
@@ -539,7 +592,7 @@ export default function DashboardPage() {
                   </div>
                 </div>
 
-                <div className="mt-3 flex items-center justify-between rounded-xl border border-line bg-paper/40 px-3 py-2.5">
+                <div className="mt-3 flex items-center justify-between rounded-xl border border-line bg-paper px-3 py-2.5">
                   <div className="flex items-center gap-2 text-sm text-muted">
                     <Scale className="h-3.5 w-3.5" />
                     <span className="tabular-nums text-ink">
