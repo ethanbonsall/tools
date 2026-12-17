@@ -1,4 +1,5 @@
-import { TODOS_CACHE_PREFIX } from "@/lib/appCache";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 
 export type TodoRow = {
@@ -21,38 +22,6 @@ export type TodosSnapshot = {
 
 const TODO_SELECT =
   "id,created_at,task_date,priority,due_date,title,content,user_id,completed";
-
-function todosKey(userId: string) {
-  return `${TODOS_CACHE_PREFIX}${userId}`;
-}
-
-export function readTodosCache(userId: string): TodosSnapshot | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = localStorage.getItem(todosKey(userId));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as TodosSnapshot;
-    if (!parsed || parsed.userId !== userId) return null;
-    return {
-      ...parsed,
-      todos: parsed.todos ?? [],
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function writeTodosCache(snap: TodosSnapshot) {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(
-      todosKey(snap.userId),
-      JSON.stringify({ ...snap, updatedAt: Date.now() })
-    );
-  } catch {
-    /* quota / private mode */
-  }
-}
 
 export function emptyTodosSnapshot(userId: string): TodosSnapshot {
   return { userId, updatedAt: 0, todos: [] };
@@ -77,22 +46,6 @@ export async function fetchTodosSnapshot(
   };
 }
 
-export async function syncTodosFromServer(
-  userId: string
-): Promise<TodosSnapshot> {
-  const snap = await fetchTodosSnapshot(userId);
-  writeTodosCache(snap);
-  return snap;
-}
-
-export function patchTodosCache(userId: string, todos: TodoRow[]) {
-  writeTodosCache({
-    userId,
-    updatedAt: Date.now(),
-    todos,
-  });
-}
-
 /** Split cached todos into dated week slice + undated backlog. */
 export function splitTodosForWeek(
   todos: TodoRow[],
@@ -112,3 +65,45 @@ export function splitTodosForWeek(
   }
   return { week, backlog };
 }
+
+export function useTasks(userId: string | null) {
+  const client = useQueryClient();
+  const key = ["todos", userId];
+  const query = useQuery({
+    queryKey: key, enabled: !!userId,
+    queryFn: () => fetchTodosSnapshot(userId!),
+  });
+  const save = useMutation({
+    mutationKey: key, scope: { id: "tasks" },
+    mutationFn: async (change: TaskChange) => {
+      const { error } = await change.commit();
+      if (error) throw error;
+    },
+    onMutate: async ({ apply }) => {
+      await client.cancelQueries({ queryKey: key });
+      const before = client.getQueryData<TodosSnapshot>(key);
+      if (before) client.setQueryData(key, { ...before, todos: apply(before.todos) });
+      return before;
+    },
+    onError: (_error, _change, before) => {
+      if (before) client.setQueryData(key, before);
+      toast.error("Couldn’t save changes. Please try again.");
+    },
+    onSettled: () => {
+      if (client.isMutating({ mutationKey: key }) === 1) void client.invalidateQueries({ queryKey: key });
+    },
+  });
+  function toggle(task: Pick<TodoRow, "id" | "completed">) {
+    save.mutate({
+      apply: rows => rows.map(t => t.id === task.id ? { ...t, completed: !task.completed } : t),
+      commit: () => supabase.from("todos").update({ completed: !task.completed })
+        .eq("id", task.id).select("id").single(),
+    });
+  }
+  return { query, save, toggle };
+}
+
+type TaskChange = {
+  apply: (rows: TodoRow[]) => TodoRow[];
+  commit: () => PromiseLike<{ error: unknown }>;
+};

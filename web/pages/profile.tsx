@@ -1,97 +1,76 @@
+import {
+  SectionControls,
+  StyleControls,
+} from "@/components/homebase/Preferences";
 import Head from "next/head";
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { useRouter } from "next/router";
 import { ArrowLeft, LogOut } from "lucide-react";
-import AppNav from "@/components/tools/AppNav";
 import { ProfileSkeleton } from "@/components/tools/Skeleton";
 import { signOut, useRequireAuth } from "@/lib/auth";
 import { useAppearance } from "@/context/themecontext";
-import {
-  APPEARANCE_PRESETS,
-  DEFAULT_APPEARANCE,
-  matchingPresetId,
-} from "@/lib/appearance";
-import {
-  patchUserCache,
-  readUserCache,
-  syncUserFromServer,
-} from "@/lib/userCache";
+import { DEFAULT_APPEARANCE } from "@/lib/appearance";
+import { useProfile } from "@/lib/userCache";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 
 export default function ProfilePage() {
   const router = useRouter();
   const { user, userId, loading } = useRequireAuth();
   const { appearance, setAppearance, resetAppearance } = useAppearance();
-  const [username, setUsername] = useState("");
-  const [email, setEmail] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!userId || !user) return;
-    setEmail(user.email ?? "");
-
-    const cached = readUserCache(userId);
-    if (cached) {
-      if (cached.username) setUsername(cached.username);
-      if (cached.email) setEmail(cached.email);
-      return;
-    }
-
-    void (async () => {
-      try {
-        const snap = await syncUserFromServer(userId);
-        if (snap.username) setUsername(snap.username);
-        if (snap.email) setEmail(snap.email);
-        else if (user.email) setEmail(user.email);
-      } catch {
-        /* ignore */
-      }
-    })();
-  }, [userId, user]);
-
-  async function saveProfile(e: FormEvent) {
+  const client = useQueryClient();
+  const profile = useProfile(user);
+  const [draftName, setUsername] = useState<string>();
+  const [draftEmail, setEmail] = useState<string>();
+  const username = draftName ?? profile.data?.username ?? "";
+  const email = draftEmail ?? profile.data?.email ?? user?.email ?? "";
+  const ready = !!profile.data;
+  const profileSave = useMutation({
+    mutationFn: async (values: {
+      username: string | null;
+      email: string | null;
+    }) => {
+      const { error } = await supabase
+        .from("users")
+        .upsert({ user_id: userId, ...values }, { onConflict: "user_id" });
+      if (error) throw error;
+    },
+    onError: () => toast.error("Couldn’t save your profile. Please try again."),
+    onSuccess: (_, values) => {
+      client.setQueryData(["profile", userId], values);
+      toast.success("Profile saved");
+    },
+  });
+  function saveProfile(e: FormEvent) {
     e.preventDefault();
-    if (!userId) return;
-    setSaving(true);
-    setErr(null);
-    setMsg(null);
-    const nextUsername = username.trim() || null;
-    const nextEmail = email.trim() || user?.email || null;
-    const { error } = await supabase.from("users").upsert(
-      {
-        user_id: userId,
-        username: nextUsername,
-        email: nextEmail,
-      },
-      { onConflict: "user_id" }
-    );
-    setSaving(false);
-    if (error) setErr(error.message);
-    else {
-      patchUserCache(userId, { username: nextUsername, email: nextEmail });
-      setMsg("Saved");
-    }
+    if (userId)
+      profileSave.mutate({
+        username: username.trim() || null,
+        email: email.trim() || user?.email || null,
+      });
   }
 
   async function handleSignOut() {
-    await signOut();
+    const { error } = await signOut();
+    if (error) {
+      toast.error("Could not verify sign-out. Reconnect and try again.");
+      return;
+    }
     router.push("/");
   }
 
-  if (loading) {
+  if (loading || profile.isPending) {
     return <ProfileSkeleton />;
   }
 
   return (
     <div className="dashboard-shell pb-24 md:pb-10">
       <Head>
-        <title>Profile · Ethan&apos;s Tools</title>
+        <title>Settings · Homebase</title>
       </Head>
-      <AppNav />
-      <main className="mx-auto max-w-lg px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-2xl px-4 py-6 sm:px-6">
         <div className="mb-8 flex items-center gap-3">
           <Link
             href="/app"
@@ -99,10 +78,21 @@ export default function ProfilePage() {
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
-          <h1 className="font-display text-2xl font-bold tracking-tight">Profile</h1>
+          <h1 className="font-display text-2xl font-bold tracking-tight">
+            Settings
+          </h1>
         </div>
 
-        <form onSubmit={saveProfile} className="panel space-y-4 p-5">
+        <section className="panel p-5">
+          <h2 className="mb-4 font-semibold">Appearance</h2>
+          <StyleControls />
+        </section>
+        <section className="panel mt-5 p-5">
+          <h2 className="mb-4 font-semibold">Sections and dock</h2>
+          <SectionControls />
+        </section>
+        <form onSubmit={saveProfile} className="panel mt-5 space-y-4 p-5">
+          <h2 className="font-semibold">Profile</h2>
           <div>
             <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
               Username
@@ -115,7 +105,7 @@ export default function ProfilePage() {
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
-              Email
+              Contact email (does not change sign-in)
             </label>
             <input
               type="email"
@@ -124,66 +114,23 @@ export default function ProfilePage() {
               className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
             />
           </div>
-          {err ? <p className="text-sm text-red-400">{err}</p> : null}
-          {msg ? <p className="text-sm text-mint">{msg}</p> : null}
           <button
             type="submit"
-            disabled={saving}
+            disabled={profileSave.isPending || !ready}
             className="w-full rounded-full bg-mint py-2.5 text-sm font-semibold text-paper disabled:opacity-60"
           >
-            {saving ? "Saving…" : "Save profile"}
+            {profileSave.isPending ? "Saving…" : "Save profile"}
           </button>
         </form>
-
-        <section className="panel mt-5 space-y-5 p-5">
-          <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
-            Appearance
-          </h2>
-
-          <div>
-            <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">
-              Preset
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {APPEARANCE_PRESETS.map((preset) => {
-                const active = matchingPresetId(appearance) === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => setAppearance({ ...preset.colors })}
-                    className={[
-                      "rounded-xl border px-3 py-3 text-left transition",
-                      active
-                        ? "border-mint bg-mint/10 text-ink"
-                        : "border-line text-muted hover:text-ink",
-                    ].join(" ")}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="h-4 w-4 rounded-full border border-line"
-                        style={{ background: preset.colors.background }}
-                      />
-                      <span
-                        className="h-4 w-4 rounded-full border border-line"
-                        style={{ background: preset.colors.boxes }}
-                      />
-                      <span
-                        className="h-4 w-4 rounded-full"
-                        style={{ background: preset.colors.accent }}
-                      />
-                      <span className="text-sm font-medium text-ink">{preset.label}</span>
-                    </div>
-                    <div className="mt-1 text-xs text-muted">{preset.description}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
+        <details className="panel mt-5 space-y-5 p-5">
+          <summary className="cursor-pointer font-semibold">
+            Custom colors
+          </summary>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <label className="flex flex-col items-center gap-2">
-              <span className="text-[10px] uppercase tracking-wide text-muted">Background</span>
+              <span className="text-[10px] uppercase tracking-wide text-muted">
+                Background
+              </span>
               <input
                 type="color"
                 value={appearance.background}
@@ -192,7 +139,9 @@ export default function ProfilePage() {
               />
             </label>
             <label className="flex flex-col items-center gap-2">
-              <span className="text-[10px] uppercase tracking-wide text-muted">Accent</span>
+              <span className="text-[10px] uppercase tracking-wide text-muted">
+                Accent
+              </span>
               <input
                 type="color"
                 value={appearance.accent}
@@ -201,7 +150,9 @@ export default function ProfilePage() {
               />
             </label>
             <label className="flex flex-col items-center gap-2">
-              <span className="text-[10px] uppercase tracking-wide text-muted">Text</span>
+              <span className="text-[10px] uppercase tracking-wide text-muted">
+                Text
+              </span>
               <input
                 type="color"
                 value={appearance.text}
@@ -210,7 +161,9 @@ export default function ProfilePage() {
               />
             </label>
             <label className="flex flex-col items-center gap-2">
-              <span className="text-[10px] uppercase tracking-wide text-muted">Boxes</span>
+              <span className="text-[10px] uppercase tracking-wide text-muted">
+                Boxes
+              </span>
               <input
                 type="color"
                 value={appearance.boxes}
@@ -236,7 +189,7 @@ export default function ProfilePage() {
                 borderColor: appearance.accent + "66",
               }}
             >
-              <div className="font-display text-lg font-semibold">Ethan&apos;s Tools</div>
+              <div className="font-display text-lg font-semibold">Homebase</div>
               <div
                 className="mt-3 h-1.5 w-2/3 rounded-full"
                 style={{ background: appearance.accent }}
@@ -254,7 +207,7 @@ export default function ProfilePage() {
               {DEFAULT_APPEARANCE.background} / {DEFAULT_APPEARANCE.accent}
             </span>
           </button>
-        </section>
+        </details>
 
         <section className="panel mt-5 space-y-4 p-5">
           <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
@@ -280,7 +233,9 @@ export default function ProfilePage() {
                 ].join(" ")}
               >
                 <div className="text-sm font-medium text-ink">Stacked</div>
-                <div className="mt-1 text-xs text-muted">Days on top of each other</div>
+                <div className="mt-1 text-xs text-muted">
+                  Days on top of each other
+                </div>
               </button>
               <button
                 type="button"
@@ -293,7 +248,9 @@ export default function ProfilePage() {
                 ].join(" ")}
               >
                 <div className="text-sm font-medium text-ink">Scroll</div>
-                <div className="mt-1 text-xs text-muted">Swipe across the week</div>
+                <div className="mt-1 text-xs text-muted">
+                  Swipe across the week
+                </div>
               </button>
             </div>
           </div>
@@ -314,7 +271,9 @@ export default function ProfilePage() {
                 ].join(" ")}
               >
                 <div className="text-sm font-medium text-ink">Side by side</div>
-                <div className="mt-1 text-xs text-muted">Full week in columns</div>
+                <div className="mt-1 text-xs text-muted">
+                  Full week in columns
+                </div>
               </button>
               <button
                 type="button"
@@ -327,7 +286,9 @@ export default function ProfilePage() {
                 ].join(" ")}
               >
                 <div className="text-sm font-medium text-ink">Scroll</div>
-                <div className="mt-1 text-xs text-muted">Swipe across the week</div>
+                <div className="mt-1 text-xs text-muted">
+                  Swipe across the week
+                </div>
               </button>
             </div>
           </div>

@@ -1,9 +1,9 @@
-/** Default appearance: black canvas, soft white text, mint accent for outlines/highlights */
+/** Default appearance: charcoal canvas, soft white text, indigo accent for outlines/highlights */
 export const DEFAULT_APPEARANCE = {
-  background: "#0a0a0a",
-  accent: "#5eead4",
+  background: "#0b0c0e",
+  accent: "#9395ff",
   text: "#f4f4f5",
-  boxes: "#1f1f1f",
+  boxes: "#15171b",
   /** true = stacked days on mobile; false = horizontal scroll */
   mobile: true,
   /** true = side-by-side days on desktop; false = horizontal scroll */
@@ -12,8 +12,8 @@ export const DEFAULT_APPEARANCE = {
 
 /** Light preset: pale canvas, slate text, blue accent, white boxes */
 export const LIGHT_APPEARANCE = {
-  background: "#f4f7fb",
-  accent: "#3b82f6",
+  background: "#fafafa",
+  accent: "#5452da",
   text: "#0f172a",
   boxes: "#ffffff",
   mobile: true,
@@ -45,7 +45,7 @@ export const APPEARANCE_PRESETS: {
   {
     id: "dark",
     label: "Dark",
-    description: "Black canvas, mint accent",
+    description: "Charcoal and indigo",
     colors: {
       background: DEFAULT_APPEARANCE.background,
       accent: DEFAULT_APPEARANCE.accent,
@@ -56,7 +56,7 @@ export const APPEARANCE_PRESETS: {
   {
     id: "light",
     label: "Light",
-    description: "Soft paper, blue accent",
+    description: "Off-white and indigo",
     colors: {
       background: LIGHT_APPEARANCE.background,
       accent: LIGHT_APPEARANCE.accent,
@@ -120,7 +120,7 @@ export type UserAppearanceRow = {
   desktop?: boolean | null;
 };
 
-const STORAGE_KEY = "ethans-tools-appearance";
+
 
 function asBool(v: unknown, fallback: boolean) {
   if (typeof v === "boolean") return v;
@@ -129,7 +129,10 @@ function asBool(v: unknown, fallback: boolean) {
 
 export function appearanceFromRow(row: UserAppearanceRow | null | undefined): Appearance {
   if (!row) return { ...DEFAULT_APPEARANCE };
-  const background = row.color || DEFAULT_APPEARANCE.background;
+  if (!row.color || (row.color === "#0a0a0a" && row.accent === "#5eead4" && row.boxes === "#1f1f1f")) {
+    return { ...DEFAULT_APPEARANCE, desktop: row.desktop ?? true, mobile: row.mobile ?? true };
+  }
+  const background = row.color;
   return {
     background,
     text: row.text || DEFAULT_APPEARANCE.text,
@@ -149,42 +152,6 @@ export function appearanceToRow(a: Appearance): UserAppearanceRow {
     mobile: a.mobile,
     desktop: a.desktop,
   };
-}
-
-export function loadAppearance(): Appearance {
-  if (typeof window === "undefined") return { ...DEFAULT_APPEARANCE };
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_APPEARANCE };
-    const parsed = JSON.parse(raw) as Partial<Appearance> & {
-      todoWeekLayout?: string;
-    };
-    // Migrate old single-layout preference
-    let mobile = asBool(parsed.mobile, DEFAULT_APPEARANCE.mobile);
-    let desktop = asBool(parsed.desktop, DEFAULT_APPEARANCE.desktop);
-    if (parsed.todoWeekLayout === "scroll") {
-      mobile = false;
-      desktop = false;
-    } else if (parsed.todoWeekLayout === "adaptive" || parsed.todoWeekLayout === "stacked") {
-      mobile = true;
-      desktop = true;
-    }
-    const background = parsed.background || DEFAULT_APPEARANCE.background;
-    return {
-      background,
-      accent: parsed.accent || DEFAULT_APPEARANCE.accent,
-      text: parsed.text || DEFAULT_APPEARANCE.text,
-      boxes: parsed.boxes || defaultBoxesForBackground(background),
-      mobile,
-      desktop,
-    };
-  } catch {
-    return { ...DEFAULT_APPEARANCE };
-  }
-}
-
-export function saveAppearance(a: Appearance) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(a));
 }
 
 /** Convert #RRGGBB to "H S% L%" for hsl(var(--x) / alpha) */
@@ -248,12 +215,13 @@ function mixToward(hex: string, towardWhite: boolean, amount: number): string {
 export function applyAppearance(a: Appearance) {
   const root = document.documentElement;
   const light = isLightAppearance(a);
+  root.dataset.mode = light ? "light" : "dark";
   const bg = hexToHslChannels(a.background);
   const accent = hexToHslChannels(a.accent);
   const text = hexToHslChannels(a.text);
   const surface = hexToHslChannels(a.boxes);
-  const lineHex = mixToward(a.text, light, light ? 0.68 : 0.6);
-  const mutedHex = mixToward(a.text, light, light ? 0.4 : 0.35);
+  const lineHex = mixToward(a.text, light, light ? 0.88 : 0.83);
+  const mutedHex = mixToward(a.text, light, light ? 0.36 : 0.34);
   const softHex = mixToward(a.accent, light, light ? 0.88 : 0.75);
 
   root.style.setProperty("--paper", bg);

@@ -1,11 +1,7 @@
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
-  useMemo,
-  useRef,
-  useState,
   type ReactNode,
 } from "react";
 import {
@@ -14,11 +10,11 @@ import {
   appearanceFromRow,
   appearanceToRow,
   applyAppearance,
-  loadAppearance,
-  saveAppearance,
 } from "@/lib/appearance";
 import { supabase } from "@/lib/supabaseClient";
-import { patchUserCache, readUserCache, syncUserFromServer } from "@/lib/userCache";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { useOptionalAuth } from "@/lib/auth";
 
 type AppearanceContextValue = {
   appearance: Appearance;
@@ -32,172 +28,52 @@ const AppearanceContext = createContext<AppearanceContextValue>({
   resetAppearance: () => {},
 });
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [appearance, setAppearanceState] = useState<Appearance>({
-    ...DEFAULT_APPEARANCE,
+export function ThemeProvider({ children, userId }: { children: ReactNode; userId?: string }) {
+  const { user } = useOptionalAuth();
+  const client = useQueryClient();
+  const key = ["appearance", userId];
+  const { data: appearance = DEFAULT_APPEARANCE } = useQuery({
+    queryKey: key, enabled: !!userId,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("users")
+        .select("color,text,accent,boxes,mobile,desktop").eq("user_id", userId).maybeSingle();
+      if (error) throw error;
+      if (!data) {
+        const result = await supabase.from("users").upsert({
+          user_id: userId, username: user?.username ?? null, email: user?.email,
+        }, { onConflict: "user_id", ignoreDuplicates: true });
+        if (result.error) throw result.error;
+      }
+      return appearanceFromRow(data);
+    },
   });
-  const userIdRef = useRef<string | null>(null);
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const persistRemote = useCallback(async (next: Appearance) => {
-    const uid = userIdRef.current;
-    if (!uid) return;
-    const row = appearanceToRow(next);
-    await supabase.from("users").update(row).eq("user_id", uid);
-    patchUserCache(uid, row);
-  }, []);
-
-  const applyLocal = useCallback((next: Appearance) => {
-    saveAppearance(next);
-    applyAppearance(next);
-    setAppearanceState(next);
-  }, []);
-
-  const queueRemoteSave = useCallback(
-    (next: Appearance) => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = setTimeout(() => {
-        void persistRemote(next);
-      }, 400);
+  useEffect(() => { applyAppearance(appearance); }, [appearance]);
+  const save = useMutation({
+    mutationKey: ["appearance", userId], scope: { id: "appearance" },
+    mutationFn: async (next: Appearance) => {
+      const { error } = await supabase.from("users").upsert(
+        { user_id: userId, ...appearanceToRow(next) }, { onConflict: "user_id" });
+      if (error) throw error;
     },
-    [persistRemote]
-  );
-
-  useEffect(() => {
-    const loaded = loadAppearance();
-    setAppearanceState(loaded);
-    applyAppearance(loaded);
-
-    async function hydrateFromUser(userId: string) {
-      userIdRef.current = userId;
-
-      const cached = readUserCache(userId);
-      if (
-        cached &&
-        (cached.color ||
-          cached.text ||
-          cached.accent ||
-          cached.boxes ||
-          cached.mobile != null ||
-          cached.desktop != null)
-      ) {
-        applyLocal(
-          appearanceFromRow({
-            color: cached.color,
-            text: cached.text,
-            accent: cached.accent,
-            boxes: cached.boxes,
-            mobile: cached.mobile,
-            desktop: cached.desktop,
-          })
-        );
-        return;
-      }
-
-      let data:
-        | {
-            color: string | null;
-            text: string | null;
-            accent: string | null;
-            boxes: string | null;
-            mobile: boolean | null;
-            desktop: boolean | null;
-          }
-        | null = null;
-
-      try {
-        const snap = await syncUserFromServer(userId);
-        data = {
-          color: snap.color,
-          text: snap.text,
-          accent: snap.accent,
-          boxes: snap.boxes,
-          mobile: snap.mobile,
-          desktop: snap.desktop,
-        };
-      } catch {
-        const res = await supabase
-          .from("users")
-          .select("color,text,accent,boxes,mobile,desktop")
-          .eq("user_id", userId)
-          .maybeSingle();
-        data = res.data;
-      }
-
-      if (!data) return;
-      const hasAny =
-        data.color ||
-        data.text ||
-        data.accent ||
-        data.boxes ||
-        data.mobile != null ||
-        data.desktop != null;
-      if (!hasAny) {
-        await supabase
-          .from("users")
-          .update(appearanceToRow(loaded))
-          .eq("user_id", userId);
-        patchUserCache(userId, appearanceToRow(loaded));
-        return;
-      }
-      const fromDb = appearanceFromRow(data);
-      applyLocal(fromDb);
-      patchUserCache(userId, {
-        color: data.color,
-        text: data.text,
-        accent: data.accent,
-        boxes: data.boxes,
-        mobile: data.mobile,
-        desktop: data.desktop,
-      });
-    }
-
-    void (async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (session?.user?.id) await hydrateFromUser(session.user.id);
-    })();
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session?.user?.id) {
-        userIdRef.current = null;
-        return;
-      }
-      void hydrateFromUser(session.user.id);
-    });
-
-    return () => {
-      subscription.unsubscribe();
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    };
-  }, [applyLocal]);
-
-  const setAppearance = useCallback(
-    (next: Partial<Appearance>) => {
-      setAppearanceState((prev) => {
-        const merged = { ...prev, ...next };
-        saveAppearance(merged);
-        applyAppearance(merged);
-        queueRemoteSave(merged);
-        return merged;
-      });
+    onMutate: async (next) => {
+      await client.cancelQueries({ queryKey: key });
+      const before = client.getQueryData<Appearance>(key) ?? DEFAULT_APPEARANCE;
+      client.setQueryData(key, next);
+      return before;
     },
-    [queueRemoteSave]
-  );
-
-  const resetAppearance = useCallback(() => {
-    const defaults = { ...DEFAULT_APPEARANCE };
-    applyLocal(defaults);
-    queueRemoteSave(defaults);
-  }, [applyLocal, queueRemoteSave]);
-
-  const value = useMemo(
-    () => ({ appearance, setAppearance, resetAppearance }),
-    [appearance, setAppearance, resetAppearance]
-  );
+    onError: (_error, _value, previous) => {
+      client.setQueryData(key, previous);
+      toast.error("Couldn’t save preferences. Please try again.");
+    },
+    onSettled: () => {
+      if (client.isMutating({ mutationKey: key }) === 1) void client.invalidateQueries({ queryKey: key });
+    },
+  });
+  const value = {
+    appearance,
+    setAppearance: (patch: Partial<Appearance>) => save.mutate({ ...appearance, ...patch }),
+    resetAppearance: () => save.mutate(DEFAULT_APPEARANCE),
+  };
 
   return (
     <AppearanceContext.Provider value={value}>

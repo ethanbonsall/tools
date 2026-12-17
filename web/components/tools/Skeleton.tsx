@@ -1,6 +1,5 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import AppNav from "@/components/tools/AppNav";
 
 export function Skeleton({
   className,
@@ -28,7 +27,6 @@ function PageShell({
       aria-busy="true"
       aria-label="Loading"
     >
-      <AppNav />
       {children}
     </div>
   );
@@ -67,60 +65,17 @@ export function DashboardSkeleton() {
 }
 
 export function TodoSkeleton() {
-  return (
-    <PageShell>
-      <div className="mx-auto flex w-full max-w-none flex-col px-5 py-6 sm:px-6 lg:px-8">
-        <div className="mb-4 flex flex-row items-center justify-between gap-4">
-          <div className="space-y-2">
-            <Skeleton className="h-6 w-36" />
-            <Skeleton className="h-4 w-48" />
-          </div>
-          <div className="flex gap-2">
-            <Skeleton className="h-9 w-10" />
-            <Skeleton className="h-9 w-16" />
-            <Skeleton className="h-9 w-10" />
-          </div>
-        </div>
-
-        <div className="overflow-x-auto pb-1">
-          <div className="grid min-w-[980px] grid-cols-7 gap-2.5">
-            {Array.from({ length: 7 }).map((_, i) => (
-              <div
-                key={i}
-                className="flex min-h-[240px] flex-col rounded-2xl border border-line bg-surface"
-              >
-                <div className="space-y-1.5 border-b border-line px-3 py-2">
-                  <Skeleton className="h-3 w-10" />
-                  <Skeleton className="h-4 w-16" />
-                </div>
-                <div className="flex flex-1 flex-col gap-2 p-2.5">
-                  <Skeleton className="h-14 w-full" />
-                  <Skeleton className="h-14 w-full opacity-70" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-4 flex items-center justify-between gap-3">
-          <Skeleton className="h-4 w-40" />
-          <div className="flex gap-2">
-            <Skeleton className="h-9 w-32" />
-            <Skeleton className="h-9 w-20" />
-          </div>
-        </div>
-
-        <div className="mt-4 rounded-2xl border border-line bg-surface p-4">
-          <Skeleton className="mb-3 h-5 w-24" />
-          <div className="space-y-2">
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-[85%]" />
-          </div>
-        </div>
+  return <main className="task-layout" aria-label="Loading weekly tasks" aria-busy>
+    <header className="task-toolbar"><Skeleton className="h-8 w-48"/></header>
+    <div className="task-board">
+      <div className="task-week" data-fit="true">
+        {Array.from({length:7},(_,i)=><div className="task-day" key={i}>
+          <Skeleton className="m-3 h-6"/>
+        </div>)}
       </div>
-    </PageShell>
-  );
+      <div className="task-backlog"><Skeleton className="m-4 h-5 w-32"/></div>
+    </div>
+  </main>;
 }
 
 export function FinancesSkeleton() {

@@ -1,4 +1,3 @@
-import { FINANCE_CACHE_PREFIX } from "@/lib/appCache";
 import { supabase } from "@/lib/supabaseClient";
 import type {
   Account,
@@ -6,11 +5,7 @@ import type {
   RecurringRule,
   Transaction,
 } from "@/lib/finance";
-import { materializeRecurring, migrateLegacyFinance, toISODate } from "@/lib/finance";
-
-export { clearAllAppCaches } from "@/lib/appCache";
-
-const FINANCE_PREFIX = FINANCE_CACHE_PREFIX;
+import { materializeRecurring, toISODate } from "@/lib/finance";
 
 export type FinanceSnapshot = {
   userId: string;
@@ -22,62 +17,6 @@ export type FinanceSnapshot = {
   /** YYYY-MM-DD when materialize last ran successfully for this cache. */
   materializedDay?: string | null;
 };
-
-function financeKey(userId: string) {
-  return `${FINANCE_PREFIX}${userId}`;
-}
-
-export function readFinanceCache(userId: string): FinanceSnapshot | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = localStorage.getItem(financeKey(userId));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as FinanceSnapshot;
-    if (!parsed || parsed.userId !== userId) return null;
-    return {
-      ...parsed,
-      accounts: parsed.accounts ?? [],
-      rules: parsed.rules ?? [],
-      txs: (parsed.txs ?? []).map((t) => ({
-        ...t,
-        detached: Boolean(t.detached),
-      })),
-      profile: parsed.profile ?? null,
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function writeFinanceCache(snap: FinanceSnapshot) {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(
-      financeKey(snap.userId),
-      JSON.stringify({ ...snap, updatedAt: Date.now() })
-    );
-  } catch {
-    /* quota / private mode */
-  }
-}
-
-export function clearFinanceCache(userId?: string) {
-  if (typeof window === "undefined") return;
-  try {
-    if (userId) {
-      localStorage.removeItem(financeKey(userId));
-      return;
-    }
-    const keys: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k?.startsWith(FINANCE_PREFIX)) keys.push(k);
-    }
-    keys.forEach((k) => localStorage.removeItem(k));
-  } catch {
-    /* ignore */
-  }
-}
 
 export function emptyFinanceSnapshot(userId: string): FinanceSnapshot {
   return {
@@ -133,62 +72,13 @@ export async function fetchFinanceSnapshot(
   };
 }
 
-/**
- * Soft sync: migrate/materialize when needed, then fetch and write cache.
- * Returns the fresh snapshot.
- */
-export async function syncFinanceFromServer(
-  userId: string,
-  opts?: { forceMaterialize?: boolean; cached?: FinanceSnapshot | null }
-): Promise<FinanceSnapshot> {
-  const today = toISODate();
-  const cached = opts?.cached ?? readFinanceCache(userId);
-
-  try {
-    await migrateLegacyFinance(userId);
-  } catch {
-    /* legacy tables may be missing */
-  }
-
-  const shouldMaterialize =
-    opts?.forceMaterialize ||
-    !cached?.materializedDay ||
-    cached.materializedDay !== today;
-
-  if (shouldMaterialize) {
-    await materializeRecurring(userId, today);
-  }
-
-  const snap = await fetchFinanceSnapshot(userId);
-  snap.materializedDay = shouldMaterialize
-    ? today
-    : cached?.materializedDay ?? today;
-  writeFinanceCache(snap);
-  return snap;
+export async function syncFinanceFromServer(userId: string) {
+  await materializeRecurring(userId, toISODate());
+  return fetchFinanceSnapshot(userId);
 }
 
 let tempIdSeq = -1;
 export function nextTempId() {
   tempIdSeq -= 1;
   return tempIdSeq;
-}
-
-export function patchFinanceCache(
-  userId: string,
-  patch: Partial<
-    Pick<FinanceSnapshot, "profile" | "accounts" | "rules" | "txs" | "materializedDay">
-  >
-) {
-  const prev = readFinanceCache(userId) ?? emptyFinanceSnapshot(userId);
-  const next: FinanceSnapshot = {
-    ...prev,
-    userId,
-    updatedAt: Date.now(),
-  };
-  if ("profile" in patch) next.profile = patch.profile ?? null;
-  if (patch.accounts) next.accounts = patch.accounts;
-  if (patch.rules) next.rules = patch.rules;
-  if (patch.txs) next.txs = patch.txs;
-  if ("materializedDay" in patch) next.materializedDay = patch.materializedDay;
-  writeFinanceCache(next);
 }

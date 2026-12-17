@@ -1,0 +1,103 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.invalid";
+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "public-test";
+const { default: handler } = await import("../pages/api/session.ts");
+
+const headers = {
+  host: "app.example.test", origin: "https://app.example.test",
+  "content-type": "application/json", "x-homebase": "1",
+};
+const user = { id: "alice", email: "alice@example.test" };
+const session = { access_token: "access-test", refresh_token: "rotate-test", expires_in: 3600, user };
+const cookies = {
+  "__Host-hb-access": session.access_token, "__Host-hb-refresh": session.refresh_token,
+  "__Host-hb-window": String(Math.floor(Date.now()/1000) + 86400),
+};
+async function run(body, jar = {}, h = headers) {
+  const res = {
+    code: 200, headers: {},
+    status(code) { this.code = code; return this; },
+    setHeader(key, value) { this.headers[key] = value; },
+    json(value) { this.value = value; },
+    end(value) { this.value = value; },
+  };
+  await handler({ method: "POST", headers: h, cookies: jar, body }, res);
+  return res;
+}
+
+test("reject cross-site requests before contacting Auth", async () => {
+  const res = await run({ action: "session" }, cookies, { ...headers, origin: "https://other.test" });
+  assert.equal(res.code, 403);
+});
+
+test("login issues only secure cookies and returns no tokens", async t => {
+  t.mock.method(globalThis, "fetch", async () => Response.json(session));
+  const res = await run({ action: "login", email: user.email, password: "fixture" });
+  assert.deepEqual(res.value, { user });
+  const values = res.headers["Set-Cookie"];
+  assert.match(values[0], /Max-Age=900/);
+  assert.match(values[1], /Max-Age=1814400/);
+  for (const value of values) assert.match(value, /Path=\/; HttpOnly; Secure; SameSite=Lax/);
+  assert.match(res.headers["Cache-Control"], /no-store/);
+});
+
+test("rotation keeps the original deadline and logout revokes the session", async t => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    calls.push(url);
+    return Response.json(url.includes("token?") ? session : user);
+  });
+  const refreshed = await run({ action: "session" }, { ...cookies, "__Host-hb-access": undefined });
+  assert.match(calls[0], /refresh_token/);
+  assert.equal(refreshed.headers["Set-Cookie"].length, 2);
+  assert.deepEqual(refreshed.value.user.id, user.id);
+  const logout = await run({ action: "logout" }, cookies);
+  assert.equal(logout.code, 204);
+  assert.match(calls.at(-1), /logout\?scope=local/);
+  for (const value of logout.headers["Set-Cookie"]) assert.match(value, /Max-Age=0/);
+  const expired = await run({ action: "session" }, { ...cookies, "__Host-hb-window": "1" });
+  assert.equal(expired.code, 401);
+  assert.match(calls.at(-1), /logout\?scope=local/);
+});
+
+test("data requests bind to current owner and use only the user's bearer token", async t => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (String(url).endsWith("/user")) return Response.json(user);
+    calls.push({ url, options });
+    return Response.json([]);
+  });
+  const data = { action: "data", table: "todos", query: "?select=id", method: "GET", owner: user.id };
+  assert.equal((await run({ ...data, owner: "bob" }, cookies)).code, 403);
+  assert.equal((await run({ ...data, table: "unknown" }, cookies)).code, 403);
+  assert.equal((await run(data, cookies)).code, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].options.headers.Authorization, "Bearer access-test");
+  assert.equal(calls[0].url.pathname, "/rest/v1/todos");
+});
+
+test("the browser query builder sends only same-origin requests with no tokens", async t => {
+  const { supabase, changeAccount } = await import("../lib/supabaseClient.ts");
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push({ url, options, data: JSON.parse(options.body) });
+    return Response.json([{ id: 1 }]);
+  });
+  changeAccount("alice");
+  const { data, error } = await supabase.from("todos").select("id").eq("user_id", "alice");
+  assert.equal(error, null);
+  assert.deepEqual(data, [{ id: 1 }]);
+  await supabase.rpc("move_todos", { changes: [{ id: 1, priority: 1, task_date: null }] });
+  for (const request of requests) {
+    assert.equal(request.url, "/api/session");
+    assert.equal(request.options.headers.Authorization, undefined);
+    assert.equal(request.data.owner, "alice");
+    assert.equal(request.options.cache, "no-store");
+  }
+  assert.equal(requests[0].data.table, "todos");
+  assert.equal(requests[1].data.table, "rpc/move_todos");
+  assert.equal(requests[1].data.method, "POST");
+  changeAccount(null);
+});

@@ -1,27 +1,53 @@
-export const FINANCE_CACHE_PREFIX = "ethans-tools-finance:";
-export const TODOS_CACHE_PREFIX = "ethans-tools-todos:";
-export const HEALTH_CACHE_PREFIX = "ethans-tools-health:";
-export const USER_CACHE_PREFIX = "ethans-tools-user:";
+import { createStore, clear, del, get, set } from "idb-keyval";
+import type { PersistedClient, Persister } from "@tanstack/react-query-persist-client";
+import type { Query } from "@tanstack/react-query";
 
-export const APP_CACHE_PREFIXES = [
-  FINANCE_CACHE_PREFIX,
-  TODOS_CACHE_PREFIX,
-  HEALTH_CACHE_PREFIX,
-  USER_CACHE_PREFIX,
-] as const;
+export const day = 86400000;
+export const lowRisk = ["todos", "appearance", "ideas", "goals", "games"];
+export const maxAge = 30 * day;
+const storage = () => createStore("homebase", "queries");
 
-/** Clear all known app local caches (call on logout). */
-export function clearAllAppCaches() {
-  if (typeof window === "undefined") return;
+export function persistable(query: Pick<Query, "queryKey" | "state">, id: string) {
+  const [section, owner] = query.queryKey;
+  return owner === id && lowRisk.includes(String(section)) &&
+    query.state.status === "success" && Date.now() - query.state.dataUpdatedAt < maxAge;
+}
+
+let generation = 0;
+export function accountPersister(id: string): Persister {
+  const epoch = generation;
+  return {
+    async persistClient(client) {
+      if (epoch !== generation) return;
+      try { await set(id, client, storage()); } catch { /* memory only */ }
+    },
+    async restoreClient() {
+      try {
+        const client = await get<PersistedClient>(id, storage());
+        if (!client || epoch !== generation) return;
+        client.clientState.mutations = [];
+        client.clientState.queries = client.clientState.queries.filter(q =>
+          persistable(q as Pick<Query, "queryKey" | "state">, id));
+        return client;
+      } catch { return; }
+    },
+    async removeClient() {
+      try { await del(id, storage()); } catch { /* storage unavailable */ }
+    },
+  };
+}
+
+export function removeLegacyCaches() {
   try {
-    const keys: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (!k) continue;
-      if (APP_CACHE_PREFIXES.some((p) => k.startsWith(p))) keys.push(k);
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key && /^(ethans-tools-|sb-.*-auth-token)/.test(key)) localStorage.removeItem(key);
     }
-    keys.forEach((k) => localStorage.removeItem(k));
-  } catch {
-    /* ignore */
-  }
+  } catch { /* storage disabled */ }
+}
+
+export async function wipeStorage() {
+  generation++;
+  removeLegacyCaches();
+  try { await clear(storage()); } catch { /* storage disabled */ }
 }

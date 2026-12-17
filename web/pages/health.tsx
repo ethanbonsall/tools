@@ -1,7 +1,8 @@
+import { toast } from "sonner";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Head from "next/head";
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, LayoutDashboard, UtensilsCrossed, X } from "lucide-react";
-import AppNav from "@/components/tools/AppNav";
 import { HealthSkeleton } from "@/components/tools/Skeleton";
 import CalendarPanel from "@/components/health/CalendarPanel";
 import DashboardPanel from "@/components/health/DashboardPanel";
@@ -33,11 +34,9 @@ import {
   weekGrid,
 } from "@/lib/health";
 import {
-  cacheCoversRange,
+  emptyHealthSnapshot,
   healthRangeForCursor,
-  readHealthCache,
-  syncHealthFromServer,
-  type HealthSnapshot,
+  fetchHealthSnapshot,
 } from "@/lib/healthCache";
 import { supabase } from "@/lib/supabaseClient";
 
@@ -52,16 +51,9 @@ const TABS: { id: HealthTab; label: string; icon: typeof LayoutDashboard }[] = [
 
 export default function HealthPage() {
   const { userId, loading: authLoading } = useRequireAuth();
-  const [profile, setProfile] = useState<HealthProfile | null>(null);
-  const [logs, setLogs] = useState<DailyLog[]>([]);
-  const [meals, setMeals] = useState<Meal[]>([]);
-  const [mealItems, setMealItems] = useState<MealItem[]>([]);
-  const [exercises, setExercises] = useState<Exercise[]>([]);
-  const [goals, setGoals] = useState<WeightGoal[]>([]);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const initialLoad = useRef(true);
+
 
   const [activeSection, setActiveSection] = useState<HealthTab>("dashboard");
   const [showSettings, setShowSettings] = useState(false);
@@ -83,7 +75,7 @@ export default function HealthPage() {
   }
 
   const [logDate] = useState(todayISO());
-  const [logDraft, setLogDraft] = useState<DayDraft>(emptyDayDraft);
+  const [editedLog, setLogDraft] = useState<DayDraft | null>(null);
   const [popupDraft, setPopupDraft] = useState<DayDraft>(emptyDayDraft);
 
   const [onboard, setOnboard] = useState({
@@ -116,68 +108,18 @@ export default function HealthPage() {
   );
   const onboardPctTotal = macroPercentTotal(onboardPercents);
 
-  const load = useCallback(async (opts?: { force?: boolean }) => {
-    if (!userId) return;
-    const force = Boolean(opts?.force);
-    const needed = healthRangeForCursor(calCursor);
-    const cached = readHealthCache(userId);
-    const canPaint =
-      cached && cacheCoversRange(cached, needed.rangeStart, needed.rangeEnd);
-
-    function applySnap(snap: HealthSnapshot) {
-      setProfile(snap.profile);
-      setLogs(snap.logs);
-      setGoals(snap.goals);
-      setMeals(snap.meals);
-      setMealItems(snap.mealItems);
-      setExercises(snap.exercises);
-    }
-
-    if (canPaint && !force) {
-      applySnap(cached);
-      initialLoad.current = false;
-      setLoading(false);
-      return;
-    }
-
-    if (!canPaint && initialLoad.current) setLoading(true);
-
-    setErr(null);
-    try {
-      const rangeStart =
-        cached && cached.rangeStart < needed.rangeStart
-          ? cached.rangeStart
-          : needed.rangeStart;
-      const rangeEnd =
-        cached && cached.rangeEnd > needed.rangeEnd
-          ? cached.rangeEnd
-          : needed.rangeEnd;
-      const snap = await syncHealthFromServer(userId, {
-        cached,
-        rangeStart,
-        rangeEnd,
-      });
-      applySnap(snap);
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Failed to load health.";
-      if (canPaint && cached) {
-        applySnap(cached);
-      } else {
-        setErr(
-          msg.includes("relation") || msg.includes("schema cache")
-            ? "Health tables need an update. Run supabase/migrations/004_health_day_log_v2.sql."
-            : msg
-        );
-      }
-    } finally {
-      initialLoad.current = false;
-      setLoading(false);
-    }
-  }, [userId, calCursor]);
-
-  useEffect(() => {
-    if (userId) load();
-  }, [userId, load]);
+  const client = useQueryClient();
+  const { rangeStart, rangeEnd } = healthRangeForCursor(calCursor);
+  const health = useQuery({
+    queryKey: ["health", userId, rangeStart, rangeEnd], enabled: !!userId,
+    queryFn: () => fetchHealthSnapshot(userId!, rangeStart, rangeEnd),
+  });
+  const loading = health.isPending;
+  const { profile, logs, meals, mealItems, exercises, goals } = health.data ?? emptyHealthSnapshot("");
+  async function refreshHealth() {
+    await Promise.all(["health", "home"].map(section =>
+      client.invalidateQueries({ queryKey: [section, userId] })));
+  }
 
   const logsByDate = useMemo(() => {
     const map = new Map<string, DailyLog>();
@@ -224,21 +166,7 @@ export default function HealthPage() {
     return buildDayDraft(log, dayMeals, dayItems, dayEx);
   }
 
-  // Hydrate today’s log once when onboarded data is ready
-  const logHydrated = useRef(false);
-  useEffect(() => {
-    if (!profile?.onboarded_at || loading || logHydrated.current) return;
-    if (logs !== undefined) {
-      setLogDraft(draftForDate(logDate));
-      logHydrated.current = true;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.onboarded_at, loading, logs]);
-
-  useEffect(() => {
-    if (popupDate) setPopupDraft(draftForDate(popupDate));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [popupDate]);
+  const logDraft = editedLog ?? draftForDate(logDate);
 
   const needsOnboard = !profile?.onboarded_at;
   const cells = useMemo(
@@ -321,11 +249,12 @@ export default function HealthPage() {
           event_date: onboard.deadline_date,
           notes: onboard.deadline_notes.trim() || null,
           is_deadline: true,
-        });
+        }).throwOnError();
       }
       setErr(null);
-      await load({ force: true });
+      await refreshHealth();
     } catch (e: unknown) {
+      toast.error("Couldn’t save changes. Please try again.");
       setErr(e instanceof Error ? e.message : "Onboarding failed.");
     }
   }
@@ -364,8 +293,8 @@ export default function HealthPage() {
       if (error) throw error;
 
       // Replace meals (items cascade) and exercises for this log
-      await supabase.from("health_meals").delete().eq("daily_log_id", log.id);
-      await supabase.from("health_exercises").delete().eq("daily_log_id", log.id);
+      await supabase.from("health_meals").delete().eq("daily_log_id", log.id).throwOnError();
+      await supabase.from("health_exercises").delete().eq("daily_log_id", log.id).throwOnError();
 
       const mealTypes: MealType[] = ["breakfast", "lunch", "dinner", "snack"];
       for (const type of mealTypes) {
@@ -429,15 +358,16 @@ export default function HealthPage() {
             ? Number(draft.weight)
             : profile.current_weight,
           last_checkin_prompt_date: date,
-        });
+        }).throwOnError();
       }
 
       if (draft.weight && profile) {
         await markReachedWeightGoals(Number(draft.weight), profile.goal_type);
       }
 
-      await load({ force: true });
+      await refreshHealth();
     } catch (e: unknown) {
+      toast.error("Couldn’t save changes. Please try again.");
       setErr(e instanceof Error ? e.message : "Failed to save day.");
       throw e;
     } finally {
@@ -454,7 +384,7 @@ export default function HealthPage() {
         .from("health_weight_goals")
         .update({ hit: true })
         .eq("id", g.id)
-        .eq("user_id", userId);
+        .eq("user_id", userId).throwOnError();
     }
   }
 
@@ -520,9 +450,10 @@ export default function HealthPage() {
         if (insErr) throw insErr;
       }
     }
-    await load({ force: true });
+    await refreshHealth();
   }
 
+  if (health.isLoadingError) return <button onClick={() => health.refetch()}>Retry loading health</button>;
   if (authLoading || loading) {
     return <HealthSkeleton />;
   }
@@ -530,9 +461,8 @@ export default function HealthPage() {
   return (
     <div className="dashboard-shell flex h-[100dvh] flex-col overflow-hidden text-ink">
       <Head>
-        <title>Health · Ethan&apos;s Tools</title>
+        <title>Health · Homebase</title>
       </Head>
-      <AppNav />
 
       {err ? (
         <div className="mx-4 shrink-0 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 md:mx-6">
@@ -821,6 +751,7 @@ export default function HealthPage() {
                     });
                   }}
                   onSelectDay={(iso) => {
+                    setPopupDraft(draftForDate(iso));
                     setPopupDate(iso);
                     setCalCursor(parseISODate(iso));
                   }}

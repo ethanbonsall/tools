@@ -1,14 +1,14 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import Head from "next/head";
 import {
   FormEvent,
   Fragment,
-  useCallback,
   useEffect,
   useMemo,
   useState,
 } from "react";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
-import AppNav from "@/components/tools/AppNav";
 import { FinancesSkeleton } from "@/components/tools/Skeleton";
 import { useRequireAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabaseClient";
@@ -28,10 +28,8 @@ import {
 } from "@/lib/finance";
 import {
   nextTempId,
-  patchFinanceCache,
-  readFinanceCache,
+  emptyFinanceSnapshot,
   syncFinanceFromServer,
-  writeFinanceCache,
   type FinanceSnapshot,
 } from "@/lib/financeCache";
 
@@ -124,16 +122,24 @@ function ruleToDraft(r: RecurringRule): RuleDraft {
 
 export default function FinancesPage() {
   const { userId, loading: authLoading } = useRequireAuth();
-  const [profile, setProfile] = useState<FinanceProfile | null>(null);
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [rules, setRules] = useState<RecurringRule[]>([]);
-  const [txs, setTxs] = useState<Transaction[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  const client = useQueryClient();
+  const finance = useQuery({
+    queryKey: ["finance", userId], enabled: !!userId,
+    queryFn: () => syncFinanceFromServer(userId!),
+  });
+  const { profile, accounts, rules, txs } = finance.data ?? emptyFinanceSnapshot("");
+  const loading = finance.isPending;
+  const syncing = finance.isFetching;
+  const [err, setMessage] = useState<string | null>(null);
+  function setErr(message: string | null) {
+    setMessage(message);
+    if (message) toast.error("Couldn’t save finance changes. Please try again.");
+  }
   const [onboard, setOnboard] = useState<OnboardDraft>(emptyOnboard());
   const [onboardStep, setOnboardStep] = useState(0);
-  const [showDaily, setShowDaily] = useState(false);
+  const [dailyOverride, setShowDaily] = useState<boolean>();
+  const showDaily = dailyOverride ?? (Boolean(profile?.onboarded_at || accounts.length || rules.length || txs.length)
+    && profile?.last_expense_prompt_date !== toISODate());
   const [dailyRows, setDailyRows] = useState([
     {
       amount: "",
@@ -188,98 +194,15 @@ export default function FinancesPage() {
     tx_id?: number;
   } | null>(null);
 
-  const applySnapshot = useCallback(
-    (snap: FinanceSnapshot, opts?: { promptDaily?: boolean }) => {
-      setProfile(snap.profile);
-      setAccounts(snap.accounts);
-      setRules(snap.rules);
-      setTxs(snap.txs);
-      writeFinanceCache(snap);
-
-      if (opts?.promptDaily) {
-        const day = toISODate();
-        const ready =
-          Boolean(snap.profile?.onboarded_at) ||
-          snap.accounts.length > 0 ||
-          snap.rules.length > 0 ||
-          snap.txs.length > 0;
-        if (ready && snap.profile?.last_expense_prompt_date !== day) {
-          setShowDaily(true);
-        }
-      }
-    },
-    []
-  );
-
-  const persistLocal = useCallback(
-    (next: {
-      profile?: FinanceProfile | null;
-      accounts?: Account[];
-      rules?: RecurringRule[];
-      txs?: Transaction[];
-    }) => {
-      if (!userId) return;
-      if (next.profile !== undefined) setProfile(next.profile);
-      if (next.accounts) setAccounts(next.accounts);
-      if (next.rules) setRules(next.rules);
-      if (next.txs) setTxs(next.txs);
-
-      const patch: Parameters<typeof patchFinanceCache>[1] = {};
-      if (next.profile !== undefined) patch.profile = next.profile;
-      if (next.accounts) patch.accounts = next.accounts;
-      if (next.rules) patch.rules = next.rules;
-      if (next.txs) patch.txs = next.txs;
-      patchFinanceCache(userId, patch);
-    },
-    [userId]
-  );
-
-  const load = useCallback(
-    async (opts?: { background?: boolean; force?: boolean }) => {
-      if (!userId) return;
-      const background = Boolean(opts?.background);
-      const force = Boolean(opts?.force);
-      const cached = readFinanceCache(userId);
-      const today = toISODate();
-      const freshEnough =
-        Boolean(cached) &&
-        cached!.materializedDay === today &&
-        !force &&
-        !background;
-
-      if (cached && !background) {
-        applySnapshot(cached);
-        setLoading(false);
-        if (freshEnough) return;
-      } else if (!cached) {
-        setLoading(true);
-      }
-
-      setSyncing(true);
-      setErr(null);
-      try {
-        const snap = await syncFinanceFromServer(userId, { cached });
-        applySnapshot(snap, { promptDaily: true });
-      } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : "Failed to load finances.";
-        if (!cached) {
-          setErr(
-            msg.includes("relation") || msg.includes("schema cache")
-              ? "Finance tables are missing. Run supabase/migrations/005_finance_tables.sql then 006_finance_migrate_legacy.sql in the Supabase SQL editor."
-              : msg
-          );
-        }
-      } finally {
-        setLoading(false);
-        setSyncing(false);
-      }
-    },
-    [userId, applySnapshot]
-  );
-
-  useEffect(() => {
-    if (userId) load();
-  }, [userId, load]);
+  function persistLocal(next: Partial<FinanceSnapshot>) {
+    const queryKey = ["finance", userId];
+    void client.cancelQueries({ queryKey });
+    client.setQueryData<FinanceSnapshot>(queryKey, current => {
+      if (!current) return current;
+      return { ...current, ...Object.fromEntries(Object.entries(next).filter(([,v]) => v !== undefined)) };
+    });
+    void client.invalidateQueries({ queryKey: ["home", userId] });
+  }
 
   const needsOnboard =
     !profile?.onboarded_at &&
@@ -388,7 +311,7 @@ export default function FinancesPage() {
       });
       if (profileErr) throw profileErr;
 
-      await load({ force: true });
+      await finance.refetch();
       setShowDaily(true);
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : "Onboarding failed.");
@@ -433,29 +356,22 @@ export default function FinancesPage() {
     setShowDaily(false);
 
     try {
-      let working = [...newRows, ...txs];
-      for (const row of newRows) {
-        const { data, error } = await supabase
-          .from("transactions")
-          .insert({
-            user_id: userId,
-            name: row.name,
-            amount: row.amount,
-            date: row.date,
-            account_id: row.account_id,
-            counterparty: row.counterparty,
-            is_income: row.is_income,
-            category: "manual",
-          })
-          .select("*")
-          .single();
+      if (newRows.length) {
+        const { data, error } = await supabase.from("transactions").insert(
+          newRows.map(row => ({
+            user_id: userId, name: row.name, amount: row.amount, date: row.date,
+            account_id: row.account_id, counterparty: row.counterparty,
+            is_income: row.is_income, category: "manual",
+          }))
+        ).select("*");
         if (error) throw error;
-        working = working.map((t) =>
-          t.id === row.id ? (data as Transaction) : t
-        );
-        persistLocal({ txs: working });
+        persistLocal({ txs: [...data as Transaction[], ...txs] });
       }
-      await supabase.from("finance_profiles").upsert(nextProfile);
+      const { error } = await supabase.from("finance_profiles").upsert(nextProfile);
+      if (error) {
+        persistLocal({ profile: prevProfile });
+        setErr("Entries saved, but your daily reminder could not be updated.");
+      }
     } catch (e: unknown) {
       persistLocal({ txs: prevTxs, profile: prevProfile });
       setShowDaily(true);
@@ -687,9 +603,9 @@ export default function FinancesPage() {
       txs: txs.filter((t) => t.recurring_rule_id !== id),
     });
 
-    // Cascade deletes linked transactions in DB; explicit delete for clarity
-    await supabase.from("transactions").delete().eq("recurring_rule_id", id);
-    const { error } = await supabase.from("recurring_rules").delete().eq("id", id);
+    // Migration 008 cascades linked transactions in this same statement.
+    const { error } = await supabase.from("recurring_rules").delete()
+      .eq("id", id).select("id").single();
     if (error) {
       persistLocal({ rules: prevRules, txs: prevTxs });
       setErr(error.message);
@@ -1169,6 +1085,7 @@ export default function FinancesPage() {
     );
   }
 
+  if (finance.isLoadingError) return <button onClick={() => finance.refetch()}>Retry loading finances</button>;
   if (authLoading || loading) {
     return <FinancesSkeleton />;
   }
@@ -1176,9 +1093,8 @@ export default function FinancesPage() {
   return (
     <div className="dashboard-shell pb-24 text-ink md:pb-10">
       <Head>
-        <title>Finances · Ethan&apos;s Tools</title>
+        <title>Finances · Homebase</title>
       </Head>
-      <AppNav />
 
       {showDaily && !needsOnboard ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">

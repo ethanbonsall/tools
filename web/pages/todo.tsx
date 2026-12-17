@@ -1,11 +1,10 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   DndContext,
   DragEndEvent,
   DragOverlay,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   pointerWithin,
@@ -14,24 +13,31 @@ import {
 import {
   SortableContext,
   verticalListSortingStrategy,
+  rectSortingStrategy,
   arrayMove,
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import Head from "next/head";
-import { Minus } from "lucide-react";
-import AppNav from "@/components/tools/AppNav";
+import {
+  CalendarDays,
+  Inbox,
+  CalendarClock,
+  Flag,
+  Check,
+  Minus,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  RefreshCw,
+  ListChecks,
+} from "lucide-react";
+import { Modal } from "@/components/homebase/Modal";
 import { TodoSkeleton } from "@/components/tools/Skeleton";
 import { useAppearance } from "@/context/themecontext";
 import { useRequireAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabaseClient";
-import {
-  type TodoRow,
-  patchTodosCache,
-  readTodosCache,
-  splitTodosForWeek,
-  syncTodosFromServer,
-} from "@/lib/todoCache";
+import { type TodoRow, useTasks, splitTodosForWeek } from "@/lib/todoCache";
 
 const BACKLOG_ID = "day:backlog";
 
@@ -114,7 +120,9 @@ function DroppableDayBody({
     <div
       ref={setNodeRef}
       onClick={onClick}
-      className={[className, isOver ? "bg-mint/10" : ""].filter(Boolean).join(" ")}
+      className={[className, isOver ? "bg-mint/10" : ""]
+        .filter(Boolean)
+        .join(" ")}
     >
       {children}
     </div>
@@ -161,11 +169,9 @@ function SortableTodoCard({
       ref={setNodeRef}
       style={style}
       className={[
-        "relative z-10 rounded-xl border p-3 shadow-sm transition",
+        "task-row relative z-10 transition-colors",
         "cursor-grab active:cursor-grabbing",
-        deleteHover
-          ? "border-red-400 bg-red-50 shadow-none"
-          : "border-line bg-surface hover:border-mint/40 hover:shadow",
+        deleteHover ? "bg-red-400/10" : "hover:bg-mint/5",
         isDragging ? "opacity-50" : "",
       ].join(" ")}
       onClick={(e) => {
@@ -222,9 +228,9 @@ function SortableTodoCard({
         </div>
       </div>
 
-      <div className="mt-2 min-w-0 text-left">
+      <div className="min-w-0 text-left">
         <span
-          className={`line-clamp-1 text-xs font-medium text-ink ${
+          className={`line-clamp-2 break-words text-xs font-medium text-ink ${
             todo.completed ? "line-through" : ""
           }`}
         >
@@ -241,7 +247,7 @@ function SortableTodoCard({
         ) : null}
         {todo.content ? (
           <p
-            className={`mt-1 line-clamp-4 whitespace-pre-line text-xs text-muted ${
+            className={`mt-0.5 line-clamp-2 whitespace-pre-line text-left text-xs text-muted ${
               todo.completed ? "line-through" : ""
             }`}
           >
@@ -255,47 +261,11 @@ function SortableTodoCard({
 
 function OverlayCard({ todo }: { todo: TodoRow }) {
   return (
-    <div className="w-[260px] rounded-xl border border-mint/30 bg-surface p-3 shadow-lg">
+    <div className="w-[190px] rounded-md border border-mint/30 bg-surface p-3 shadow-lg">
       <div className="truncate text-sm font-medium text-ink">{todo.title}</div>
       {todo.due_date ? (
         <div className="mt-1 text-xs text-muted">due {todo.due_date}</div>
       ) : null}
-    </div>
-  );
-}
-
-function Modal({
-  open,
-  title,
-  children,
-  onClose,
-}: {
-  open: boolean;
-  title: string;
-  children: React.ReactNode;
-  onClose: () => void;
-}) {
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        className="absolute inset-0 bg-ink/30 backdrop-blur-sm"
-        onClick={onClose}
-        aria-label="Close"
-      />
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-[min(92vw,28rem)] flex-col rounded-2xl border border-line bg-surface shadow-xl">
-        <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
-          <div className="truncate font-semibold text-ink">{title}</div>
-          <button
-            onClick={onClose}
-            className="rounded-lg border border-line px-2 py-1 text-sm text-muted hover:bg-paper"
-            type="button"
-          >
-            Close
-          </button>
-        </div>
-        <div className="min-h-0 overflow-y-auto p-4">{children}</div>
-      </div>
     </div>
   );
 }
@@ -308,26 +278,33 @@ export default function WeekTodoCalendarPage() {
   const [showCompleted, setShowCompleted] = useState(false);
 
   const [weekAnchor, setWeekAnchor] = useState<Date>(() =>
-    startOfWeekSunday(clampYear2100(new Date()))
+    startOfWeekSunday(clampYear2100(new Date())),
   );
 
   const weekStart = useMemo(() => startOfWeekSunday(weekAnchor), [weekAnchor]);
   const weekDays = useMemo(
     () => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
-    [weekStart]
+    [weekStart],
   );
 
   const rangeStartISO = useMemo(() => toISODate(weekStart), [weekStart]);
   const rangeEndISOExclusive = useMemo(
     () => toISODate(addDays(weekStart, 7)),
-    [weekStart]
+    [weekStart],
   );
 
-  const [todos, setTodos] = useState<TodoRow[]>([]);
-  const [backlog, setBacklog] = useState<TodoRow[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [errMsg, setErrMsg] = useState<string | null>(null);
-
+  const { query, save, toggle: toggleComplete } = useTasks(userId);
+  const { week: todos, backlog } = useMemo(
+    () =>
+      splitTodosForWeek(
+        query.data?.todos ?? [],
+        rangeStartISO,
+        rangeEndISOExclusive,
+      ),
+    [query.data, rangeStartISO, rangeEndISOExclusive],
+  );
+  const loading = query.isPending;
+  const errMsg = query.isError ? "Could not load tasks. Please refresh." : null;
   const [modalOpen, setModalOpen] = useState(false);
   const [modalDayISO, setModalDayISO] = useState<string>(rangeStartISO);
   const [editing, setEditing] = useState<TodoRow | null>(null);
@@ -337,11 +314,14 @@ export default function WeekTodoCalendarPage() {
     due_date: "",
     undated: false,
   });
-  const [saving, setSaving] = useState(false);
+  const saving = save.isPending;
   const [activeTodo, setActiveTodo] = useState<TodoRow | null>(null);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 180, tolerance: 7 },
+    }),
   );
 
   const allTodos = useMemo(() => [...todos, ...backlog], [todos, backlog]);
@@ -359,57 +339,9 @@ export default function WeekTodoCalendarPage() {
   }, [todos, weekDays, showCompleted]);
 
   const visibleBacklog = useMemo(
-    () =>
-      sortByPriority(
-        backlog.filter((t) => showCompleted || !t.completed)
-      ),
-    [backlog, showCompleted]
+    () => sortByPriority(backlog.filter((t) => showCompleted || !t.completed)),
+    [backlog, showCompleted],
   );
-
-  function applyTodos(all: TodoRow[]) {
-    const { week, backlog: undated } = splitTodosForWeek(
-      all,
-      rangeStartISO,
-      rangeEndISOExclusive
-    );
-    setTodos(week);
-    setBacklog(undated);
-  }
-
-  function updateTodosCache(mutator: (all: TodoRow[]) => TodoRow[]) {
-    if (!userId) return;
-    const prev = readTodosCache(userId)?.todos ?? [...todos, ...backlog];
-    patchTodosCache(userId, mutator(prev));
-  }
-
-  async function loadData(opts?: { force?: boolean }) {
-    if (!userId) return;
-    const force = Boolean(opts?.force);
-    const cached = readTodosCache(userId);
-
-    if (cached && !force) {
-      applyTodos(cached.todos);
-      setLoading(false);
-      return;
-    }
-
-    if (!cached) setLoading(true);
-    setErrMsg(null);
-    try {
-      const snap = await syncTodosFromServer(userId);
-      applyTodos(snap.todos);
-    } catch (e: any) {
-      if (!cached) setErrMsg(e?.message ?? "Failed to load todos.");
-      else applyTodos(cached.todos);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    if (userId) loadData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rangeStartISO, rangeEndISOExclusive, userId]);
 
   function openCreate(dayISO: string | null) {
     setEditing(null);
@@ -435,185 +367,85 @@ export default function WeekTodoCalendarPage() {
     setModalOpen(true);
   }
 
-  async function toggleComplete(todo: TodoRow) {
-    try {
-      const { error } = await supabase
-        .from("todos")
-        .update({ completed: !todo.completed })
-        .eq("id", todo.id);
-      if (error) throw error;
-      const updater = (prev: TodoRow[]) =>
-        prev.map((t) =>
-          t.id === todo.id ? { ...t, completed: !t.completed } : t
-        );
-      if (todo.task_date === null) setBacklog(updater);
-      else setTodos(updater);
-      updateTodosCache((all) =>
-        all.map((t) =>
-          t.id === todo.id ? { ...t, completed: !t.completed } : t
-        )
-      );
-    } catch (e: any) {
-      setErrMsg(e?.message ?? "Failed to toggle completion.");
-      await loadData({ force: true });
-    }
-  }
-
-  async function persistDayPriorities(
-    dayISO: string | null,
-    dayTodos: TodoRow[]
-  ) {
-    for (const t of dayTodos) {
-      const { error } = await supabase
-        .from("todos")
-        .update({ priority: t.priority, task_date: dayISO })
-        .eq("id", t.id);
-      if (error) throw error;
-    }
+  function savePositions(rows: TodoRow[]) {
+    const positions = new Map(rows.map((t) => [t.id, t]));
+    save.mutate({
+      apply: (tasks) => tasks.map((task) => positions.get(task.id) ?? task),
+      commit: () =>
+        supabase.rpc("move_todos", {
+          changes: rows.map(({ id, priority, task_date }) => ({
+            id,
+            priority,
+            task_date,
+          })),
+        }),
+    });
   }
 
   async function clearDate(todo: TodoRow) {
     if (!todo.task_date) return;
-    const fromDay = todo.task_date;
-    const remaining = withReprioritized(
-      (todosByDay.get(fromDay) ?? []).filter((t) => t.id !== todo.id)
+    const remaining = listForKey(todo.task_date).filter(
+      (t) => t.id !== todo.id,
     );
-    const moved: TodoRow = {
-      ...todo,
-      task_date: null,
-      priority: visibleBacklog.length + 1,
-    };
-
-    setTodos((prev) =>
-      prev
-        .filter((t) => t.id !== todo.id)
-        .map((t) => {
-          if (t.task_date !== fromDay) return t;
-          const found = remaining.find((x) => x.id === t.id);
-          return found ? { ...t, priority: found.priority } : t;
-        })
-    );
-    setBacklog((prev) => [...prev, moved]);
-    updateTodosCache((all) => {
-      const without = all.filter((t) => t.id !== todo.id);
-      return [
-        ...without.map((t) => {
-          if (t.task_date !== fromDay) return t;
-          const found = remaining.find((x) => x.id === t.id);
-          return found ? { ...t, priority: found.priority } : t;
-        }),
-        moved,
-      ];
-    });
-
-    try {
-      await persistDayPriorities(fromDay, remaining);
-      await supabase
-        .from("todos")
-        .update({ task_date: null, priority: moved.priority })
-        .eq("id", todo.id);
-    } catch (e: any) {
-      setErrMsg(e?.message ?? "Failed to move to backlog.");
-      await loadData({ force: true });
-    }
+    await savePositions([
+      ...withReprioritized(remaining),
+      ...withReprioritized([
+        ...listForKey("backlog"),
+        { ...todo, task_date: null },
+      ]),
+    ]);
   }
 
-  async function saveTodo() {
-    if (!userId) {
-      setErrMsg("Please log in to create tasks.");
-      return;
-    }
+  function saveTodo() {
     const title = draft.title.trim();
-    if (!title) return;
-
-    const taskDate = draft.undated ? null : modalDayISO;
-    if (taskDate) {
-      const day = fromISODate(taskDate);
-      if (day.getFullYear() > 2100) return;
+    if (!userId || !title) return;
+    const task_date = draft.undated ? null : modalDayISO;
+    if (task_date && fromISODate(task_date).getFullYear() > 2100) return;
+    const patch = {
+      title,
+      task_date,
+      content: draft.content.trim() || null,
+      due_date: draft.due_date || null,
+      priority:
+        editing && editing.task_date === task_date
+          ? editing.priority
+          : listForKey(task_date ?? "backlog").length + 1,
+    };
+    if (editing) {
+      save.mutate({
+        apply: (rows) =>
+          rows.map((row) =>
+            row.id === editing.id ? { ...row, ...patch } : row,
+          ),
+        commit: () =>
+          supabase
+            .from("todos")
+            .update(patch)
+            .eq("id", editing.id)
+            .select("id")
+            .single(),
+      });
+    } else {
+      const row = { ...patch, user_id: userId, completed: false };
+      const pending = {
+        ...row,
+        id: -Date.now(),
+        created_at: new Date().toISOString(),
+      };
+      save.mutate({
+        apply: (rows) => [...rows, pending],
+        commit: () => supabase.from("todos").insert(row).select("id").single(),
+      });
     }
-
-    setSaving(true);
-    setErrMsg(null);
-
-    try {
-      if (editing) {
-        const patch = {
-          title,
-          content: draft.content.trim() ? draft.content.trim() : null,
-          due_date: draft.due_date ? draft.due_date : null,
-          task_date: taskDate,
-          priority: editing.priority,
-        };
-
-        if (taskDate === null) {
-          patch.priority = backlog.length + (editing.task_date === null ? 0 : 1);
-        } else if (editing.task_date !== taskDate) {
-          const target = todosByDay.get(taskDate) ?? [];
-          patch.priority = target.length + 1;
-        }
-
-        const { error } = await supabase
-          .from("todos")
-          .update(patch)
-          .eq("id", editing.id);
-        if (error) throw error;
-        await loadData({ force: true });
-      } else {
-        const nextPriority =
-          taskDate === null
-            ? backlog.length + 1
-            : (todosByDay.get(taskDate) ?? []).length + 1;
-
-        const insertRow = {
-          task_date: taskDate,
-          priority: nextPriority,
-          due_date: draft.due_date ? draft.due_date : null,
-          title,
-          content: draft.content.trim() ? draft.content.trim() : null,
-          user_id: userId,
-          completed: false,
-        };
-
-        const { data, error } = await supabase
-          .from("todos")
-          .insert(insertRow)
-          .select(
-            "id,created_at,task_date,priority,due_date,title,content,user_id,completed"
-          )
-          .single();
-
-        if (error) throw error;
-        if (data) {
-          const row = data as TodoRow;
-          if (row.task_date === null) setBacklog((prev) => [...prev, row]);
-          else setTodos((prev) => [...prev, row]);
-          updateTodosCache((all) => [...all, row]);
-        }
-      }
-
-      setModalOpen(false);
-    } catch (e: any) {
-      setErrMsg(e?.message ?? "Save failed.");
-      await loadData({ force: true });
-    } finally {
-      setSaving(false);
-    }
+    setModalOpen(false);
   }
 
-  async function deleteTodo(todo: TodoRow) {
-    try {
-      const { error } = await supabase.from("todos").delete().eq("id", todo.id);
-      if (error) throw error;
-      if (todo.task_date === null) {
-        setBacklog((prev) => prev.filter((t) => t.id !== todo.id));
-      } else {
-        setTodos((prev) => prev.filter((t) => t.id !== todo.id));
-      }
-      updateTodosCache((all) => all.filter((t) => t.id !== todo.id));
-    } catch (e: any) {
-      setErrMsg(e?.message ?? "Delete failed.");
-      await loadData({ force: true });
-    }
+  function deleteTodo(todo: TodoRow) {
+    save.mutate({
+      apply: (rows) => rows.filter((row) => row.id !== todo.id),
+      commit: () =>
+        supabase.from("todos").delete().eq("id", todo.id).select("id").single(),
+    });
   }
 
   function findTodoByDnDId(id: string | number): TodoRow | null {
@@ -635,22 +467,16 @@ export default function WeekTodoCalendarPage() {
   }
 
   function listForKey(key: string): TodoRow[] {
-    if (key === "backlog") return sortByPriority(visibleBacklog);
-    return sortByPriority(todosByDay.get(key) ?? []);
-  }
-
-  function applyPriorities(
-    prev: TodoRow[],
-    dayKey: string | null,
-    ordered: TodoRow[]
-  ) {
-    const priorityMap = new Map(ordered.map((t) => [t.id, t.priority]));
-    return prev.map((t) => {
-      const matches =
-        dayKey === null ? t.task_date === null : t.task_date === dayKey;
-      if (!matches || !priorityMap.has(t.id)) return t;
-      return { ...t, priority: priorityMap.get(t.id)! };
-    });
+    // Move hidden completed rows to the end so priorities remain unique.
+    const rows =
+      key === "backlog" ? backlog : todos.filter((t) => t.task_date === key);
+    const sorted = sortByPriority([...rows]);
+    return showCompleted
+      ? sorted
+      : [
+          ...sorted.filter((t) => !t.completed),
+          ...sorted.filter((t) => t.completed),
+        ];
   }
 
   async function handleDragEnd(evt: DragEndEvent) {
@@ -684,24 +510,7 @@ export default function WeekTodoCalendarPage() {
       }
       if (oldIndex === newIndex) return;
       const moved = withReprioritized(arrayMove(fromList, oldIndex, newIndex));
-      const dayISO = fromKey === "backlog" ? null : fromKey;
-      if (fromKey === "backlog") {
-        setBacklog((prev) => applyPriorities(prev, null, moved));
-      } else {
-        setTodos((prev) => applyPriorities(prev, fromKey, moved));
-      }
-      try {
-        await persistDayPriorities(dayISO, moved);
-        updateTodosCache((all) => {
-          const others = all.filter((t) =>
-            fromKey === "backlog" ? t.task_date != null : t.task_date !== fromKey
-          );
-          return [...others, ...moved];
-        });
-      } catch (e: any) {
-        setErrMsg(e?.message ?? "Reorder failed.");
-        await loadData({ force: true });
-      }
+      await savePositions(moved);
       return;
     }
 
@@ -718,7 +527,7 @@ export default function WeekTodoCalendarPage() {
     const toDate = toKey === "backlog" ? null : toKey;
     const movingTodo: TodoRow = { ...dragged, task_date: toDate };
     const newFrom = withReprioritized(
-      fromList.filter((t) => t.id !== dragged.id)
+      fromList.filter((t) => t.id !== dragged.id),
     );
     const toWithout = toList.filter((t) => t.id !== dragged.id);
     const newTo = withReprioritized([
@@ -727,77 +536,10 @@ export default function WeekTodoCalendarPage() {
       ...toWithout.slice(insertIndex),
     ]).map((t) => ({ ...t, task_date: toDate }));
 
-    // Optimistic UI — update both containers before persisting
-    if (fromKey === "backlog") {
-      setBacklog((prev) =>
-        applyPriorities(
-          prev.filter((t) => t.id !== dragged.id),
-          null,
-          newFrom
-        )
-      );
-    } else {
-      setTodos((prev) =>
-        applyPriorities(
-          prev.filter((t) => t.id !== dragged.id),
-          fromKey,
-          newFrom
-        )
-      );
-    }
-
-    if (toKey === "backlog") {
-      setBacklog((prev) => {
-        const without = prev.filter((t) => t.id !== dragged.id);
-        const prioritized = applyPriorities(without, null, newTo);
-        const existingIds = new Set(prioritized.map((t) => t.id));
-        const additions = newTo.filter((t) => !existingIds.has(t.id));
-        return [...prioritized, ...additions];
-      });
-    } else {
-      setTodos((prev) => {
-        const without = prev.filter((t) => t.id !== dragged.id);
-        const prioritized = applyPriorities(without, toKey, newTo);
-        const existingIds = new Set(prioritized.map((t) => t.id));
-        const additions = newTo.filter((t) => !existingIds.has(t.id));
-        return [...prioritized, ...additions];
-      });
-    }
-
-    try {
-      await persistDayPriorities(
-        fromKey === "backlog" ? null : fromKey,
-        newFrom
-      );
-      await persistDayPriorities(toDate, newTo);
-      updateTodosCache((all) => {
-        const fromISO = fromKey === "backlog" ? null : fromKey;
-        const others = all.filter((t) => {
-          if (t.id === dragged.id) return false;
-          if (fromISO === null) {
-            if (t.task_date == null) return false;
-          } else if (t.task_date === fromISO) {
-            return false;
-          }
-          if (toDate === null) {
-            if (t.task_date == null) return false;
-          } else if (t.task_date === toDate) {
-            return false;
-          }
-          return true;
-        });
-        return [...others, ...newFrom, ...newTo];
-      });
-    } catch (e: any) {
-      setErrMsg(e?.message ?? "Move failed.");
-      await loadData({ force: true });
-    }
+    await savePositions([...newFrom, ...newTo]);
   }
 
-  const [todayISO, setTodayISO] = useState("");
-  useEffect(() => {
-    setTodayISO(toISODate(new Date()));
-  }, []);
+  const todayISO = toISODate(new Date());
 
   const weekLabel = useMemo(() => {
     const end = addDays(weekStart, 6);
@@ -809,12 +551,11 @@ export default function WeekTodoCalendarPage() {
   }
 
   return (
-    <div className="dashboard-shell pb-24 text-ink md:pb-10">
+    <div className="task-screen">
       <Head>
-        <title>Todo · Ethan&apos;s Tools</title>
+        <title>ToDo · Homebase</title>
       </Head>
-      <AppNav />
-      <div className="mx-auto flex w-full max-w-none flex-col px-5 py-6 sm:px-6 lg:px-8">
+      <main className="task-layout">
         {errMsg ? (
           <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {errMsg}
@@ -828,297 +569,266 @@ export default function WeekTodoCalendarPage() {
             const t = findTodoByDnDId(e.active.id);
             if (t) setActiveTodo(t);
           }}
+          onDragCancel={() => setActiveTodo(null)}
           onDragEnd={handleDragEnd}
         >
-          <div className="mb-4 flex flex-row items-center justify-between gap-4">
-            <div>
-              <h1 className="font-display text-xl font-semibold">Weekly Tasks</h1>
-              <p className="mt-1 text-sm text-muted">{weekLabel}</p>
+          <header className="task-toolbar">
+            <div className="task-heading">
+              <h1>ToDo</h1>
+              <span>{weekLabel}</span>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="task-filters">
               <button
-                onClick={() =>
-                  setWeekAnchor(
-                    startOfWeekSunday(clampYear2100(addDays(weekStart, -7)))
-                  )
-                }
-                className="rounded-xl border border-line bg-surface px-3 py-2 text-sm hover:bg-paper"
                 type="button"
+                onClick={() => setShowCompleted((v) => !v)}
+                aria-pressed={showCompleted}
               >
-                ←
+                <ListChecks />
+                {showCompleted ? "Hide" : "Show"} Completed
               </button>
               <button
+                type="button"
+                aria-label="Refresh"
+                title="Refresh"
+                onClick={() => query.refetch()}
+                disabled={saving || query.isFetching}
+              >
+                <RefreshCw className={query.isFetching ? "animate-spin" : ""} />
+                <span>Refresh</span>
+              </button>
+            </div>
+            <div className="task-dates">
+              <button
+                type="button"
+                aria-label="Previous week"
+                onClick={() =>
+                  setWeekAnchor(
+                    startOfWeekSunday(clampYear2100(addDays(weekStart, -7))),
+                  )
+                }
+              >
+                <ChevronLeft />
+              </button>
+              <button
+                type="button"
                 onClick={() =>
                   setWeekAnchor(startOfWeekSunday(clampYear2100(new Date())))
                 }
-                className="rounded-xl border border-line bg-surface px-3 py-2 text-sm hover:bg-paper"
-                type="button"
               >
                 Today
               </button>
               <button
+                type="button"
+                aria-label="Next week"
                 onClick={() =>
                   setWeekAnchor(
-                    startOfWeekSunday(clampYear2100(addDays(weekStart, 7)))
+                    startOfWeekSunday(clampYear2100(addDays(weekStart, 7))),
                   )
                 }
-                className="rounded-xl border border-line bg-surface px-3 py-2 text-sm hover:bg-paper"
-                type="button"
               >
-                →
+                <ChevronRight />
               </button>
             </div>
-          </div>
-
-          <div
-            className={[
-              mobileStacked ? "" : "overflow-x-auto pb-1",
-              desktopSideBySide ? "md:overflow-visible md:pb-0" : "md:overflow-x-auto md:pb-1",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-          >
-            <div
-              className={[
-                mobileStacked
-                  ? "flex flex-col gap-3"
-                  : "grid min-w-[980px] grid-cols-7 gap-2.5",
-                desktopSideBySide
-                  ? "md:grid md:min-w-0 md:grid-cols-7 md:gap-2.5"
-                  : "md:grid md:min-w-[980px] md:grid-cols-7 md:gap-2.5",
-              ].join(" ")}
+          </header>
+          <div className="task-board">
+            <section
+              aria-label="Weekly schedule"
+              className="task-week"
+              data-stack={mobileStacked}
+              data-fit={desktopSideBySide}
             >
               {weekDays.map((day) => {
                 const dayISO = toISODate(day);
                 const dayTodos = todosByDay.get(dayISO) ?? [];
                 const containerId = dayIdFromISO(dayISO);
-
                 return (
-                  <div
+                  <section
                     key={dayISO}
-                    className={[
-                      "flex flex-col rounded-2xl border border-line bg-surface",
-                      mobileStacked ? "min-h-[140px]" : "min-h-[240px]",
-                      "md:min-h-[240px]",
-                    ].join(" ")}
+                    className="task-day"
+                    data-today={dayISO === todayISO}
                   >
-                    <div
-                      className={`${
-                        todayISO && dayISO === todayISO ? "bg-mint-soft" : ""
-                      } flex items-center justify-between gap-2 rounded-t-2xl border-b border-line px-3 py-2`}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs tracking-wide text-muted">
-                          {prettyDow(day)}
-                        </div>
-                        <div className="truncate font-medium">{prettyMD(day)}</div>
-                      </div>
-                    </div>
-                    <div
-                      className="flex flex-1 cursor-pointer flex-col rounded-b-2xl p-2.5 transition hover:bg-mint/5"
+                    <button
+                      className="task-day-title"
+                      type="button"
+                      aria-label={
+                        "Add task for " + prettyDow(day) + " " + prettyMD(day)
+                      }
                       onClick={() => openCreate(dayISO)}
                     >
-                      <SortableContext
-                        items={[
-                          containerId,
-                          ...dayTodos.map((t) => `todo:${t.id}`),
-                        ]}
-                        strategy={verticalListSortingStrategy}
+                      <span>
+                        {prettyDow(day)} <b>{prettyMD(day)}</b>
+                      </span>
+                      <Plus />
+                    </button>
+                    <SortableContext
+                      items={dayTodos.map((t) => "todo:" + t.id)}
+                      strategy={verticalListSortingStrategy}
+                    >
+                      <DroppableDayBody
+                        id={containerId}
+                        className="task-drop"
+                        onClick={() => openCreate(dayISO)}
                       >
-                        <DroppableDayBody
-                          id={containerId}
-                          className={[
-                            "flex flex-1 flex-col gap-2 rounded-xl",
-                            mobileStacked ? "min-h-[72px]" : "min-h-[180px]",
-                            "md:min-h-[180px]",
-                          ].join(" ")}
-                        >
-                          {dayTodos.length === 0 ? (
-                            <div
-                              className={[
-                                "flex items-center justify-center rounded-xl border border-dashed border-line px-3 text-center text-sm text-muted",
-                                mobileStacked ? "w-full py-5" : "flex-1 py-6",
-                                "md:flex-1 md:py-6",
-                              ].join(" ")}
-                            >
-                              Click or drop tasks
-                            </div>
-                          ) : null}
-                          {dayTodos.map((t) => (
-                            <SortableTodoCard
-                              key={t.id}
-                              todo={t}
-                              onEdit={openEdit}
-                              onDelete={deleteTodo}
-                              onComplete={toggleComplete}
-                              onClearDate={clearDate}
-                            />
-                          ))}
-                        </DroppableDayBody>
-                      </SortableContext>
-                    </div>
-                  </div>
+                        {dayTodos.map((t) => (
+                          <SortableTodoCard
+                            key={t.id}
+                            todo={t}
+                            onEdit={openEdit}
+                            onDelete={deleteTodo}
+                            onComplete={toggleComplete}
+                            onClearDate={clearDate}
+                          />
+                        ))}
+                      </DroppableDayBody>
+                    </SortableContext>
+                  </section>
                 );
               })}
-            </div>
+            </section>
+            <section className="task-backlog" aria-label="Backlog">
+              <header>
+                <h2>
+                  Backlog <span>{visibleBacklog.length}</span>
+                </h2>
+                <button type="button" onClick={() => openCreate(null)}>
+                  <Plus /> Add task
+                </button>
+              </header>
+              <SortableContext
+                items={visibleBacklog.map((t) => "todo:" + t.id)}
+                strategy={rectSortingStrategy}
+              >
+                <DroppableDayBody
+                  id={BACKLOG_ID}
+                  onClick={() => openCreate(null)}
+                  className="task-drop task-pool"
+                >
+                  {!visibleBacklog.length && (
+                    <p>Drop tasks here or click to add one</p>
+                  )}
+                  {visibleBacklog.map((t) => (
+                    <SortableTodoCard
+                      key={t.id}
+                      todo={t}
+                      onEdit={openEdit}
+                      onDelete={deleteTodo}
+                      onComplete={toggleComplete}
+                    />
+                  ))}
+                </DroppableDayBody>
+              </SortableContext>
+            </section>
           </div>
-
-          <div className="mt-4 flex items-center justify-between gap-3 text-sm text-muted">
-            <div>
-              {loading
-                ? "Loading…"
-                : `${todos.filter((t) => !t.completed || showCompleted).length} this week · ${visibleBacklog.length} backlog`}
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setShowCompleted(!showCompleted)}
-                className="rounded-xl border border-line bg-surface px-3 py-2 text-sm hover:bg-paper"
-                type="button"
-              >
-                {showCompleted ? "Hide" : "Show"} Completed
-              </button>
-              <button
-                onClick={() => loadData({ force: true })}
-                className="rounded-xl border border-line bg-surface px-3 py-2 text-sm hover:bg-paper"
-                type="button"
-              >
-                Refresh
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-5 rounded-2xl border border-line bg-surface p-4 shadow-sm">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-display text-sm font-semibold">Backlog</h2>
-              <button
-                type="button"
-                onClick={() => openCreate(null)}
-                className="rounded-lg border border-dashed border-mint/50 px-2 py-1 text-xs text-mint hover:bg-mint-soft"
-              >
-                + Add
-              </button>
-            </div>
-            <SortableContext
-              items={[BACKLOG_ID, ...visibleBacklog.map((t) => `todo:${t.id}`)]}
-              strategy={verticalListSortingStrategy}
-            >
-              <DroppableDayBody
-                id={BACKLOG_ID}
-                onClick={() => openCreate(null)}
-                className="flex min-h-[100px] cursor-pointer flex-col gap-2 rounded-xl transition hover:bg-mint/5 sm:grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-              >
-                {visibleBacklog.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-line px-3 py-8 text-center text-xs text-muted sm:col-span-full">
-                    Click or drop tasks
-                  </div>
-                ) : null}
-                {visibleBacklog.map((t) => (
-                  <SortableTodoCard
-                    key={t.id}
-                    todo={t}
-                    onEdit={openEdit}
-                    onDelete={deleteTodo}
-                    onComplete={toggleComplete}
-                  />
-                ))}
-              </DroppableDayBody>
-            </SortableContext>
-          </div>
-
           <DragOverlay>
             {activeTodo ? <OverlayCard todo={activeTodo} /> : null}
           </DragOverlay>
         </DndContext>
-      </div>
+      </main>
 
-      <Modal
-        open={modalOpen}
-        title={editing ? "Edit task" : "New task"}
-        onClose={() => setModalOpen(false)}
-      >
-        <div className="space-y-4">
-          <label className="flex items-center gap-2 text-sm text-ink">
-            <input
-              type="checkbox"
-              checked={draft.undated}
-              onChange={(e) =>
-                setDraft((p) => ({ ...p, undated: e.target.checked }))
-              }
-            />
-            Backlog
-          </label>
-
-          {!draft.undated ? (
-            <div className="space-y-2">
-              <label className="block text-sm font-medium">Task date*</label>
+      {modalOpen && (
+        <Modal
+          title={editing ? "Edit task" : "New task"}
+          close={() => setModalOpen(false)}
+        >
+          <form
+            className="task-editor"
+            onSubmit={(event) => {
+              event.preventDefault();
+              saveTodo();
+            }}
+          >
+            <div className="task-writing">
               <input
-                type="date"
-                value={modalDayISO}
-                onChange={(e) => setModalDayISO(e.target.value)}
-                className="w-full rounded-xl border border-line bg-paper px-3 py-2 outline-none focus:ring-2 focus:ring-mint/40"
-                min="1900-01-01"
-                max="2100-12-31"
+                data-focus
+                required
+                aria-label="Title"
+                placeholder="What needs doing?"
+                value={draft.title}
+                onChange={(event) =>
+                  setDraft({ ...draft, title: event.target.value })
+                }
+              />
+              <textarea
+                aria-label="Description"
+                placeholder="Add a description…"
+                rows={3}
+                value={draft.content}
+                onChange={(event) =>
+                  setDraft({ ...draft, content: event.target.value })
+                }
               />
             </div>
-          ) : null}
-
-          <div className="space-y-2">
-            <label className="block text-sm font-medium">Title*</label>
-            <input
-              value={draft.title}
-              onChange={(e) =>
-                setDraft((p) => ({ ...p, title: e.target.value }))
-              }
-              className="w-full rounded-xl border border-line bg-paper px-3 py-2 outline-none focus:ring-2 focus:ring-mint/40"
-              placeholder="What needs doing?"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="block text-sm font-medium">Details</label>
-            <textarea
-              value={draft.content}
-              onChange={(e) =>
-                setDraft((p) => ({ ...p, content: e.target.value }))
-              }
-              className="min-h-[90px] w-full rounded-xl border border-line bg-paper px-3 py-2 outline-none focus:ring-2 focus:ring-mint/40"
-              placeholder="Notes…"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="block text-sm font-medium">Due date</label>
-            <input
-              type="date"
-              value={draft.due_date}
-              onChange={(e) =>
-                setDraft((p) => ({ ...p, due_date: e.target.value }))
-              }
-              className="w-full rounded-xl border border-line bg-paper px-3 py-2 outline-none focus:ring-2 focus:ring-mint/40"
-              min="1900-01-01"
-              max="2100-12-31"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              onClick={() => setModalOpen(false)}
-              className="rounded-xl border border-line px-4 py-2 text-sm hover:bg-paper"
-              type="button"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={saveTodo}
-              disabled={saving || !draft.title.trim()}
-              className="rounded-xl bg-mint px-4 py-2 text-sm font-semibold text-paper disabled:opacity-50"
-              type="button"
-            >
-              {saving ? "Saving…" : "Save"}
-            </button>
-          </div>
-        </div>
-      </Modal>
+            <div className="hb-choice" role="group" aria-label="Task placement">
+              <button
+                type="button"
+                aria-pressed={!draft.undated}
+                onClick={() => setDraft({ ...draft, undated: false })}
+              >
+                <CalendarDays />
+                Scheduled
+              </button>
+              <button
+                type="button"
+                aria-pressed={draft.undated}
+                onClick={() => setDraft({ ...draft, undated: true })}
+              >
+                <Inbox />
+                Backlog
+              </button>
+            </div>
+            <div className="task-fields">
+              {!draft.undated && (
+                <label>
+                  <span>
+                    <CalendarClock />
+                    Task date
+                  </span>
+                  <input
+                    required
+                    type="date"
+                    value={modalDayISO}
+                    onChange={(event) => setModalDayISO(event.target.value)}
+                    min="1900-01-01"
+                    max="2100-12-31"
+                  />
+                </label>
+              )}
+              <label>
+                <span>
+                  <Flag />
+                  Due date
+                </span>
+                <input
+                  type="date"
+                  value={draft.due_date}
+                  onChange={(event) =>
+                    setDraft({ ...draft, due_date: event.target.value })
+                  }
+                  min="1900-01-01"
+                  max="2100-12-31"
+                />
+              </label>
+            </div>
+            <footer>
+              <button
+                type="button"
+                className="hb-secondary"
+                onClick={() => setModalOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="hb-primary"
+                disabled={saving || !draft.title.trim()}
+              >
+                {editing ? <Check /> : <Plus />}
+                {editing ? "Save changes" : "Add task"}
+              </button>
+            </footer>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

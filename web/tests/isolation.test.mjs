@@ -1,0 +1,186 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
+
+const first = "00000000-0000-4000-8000-000000000001";
+const second = "00000000-0000-4000-8000-000000000002";
+const migrations = new URL("../supabase/migrations/", import.meta.url);
+
+test("upgrade and enforce ownership in a disposable PostgreSQL database", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  const rows = async (sql) => (await db.query(sql)).rows;
+  // Simulate the pre-repository tables and Supabase's verified JWT subject.
+  await db.exec(`
+    create role anon;
+    create role authenticated;
+    create schema auth;
+    grant usage on schema auth to anon, authenticated;
+    create function auth.uid() returns uuid language sql stable as
+      $$ select current_setting('request.jwt.claim.sub', true)::uuid $$;
+    create table auth.users(id uuid primary key);
+    insert into auth.users values ('${first}'), ('${second}');
+  `);
+  await db.exec(await readFile(new URL("../bootstrap.sql", migrations), "utf8"));
+  await db.exec(`
+    alter table public.users add column internal_flag boolean default false;
+    create policy "Enable read access for all users" on public.users for select using (true);
+    create policy "Enable read access for all users" on public.goals for select using (true);
+    insert into public.goals(user_id,goal_title,hit) values ('${first}','A',false),('${second}','B',false);
+    insert into public.users(user_id) values ('${first}');
+    create table public.expenses(user_id uuid);
+    create policy old_policy on public.todos using (true);
+    grant all on all tables in schema public to anon, authenticated;
+    insert into public.todos(id,user_id,priority,task_date,title) overriding system value values
+      (1,'${first}',1,'2026-01-01','test'), (2,'${second}',1,'2026-01-01','test'),
+      (3,'${first}',2,'2026-01-01','test');
+  `);
+  for (const file of (await readdir(migrations)).sort()) {
+    // 000 is a historical bundle. 006 imports optional legacy finance data.
+    if (!file.endsWith(".sql") || /^(000|006)_/.test(file)) continue;
+    if (file.startsWith("011_")) {
+      const result = await db.exec(await readFile(new URL("../preflight.sql", migrations), "utf8"));
+      assert.ok(result.at(-2).rows.every(({ groups }) => Number(groups) === 0));
+    }
+    await db.exec(await readFile(new URL(file, migrations), "utf8"));
+    if (file.startsWith("011_")) {
+      await t.test("standalone privacy patch limits both legacy tables to owners", async () => {
+        await db.exec("set role anon");
+        for (const table of ["users", "goals"]) {
+          await assert.rejects(rows("select * from " + table), { code: "42501" });
+        }
+        await db.exec(`set role authenticated; set request.jwt.claim.sub = '${second}'`);
+        assert.deepEqual(await rows("select user_id from goals"), [{ user_id: second }]);
+        assert.deepEqual(await rows("select user_id from users"), []);
+        await db.exec("reset role; delete from public.users");
+      });
+    }
+  }
+
+  await t.test("anonymous access and the public email lookup are disabled", async () => {
+    await db.exec("set role anon");
+    assert.deepEqual(await rows("select to_regprocedure('public.email_for_login(text)') as fn"), [{ fn: null }]);
+    await assert.rejects(rows("select * from todos"), { code: "42501" });
+    await assert.rejects(rows("select * from users"), { code: "42501" });
+    await assert.rejects(rows("select move_todos('[]')"), { code: "42501" });
+  });
+
+  await db.exec(`
+    set role authenticated;
+    set request.jwt.claim.sub = '${second}';
+    insert into users(user_id,username) values(auth.uid(),'second');
+    insert into accounts(user_id,name,account_type) values(auth.uid(),'B','bank');
+    insert into health_daily_logs(user_id,log_date) values(auth.uid(),current_date);
+    set request.jwt.claim.sub = '${first}';
+  `);
+
+  await t.test("goal progress is writable only by the owner", async () => {
+    assert.deepEqual(await rows("update goals set curr_num_value=4,goal_num_val=8 returning goal_title"), [{goal_title:"A"}]);
+    assert.deepEqual(await rows("delete from goals where goal_title='B' returning id"), []);
+    await assert.rejects(rows(`update goals set user_id='${second}'`), {code:"42501"});
+  });
+
+  await t.test("workspace entries are private and daily checks are unique", async () => {
+    await db.exec("insert into workspace_entries(user_id,section,title,day) values(auth.uid(),'games','Wordle',current_date)");
+    await assert.rejects(rows("insert into workspace_entries(user_id,section,title,day) values(auth.uid(),'games','Wordle',current_date)"), { code: "23505" });
+    await assert.rejects(rows("insert into workspace_entries(user_id,section,title) values(auth.uid(),'calendar','No time')"), { code: "23514" });
+    await db.exec(`set request.jwt.claim.sub = '${second}'`);
+    assert.deepEqual(await rows("select id from workspace_entries"), []);
+    assert.deepEqual(await rows("delete from workspace_entries returning id"), []);
+    await assert.rejects(rows(`insert into workspace_entries(user_id,section,title) values('${first}','ideas','Invalid')`), { code: "42501" });
+    await db.exec("set role anon");
+    await assert.rejects(rows("select id from workspace_entries"), { code: "42501" });
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${first}'`);
+  });
+
+  await t.test("a broad old policy cannot expose another user's records", async () => {
+    for (const table of ["users","accounts","health_daily_logs"]) {
+      assert.deepEqual(await rows("select user_id from " + table), []);
+    }
+    assert.deepEqual(await rows("delete from todos where id=2 returning id"), []);
+    await assert.rejects(rows(`update todos set user_id='${second}' where id=1`), { code: "42501" });
+    await assert.rejects(rows(`insert into expenses values(auth.uid())`), { code: "42501" });
+  });
+
+  await t.test("profile upserts work without granting access to extra columns", async () => {
+    await db.exec(`
+      insert into users(user_id,username,email) values(auth.uid(),'first','a@example.test')
+        on conflict(user_id) do update set username=excluded.username, user_id=excluded.user_id;
+      update users set boxes='blue' where user_id=auth.uid();
+    `);
+    assert.deepEqual(await rows("select boxes from users"), [{ boxes: "blue" }]);
+    await assert.rejects(rows("update users set internal_flag=true"), { code: "42501" });
+  });
+
+  await t.test("cross-owner financial and health links fail", async () => {
+    await assert.rejects(rows(`insert into transactions(user_id,account_id,name,amount,date)
+      values(auth.uid(),1,'item',1,current_date)`), { code: "23503" });
+    await assert.rejects(rows(`insert into health_meals(user_id,daily_log_id,meal_type)
+      values(auth.uid(),1,'lunch')`), { code: "23503" });
+  });
+
+  await t.test("same-owner links still support set-null and cascade deletes", async () => {
+    await db.exec(`
+      insert into accounts(user_id,name,account_type) values(auth.uid(),'A','bank');
+      insert into transactions(user_id,account_id,name,amount,date) values(auth.uid(),2,'item',1,current_date);
+      delete from accounts where id=2;
+      insert into health_daily_logs(user_id,log_date) values(auth.uid(),current_date);
+      insert into health_meals(user_id,daily_log_id,meal_type) values(auth.uid(),2,'lunch');
+      delete from health_daily_logs where id=2;
+    `);
+    assert.deepEqual(await rows("select account_id from transactions"), [{ account_id: null }]);
+    assert.deepEqual(await rows("select * from health_meals"), []);
+  });
+
+  await t.test("recurring transfers allow both directions but reject duplicates", async () => {
+    await db.exec(`
+      insert into recurring_rules(user_id,name,amount,start_date,interval_unit)
+        values(auth.uid(),'transfer',10,current_date,'months');
+      insert into transactions(user_id,recurring_rule_id,name,amount,date,is_income)
+        values(auth.uid(),1,'out',10,current_date,false),(auth.uid(),1,'in',10,current_date,true);
+    `);
+    await assert.rejects(rows(`insert into transactions(user_id,recurring_rule_id,name,amount,date,is_income)
+      values(auth.uid(),1,'duplicate',10,current_date,false)`), { code: "23505" });
+    await db.exec("delete from recurring_rules where id=1");
+    assert.deepEqual(await rows("select * from transactions where recurring_rule_id=1"), []);
+  });
+
+  await t.test("mixed-owner, missing and duplicate batches roll back, valid moves persist", async () => {
+    const move = (id) => db.query("select move_todos($1::jsonb)", [JSON.stringify([
+      { id: 1, priority: 2, task_date: null },
+      { id, priority: 1, task_date: "2026-01-02" },
+    ])]);
+    for (const id of [2, 999, 1]) {
+      await assert.rejects(move(id), /Task list changed/);
+      assert.deepEqual(await rows("select priority,task_date::text from todos where id=1"),
+        [{ priority: 1, task_date: "2026-01-01" }]);
+    }
+    await move(3);
+    assert.deepEqual(await rows("select priority,task_date::text from todos order by id"),
+      [{ priority: 2, task_date: null }, { priority: 1, task_date: "2026-01-02" }]);
+  });
+
+  await t.test("restoring a disposable database preserves task state and access policies", async () => {
+    await db.exec("reset role");
+    const backup = await db.dumpDataDir();
+    const restored = new PGlite({ loadDataDir: backup });
+    try {
+      const tasks = async () => (await restored.query(
+        "select priority, task_date::text from todos order by id"
+      )).rows;
+      assert.equal((await tasks()).length, 3);
+      await restored.exec("set role anon");
+      await assert.rejects(tasks(), { code: "42501" });
+      await restored.exec(`set role authenticated; set request.jwt.claim.sub = '${first}'`);
+      assert.deepEqual(await tasks(), [
+        { priority: 2, task_date: null },
+        { priority: 1, task_date: "2026-01-02" },
+      ]);
+      await restored.exec(`set request.jwt.claim.sub = '${second}'`);
+      assert.deepEqual(await tasks(), [{ priority: 1, task_date: "2026-01-01" }]);
+    } finally {
+      await restored.close();
+    }
+  });
+});

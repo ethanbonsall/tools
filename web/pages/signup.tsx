@@ -1,12 +1,11 @@
+import { Brand } from "@/components/homebase/Brand";
 
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { FormEvent, useEffect, useState } from "react";
-import { DEFAULT_APPEARANCE, appearanceToRow } from "@/lib/appearance";
 import { useOptionalAuth } from "@/lib/auth";
-import { supabase } from "@/lib/supabaseClient";
-import { warmAppCaches } from "@/lib/warmCaches";
+import { authenticate } from "@/lib/auth";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -15,6 +14,8 @@ export default function SignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState(false);
+  const [code, setCode] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -29,45 +30,25 @@ export default function SignupPage() {
     const em = email.trim();
     const uname = username.trim();
 
-    const { data, error: signUpError } = await supabase.auth.signUp({
-      email: em,
-      password,
-    });
-
-    if (signUpError) {
-      setSaving(false);
-      setError(signUpError.message);
-      return;
-    }
-
-    const authUserId = data?.user?.id;
-    if (authUserId) {
-      const prefs = appearanceToRow(DEFAULT_APPEARANCE);
-      const row = {
-        user_id: authUserId,
-        username: uname || null,
-        email: em || null,
-        ...prefs,
-      };
-      const { error: insertErr } = await supabase.from("users").insert(row);
-      if (insertErr) {
-        await supabase.from("users").upsert(row, { onConflict: "user_id" });
-      }
-      await warmAppCaches(authUserId);
-    }
-
+    const result = await authenticate(confirmation
+      ? { action: "verify", email: em, code: code.trim() }
+      : { action: "signup", email: em, password, username: uname });
     setSaving(false);
-    router.push("/app");
+    if (result.error) setError("Could not confirm signup. Please try again.");
+    if (result.confirmation) {
+      setPassword("");
+      setConfirmation(true);
+    }
   }
 
   return (
     <div className="paper-atmosphere flex min-h-screen flex-col">
       <Head>
-        <title>Sign up · Ethan&apos;s Tools</title>
+        <title>Sign up · Homebase</title>
       </Head>
       <header className="mx-auto flex w-full max-w-md items-center justify-between px-6 py-5">
         <Link href="/" className="font-display text-sm font-semibold text-ink">
-          Ethan&apos;s Tools
+          <Brand/>
         </Link>
         <Link href="/login" className="text-sm text-mint hover:underline">
           Log in
@@ -78,7 +59,13 @@ export default function SignupPage() {
         <p className="mt-2 text-sm text-muted">
           One account for todos, finances, and health.
         </p>
-        <form onSubmit={onSubmit} className="mt-8 space-y-4">
+        {confirmation ? <form onSubmit={onSubmit}>
+          <label>Enter the confirmation code sent to your email
+            <input autoComplete="one-time-code" required value={code} onChange={e => setCode(e.target.value)} />
+          </label>
+          {error && <p role="alert">{error}</p>}
+          <button disabled={saving}>Confirm email</button>
+        </form> : <form onSubmit={onSubmit} className="mt-8 space-y-4">
           <div>
             <label className="mb-1.5 block text-sm font-medium text-ink">Username</label>
             <input
@@ -125,7 +112,7 @@ export default function SignupPage() {
           >
             {saving ? "Creating…" : "Sign up"}
           </button>
-        </form>
+        </form>}
       </main>
     </div>
   );

@@ -1,309 +1,402 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
-import clsx from "clsx";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { motion, useMotionValue, animate } from "framer-motion";
-import { HeartPulse, LayoutGrid, ListTodo, User, Wallet } from "lucide-react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import { LayoutGroup, MotionConfig, motion } from "framer-motion";
+import {
+  ArrowUpRight,
+  ChevronRight,
+  LayoutGrid,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pin,
+  Plus,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  SquarePen,
+} from "lucide-react";
+import {
+  groups,
+  section,
+  sections,
+  useWorkspace,
+  type Section,
+} from "@/lib/workspace";
+import { useOptionalAuth } from "@/lib/auth";
+import { useProfile } from "@/lib/userCache";
+import { Modal } from "@/components/homebase/Modal";
+import { Brand } from "@/components/homebase/Brand";
+import { SectionControls } from "@/components/homebase/Preferences";
+import { QuickAdd } from "@/components/homebase/QuickAdd";
 
-const LINKS = [
-  { href: "/app", label: "Home", icon: LayoutGrid },
-  { href: "/todo", label: "Todo", icon: ListTodo },
-  { href: "/finances", label: "Finances", icon: Wallet },
-  { href: "/health", label: "Health", icon: HeartPulse },
-] as const;
+type Overlay = "search" | "hub" | "customize" | "task" | "idea" | null;
+const Controls = createContext<(panel: Overlay) => void>(() => {});
+export const useControls = () => useContext(Controls);
+const spring = {
+  type: "spring" as const,
+  stiffness: 480,
+  damping: 38,
+  mass: 0.85,
+};
 
-type Slot = { x: number; width: number; height: number; y: number };
-
-function SlidingNav({
-  pathname,
-  className,
-  size = "md",
-  stretch = false,
-}: {
-  pathname: string;
-  className?: string;
-  size?: "sm" | "md";
-  stretch?: boolean;
-}) {
-  const router = useRouter();
-  const trackRef = useRef<HTMLDivElement>(null);
-  const chipRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const [slots, setSlots] = useState<Slot[]>([]);
-  const pillX = useMotionValue(0);
-  const pillW = useMotionValue(56);
-  const [pillReady, setPillReady] = useState(false);
-  const positionedRef = useRef(false);
-  const prevPathRef = useRef(pathname);
-  const skipPathAnimRef = useRef(false);
-
-  const pointerIdRef = useRef<number | null>(null);
-  const startXRef = useRef(0);
-  const startPillXRef = useRef(0);
-  const movedRef = useRef(false);
-  const draggingRef = useRef(false);
-
-  const activeIndex = Math.max(
-    0,
-    LINKS.findIndex((l) => l.href === pathname)
-  );
-
-  const measure = useCallback(() => {
-    const track = trackRef.current;
-    if (!track) return;
-    const trackRect = track.getBoundingClientRect();
-    // Absolute children are positioned against the padding box; getBoundingClientRect
-    // is the border box — subtract clientLeft/Top (border widths) so pill aligns.
-    const originX = trackRect.left + track.clientLeft;
-    const originY = trackRect.top + track.clientTop;
-    const next: Slot[] = chipRefs.current.map((el) => {
-      if (!el) return { x: 0, width: 0, height: 0, y: 0 };
-      const r = el.getBoundingClientRect();
-      return {
-        x: r.left - originX,
-        width: r.width,
-        height: r.height,
-        y: r.top - originY,
-      };
-    });
-    setSlots(next);
-  }, []);
-
-  useLayoutEffect(() => {
-    measure();
-  }, [measure, pathname, stretch, size]);
-
-  useEffect(() => {
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [measure]);
-
-  // Place pill: instant on first layout / resize; animate only on route change
-  useLayoutEffect(() => {
-    const slot = slots[activeIndex];
-    if (!slot || slot.width === 0 || draggingRef.current) return;
-
-    const pathChanged = prevPathRef.current !== pathname;
-    prevPathRef.current = pathname;
-
-    if (!positionedRef.current || !pathChanged) {
-      pillX.set(slot.x);
-      pillW.set(slot.width);
-      positionedRef.current = true;
-      setPillReady(true);
-      return;
-    }
-
-    if (skipPathAnimRef.current) {
-      skipPathAnimRef.current = false;
-      return;
-    }
-
-    animate(pillX, slot.x, { type: "spring", stiffness: 500, damping: 38 });
-    animate(pillW, slot.width, { type: "spring", stiffness: 500, damping: 38 });
-  }, [activeIndex, slots, pathname, pillX, pillW]);
-
-  const activeSlot = slots[activeIndex] ?? {
-    x: 0,
-    width: 56,
-    height: 32,
-    y: 4,
-  };
-
-  function nearestIndex(x: number, width: number) {
-    if (!slots.length) return 0;
-    const center = x + width / 2;
-    let best = 0;
-    let bestDist = Infinity;
-    slots.forEach((s, i) => {
-      const d = Math.abs(s.x + s.width / 2 - center);
-      if (d < bestDist) {
-        bestDist = d;
-        best = i;
-      }
-    });
-    return best;
-  }
-
-  function navigateTo(i: number) {
-    const clamped = Math.max(0, Math.min(LINKS.length - 1, i));
-    const slot = slots[clamped];
-    if (slot) {
-      skipPathAnimRef.current = true;
-      animate(pillX, slot.x, { type: "spring", stiffness: 500, damping: 38 });
-      animate(pillW, slot.width, { type: "spring", stiffness: 500, damping: 38 });
-    }
-    if (LINKS[clamped].href !== pathname) {
-      router.push(LINKS[clamped].href);
-    }
-  }
-
-  function onPointerDown(e: React.PointerEvent) {
-    if (e.button !== 0) return;
-    const track = trackRef.current;
-    if (!track) return;
-    pointerIdRef.current = e.pointerId;
-    track.setPointerCapture(e.pointerId);
-    startXRef.current = e.clientX;
-    startPillXRef.current = pillX.get();
-    movedRef.current = false;
-    draggingRef.current = false;
-  }
-
-  function onPointerMove(e: React.PointerEvent) {
-    if (pointerIdRef.current !== e.pointerId) return;
-    const dx = e.clientX - startXRef.current;
-    if (!movedRef.current && Math.abs(dx) < 6) return;
-    movedRef.current = true;
-    draggingRef.current = true;
-
-    const minX = slots[0]?.x ?? 0;
-    const maxX = slots[slots.length - 1]?.x ?? 0;
-    const next = Math.min(maxX, Math.max(minX, startPillXRef.current + dx));
-    pillX.set(next);
-
-    // Morph width toward nearest while dragging
-    const idx = nearestIndex(next, pillW.get());
-    if (slots[idx]) pillW.set(slots[idx].width);
-  }
-
-  function onPointerUp(e: React.PointerEvent) {
-    if (pointerIdRef.current !== e.pointerId) return;
-    const track = trackRef.current;
-    track?.releasePointerCapture(e.pointerId);
-    pointerIdRef.current = null;
-
-    if (!movedRef.current) {
-      // Tap: pick tab under finger
-      const rect = track?.getBoundingClientRect();
-      if (rect) {
-        const localX = e.clientX - rect.left;
-        let best = 0;
-        let bestDist = Infinity;
-        slots.forEach((s, i) => {
-          const d = Math.abs(s.x + s.width / 2 - localX);
-          if (d < bestDist) {
-            bestDist = d;
-            best = i;
-          }
-        });
-        navigateTo(best);
-      }
-    } else {
-      const idx = nearestIndex(pillX.get(), pillW.get());
-      draggingRef.current = false;
-      navigateTo(idx);
-    }
-    draggingRef.current = false;
-  }
-
-  const iconClass = size === "sm" ? "h-3.5 w-3.5" : "h-4 w-4";
-  const labelClass = size === "sm" ? "text-xs" : "text-[11px]";
-  const chipPad = size === "sm" ? "px-3 py-1.5" : "px-3.5 py-2";
-
+function Indicator({ axis }: { axis: "sidebar" | "dock" }) {
   return (
-    <div
-      ref={trackRef}
-      className={clsx(
-        "relative flex touch-none select-none items-center gap-0.5 rounded-full border border-line/80 bg-surface p-1 shadow-[inset_0_1px_0_hsl(var(--ink)/0.08)]",
-        stretch ? "w-full" : "w-fit",
-        className
-      )}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
-      role="tablist"
-    >
-      {pillReady && slots.length > 0 ? (
-        <motion.div
-          className="pointer-events-none absolute left-0 z-0 rounded-full bg-mint/30 shadow-[inset_0_0_0_1px_hsl(var(--mint)/0.45),0_2px_12px_hsl(var(--mint)/0.25)]"
-          style={{
-            top: activeSlot.y,
-            height: activeSlot.height,
-            x: pillX,
-            width: pillW,
-          }}
-        />
-      ) : null}
-
-      {LINKS.map(({ href, label, icon: Icon }, i) => {
-        const active = pathname === href;
-        return (
-          <div
-            key={href}
-            role="tab"
-            aria-selected={active}
-            className={clsx(
-              "relative z-10 flex justify-center",
-              stretch && "flex-1"
-            )}
-          >
-            <span
-              ref={(node) => {
-                chipRefs.current[i] = node;
-              }}
-              className={clsx(
-                "inline-flex items-center justify-center gap-1.5 rounded-full",
-                chipPad,
-                active ? "text-ink" : "text-muted"
-              )}
-            >
-              <Icon className={iconClass} />
-              <span className={clsx("font-medium tracking-wide", labelClass)}>
-                {label}
-              </span>
-            </span>
-          </div>
-        );
-      })}
-    </div>
+    <motion.span
+      layoutId={axis}
+      transition={spring}
+      className="hb-active"
+      aria-hidden="true"
+    />
   );
 }
 
-export default function AppNav() {
-  const pathname = useRouter().pathname;
-
+function Palette({ open }: { open: (panel: Overlay) => void }) {
+  const { enabled, hidden } = useWorkspace();
+  const router = useRouter();
+  const [text, setText] = useState("");
+  const [cursor, setCursor] = useState(0);
+  const go = (path: string) => {
+    open(null);
+    void router.push(path);
+  };
+  const actions = [
+    ...enabled.map((s) => ({
+      name: s.label,
+      icon: s.icon,
+      run: () => go("/" + s.id),
+    })),
+    { name: "Settings", icon: Settings, run: () => go("/profile") },
+    ...(!hidden.includes("todo")
+      ? [{ name: "Add a to-do", icon: Plus, run: () => open("task") }]
+      : []),
+    ...(!hidden.includes("ideas")
+      ? [{ name: "Capture an idea", icon: SquarePen, run: () => open("idea") }]
+      : []),
+    {
+      name: "Customize sections",
+      icon: SlidersHorizontal,
+      run: () => open("customize"),
+    },
+  ].filter((a) =>
+    a.name
+      .toLowerCase()
+      .replace(/-/g, "")
+      .includes(text.toLowerCase().trim().replace(/-/g, "")),
+  );
+  useEffect(() => {
+    document
+      .getElementById("command-" + cursor)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [cursor, text]);
   return (
-    <>
-      <header className="sticky top-0 z-50 w-full">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
-          <Link
-            href="/app"
-            className="font-display text-base font-bold tracking-tight text-ink sm:text-lg"
-            draggable={false}
-          >
-            ET
-          </Link>
-
-          <div className="hidden md:block">
-            <SlidingNav pathname={pathname} size="sm" />
-          </div>
-
-          <Link
-            href="/profile"
-            aria-label="Profile"
-            draggable={false}
-            className={clsx(
-              "flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-muted transition hover:text-ink",
-              pathname === "/profile" && "text-mint ring-1 ring-mint/40"
-            )}
-          >
-            <User className="h-4 w-4" />
-          </Link>
-        </div>
-      </header>
-
-      <div className="pointer-events-none fixed bottom-0 left-0 right-0 z-50 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
-        <div className="pointer-events-auto w-full max-w-md">
-          <SlidingNav pathname={pathname} size="md" stretch />
-        </div>
+    <Modal title="Quick search" close={() => open(null)}>
+      <div className="hb-find">
+        <Search />
+        <input
+          data-focus
+          value={text}
+          placeholder="Search sections and actions…"
+          aria-label="Search sections and actions"
+          role="combobox"
+          aria-expanded
+          aria-controls="commands"
+          aria-activedescendant={
+            actions.length ? "command-" + cursor : undefined
+          }
+          onChange={(e) => {
+            setCursor(0);
+            setText(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (!actions.length) return;
+            if (e.key === "Enter") {
+              e.preventDefault();
+              actions[cursor]?.run();
+            }
+            if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+              e.preventDefault();
+              setCursor(
+                (cursor + (e.key === "ArrowDown" ? 1 : -1) + actions.length) %
+                  actions.length,
+              );
+            }
+          }}
+        />
       </div>
-    </>
+      <div className="hb-options" id="commands" role="listbox">
+        {actions.map(({ name, icon: Icon, run }, i) => (
+          <button
+            key={name}
+            id={"command-" + i}
+            role="option"
+            aria-selected={i === cursor}
+            onClick={run}
+          >
+            <Icon />
+            {name}
+            <ChevronRight />
+          </button>
+        ))}
+        {!actions.length && (
+          <p className="hb-hint">No matching sections or actions.</p>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function Hub({ open }: { open: (panel: Overlay) => void }) {
+  const { enabled, pins, pin } = useWorkspace();
+  return (
+    <Modal title="All sections" sheet close={() => open(null)}>
+      <p className="hb-hint">
+        Home is fixed.{" "}
+        {pins.length === 3
+          ? "Another pin replaces the last one."
+          : "Pin up to three more sections."}
+      </p>
+      <div className="hb-tiles">
+        {enabled.map(({ id, icon: Icon, label }) => (
+          <div key={id}>
+            <Link prefetch={false} href={"/" + id} onClick={() => open(null)}>
+              <Icon />
+              {label}
+            </Link>
+            {id !== "app" && (
+              <button
+                aria-label={(pins.includes(id) ? "Unpin " : "Pin ") + label}
+                aria-pressed={pins.includes(id)}
+                onClick={() => pin(id)}
+              >
+                <Pin />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="hb-choice">
+        <button onClick={() => open("customize")}>
+          <SlidersHorizontal />
+          Sections
+        </button>
+        <Link href="/profile" onClick={() => open(null)}>
+          <Settings />
+          Settings
+        </Link>
+      </div>
+    </Modal>
+  );
+}
+
+export default function AppNav({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const { user } = useOptionalAuth();
+  const { data: profile } = useProfile(user);
+  const { collapsed, enabled, hidden, pins, update, style, toggle } =
+    useWorkspace();
+  const [panel, open] = useState<Overlay>(null);
+  const active = router.pathname.slice(1) as Section;
+  const privatePage =
+    sections.some((s) => s.id === active) || router.pathname === "/profile";
+  const signedIn = privatePage && !!user;
+  useEffect(() => {
+    if (!signedIn) return;
+    function onKey(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        open((p) => (p === "search" ? null : "search"));
+      }
+    }
+    const close = () => open(null);
+    window.addEventListener("keydown", onKey);
+    router.events.on("routeChangeStart", close);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      router.events.off("routeChangeStart", close);
+    };
+  }, [signedIn, router.events]);
+  if (!signedIn) return children;
+  const name =
+    profile?.username ||
+    user.username ||
+    user.email?.split("@")[0] ||
+    "My account";
+  const initials = name
+    .split(/[ ._-]+/)
+    .slice(0, 2)
+    .map((n: string) => n[0])
+    .join("")
+    .toUpperCase();
+  const dock = ["app" as const, ...pins];
+  const Collapse = collapsed ? PanelLeftOpen : PanelLeftClose;
+  const isHidden = hidden.includes(active);
+  return (
+    <MotionConfig reducedMotion="user">
+      <Controls.Provider value={open}>
+        <div className="hb-shell" data-style={style} data-rail={collapsed}>
+          <LayoutGroup id="homebase-nav">
+            <aside className="hb-side">
+              <div className="hb-brand-row">
+                <Link href="/app" aria-label="Homebase home">
+                  <Brand />
+                </Link>
+                <button
+                  className="hb-icon"
+                  aria-expanded={!collapsed}
+                  aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                  title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                  onClick={() => update({ collapsed: !collapsed })}
+                >
+                  <Collapse />
+                </button>
+              </div>
+              <button
+                className="hb-search"
+                aria-label="Quick search"
+                onClick={() => open("search")}
+              >
+                <Search />
+                <span>Quick search</span>
+                <kbd>⌘ K</kbd>
+                {collapsed && <em>Quick search</em>}
+              </button>
+              <nav aria-label="Sections">
+                {groups.map((title, i) => {
+                  const items = enabled.filter((s) => s.group === i);
+                  return items.length ? (
+                    <div className="hb-group" key={title}>
+                      <h2>{title}</h2>
+                      {items.map(({ id, icon: Icon, label }) => (
+                        <Link
+                          key={id}
+                          prefetch={false}
+                          className="hb-navlink"
+                          aria-label={label}
+                          href={"/" + id}
+                          aria-current={active === id ? "page" : undefined}
+                        >
+                          {active === id && <Indicator axis="sidebar" />}
+                          <Icon />
+                          <span>{label}</span>
+                          {collapsed && <em>{label}</em>}
+                        </Link>
+                      ))}
+                    </div>
+                  ) : null;
+                })}
+              </nav>
+              <div className="hb-foot">
+                <Link
+                  prefetch={false}
+                  href="/profile"
+                  className="hb-navlink"
+                  aria-label="Settings"
+                  aria-current={
+                    router.pathname === "/profile" ? "page" : undefined
+                  }
+                >
+                  {router.pathname === "/profile" && (
+                    <Indicator axis="sidebar" />
+                  )}
+                  <Settings />
+                  <span>Settings</span>
+                  {collapsed && <em>Settings</em>}
+                </Link>
+                <Link
+                  href="/profile"
+                  aria-label="Profile"
+                  className="hb-account"
+                >
+                  <b>{initials}</b>
+                  {collapsed && <em>Profile</em>}
+                  <span>
+                    {name}
+                    <small>{user.email}</small>
+                  </span>
+                  <ChevronRight />
+                </Link>
+              </div>
+            </aside>
+            <header className="hb-mobile-head">
+              <Link href="/app">
+                <Brand />
+              </Link>
+              <button
+                aria-label="Quick search"
+                className="hb-icon"
+                onClick={() => open("search")}
+              >
+                <Search />
+              </button>
+              <Link
+                href="/profile"
+                className="hb-avatar"
+                aria-label="Open settings"
+              >
+                {initials}
+              </Link>
+            </header>
+            <nav className="hb-dock" aria-label="Pinned sections">
+              {dock.map((id) => {
+                const { icon: Icon, label } = section(id);
+                return (
+                  <Link
+                    key={id}
+                    prefetch={false}
+                    href={"/" + id}
+                    aria-label={label}
+                    aria-current={active === id ? "page" : undefined}
+                  >
+                    {active === id && panel !== "hub" && (
+                      <Indicator axis="dock" />
+                    )}
+                    <Icon />
+                    <span>{id === "calendar" ? "Calendar" : label}</span>
+                  </Link>
+                );
+              })}
+              <button aria-label="All sections" onClick={() => open("hub")}>
+                {(!dock.includes(active) || panel === "hub") && (
+                  <Indicator axis="dock" />
+                )}
+                <LayoutGrid />
+                <span>All</span>
+              </button>
+            </nav>
+          </LayoutGroup>
+          <div className="hb-content">
+            {isHidden ? (
+              <main className="hb-page">
+                <h1>{section(active).label} is hidden</h1>
+                <button
+                  className="hb-primary mt-5"
+                  onClick={() => toggle(active)}
+                >
+                  Enable section <ArrowUpRight />
+                </button>
+              </main>
+            ) : (
+              children
+            )}
+          </div>
+          {panel === "search" && <Palette open={open} />}
+          {panel === "hub" && <Hub open={open} />}
+          {panel === "customize" && (
+            <Modal title="Customize sections" close={() => open(null)}>
+              <SectionControls />
+            </Modal>
+          )}
+          {(panel === "task" || panel === "idea") && (
+            <QuickAdd initial={panel} close={() => open(null)} />
+          )}
+        </div>
+      </Controls.Provider>
+    </MotionConfig>
   );
 }
