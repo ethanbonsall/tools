@@ -23,15 +23,10 @@ export default function ProfilePage() {
   const client = useQueryClient();
   const profile = useProfile(user);
   const [draftName, setUsername] = useState<string>();
-  const [draftEmail, setEmail] = useState<string>();
   const username = draftName ?? profile.data?.username ?? "";
-  const email = draftEmail ?? profile.data?.email ?? user?.email ?? "";
   const ready = !!profile.data;
   const profileSave = useMutation({
-    mutationFn: async (values: {
-      username: string | null;
-      email: string | null;
-    }) => {
+    mutationFn: async (values: { username: string | null }) => {
       const { error } = await supabase
         .from("users")
         .upsert({ user_id: userId, ...values }, { onConflict: "user_id" });
@@ -48,7 +43,6 @@ export default function ProfilePage() {
     if (userId)
       profileSave.mutate({
         username: username.trim() || null,
-        email: email.trim() || user?.email || null,
       });
   }
 
@@ -100,17 +94,6 @@ export default function ProfilePage() {
             <input
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
-            />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
-              Contact email (does not change sign-in)
-            </label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
               className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
             />
           </div>
@@ -208,91 +191,6 @@ export default function ProfilePage() {
             </span>
           </button>
         </details>
-
-        <section className="panel mt-5 space-y-4 p-5">
-          <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
-            Todo week layout
-          </h2>
-          <p className="text-sm text-muted">
-            Choose how days are arranged on phone and desktop.
-          </p>
-
-          <div>
-            <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">
-              Mobile
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setAppearance({ mobile: true })}
-                className={[
-                  "rounded-xl border px-3 py-3 text-left transition",
-                  appearance.mobile
-                    ? "border-mint bg-mint/10 text-ink"
-                    : "border-line text-muted hover:text-ink",
-                ].join(" ")}
-              >
-                <div className="text-sm font-medium text-ink">Stacked</div>
-                <div className="mt-1 text-xs text-muted">
-                  Days on top of each other
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setAppearance({ mobile: false })}
-                className={[
-                  "rounded-xl border px-3 py-3 text-left transition",
-                  !appearance.mobile
-                    ? "border-mint bg-mint/10 text-ink"
-                    : "border-line text-muted hover:text-ink",
-                ].join(" ")}
-              >
-                <div className="text-sm font-medium text-ink">Scroll</div>
-                <div className="mt-1 text-xs text-muted">
-                  Swipe across the week
-                </div>
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">
-              Desktop
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setAppearance({ desktop: true })}
-                className={[
-                  "rounded-xl border px-3 py-3 text-left transition",
-                  appearance.desktop
-                    ? "border-mint bg-mint/10 text-ink"
-                    : "border-line text-muted hover:text-ink",
-                ].join(" ")}
-              >
-                <div className="text-sm font-medium text-ink">Side by side</div>
-                <div className="mt-1 text-xs text-muted">
-                  Full week in columns
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setAppearance({ desktop: false })}
-                className={[
-                  "rounded-xl border px-3 py-3 text-left transition",
-                  !appearance.desktop
-                    ? "border-mint bg-mint/10 text-ink"
-                    : "border-line text-muted hover:text-ink",
-                ].join(" ")}
-              >
-                <div className="text-sm font-medium text-ink">Scroll</div>
-                <div className="mt-1 text-xs text-muted">
-                  Swipe across the week
-                </div>
-              </button>
-            </div>
-          </div>
-        </section>
 
         <button
           type="button"

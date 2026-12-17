@@ -68,7 +68,7 @@ export function TodoSkeleton() {
   return <main className="task-layout" aria-label="Loading weekly tasks" aria-busy>
     <header className="task-toolbar"><Skeleton className="h-8 w-48"/></header>
     <div className="task-board">
-      <div className="task-week" data-fit="true">
+      <div className="task-week" data-stack="true" data-fit="true">
         {Array.from({length:7},(_,i)=><div className="task-day" key={i}>
           <Skeleton className="m-3 h-6"/>
         </div>)}
@@ -153,39 +153,14 @@ export function FinancesSkeleton() {
   );
 }
 
-export function HealthSkeleton() {
-  return (
-    <PageShell className="flex h-[100dvh] flex-col overflow-hidden pb-0">
-      <div className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 gap-3 px-3 pb-20 pt-2 md:gap-4 md:px-5 md:pb-4">
-        <div className="sticky top-2 z-10 hidden shrink-0 flex-col items-center gap-3 self-start md:flex">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-12 w-12 rounded-full" />
-          ))}
-        </div>
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-hidden">
-          <section className="flex min-h-[calc(100dvh-7.5rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface p-4 sm:p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <Skeleton className="h-7 w-40" />
-              <Skeleton className="h-8 w-8 rounded-full" />
-            </div>
-            <div className="grid flex-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <div
-                  key={i}
-                  className="flex flex-col gap-3 rounded-2xl border border-line bg-paper p-4"
-                >
-                  <Skeleton className="h-4 w-20" />
-                  <Skeleton className="h-8 w-16" />
-                  <Skeleton className="h-2 w-full rounded-full" />
-                  <Skeleton className="mt-auto h-16 w-full" />
-                </div>
-              ))}
-            </div>
-          </section>
-        </main>
-      </div>
-    </PageShell>
-  );
+export function SectionSkeleton({label}:{label:string}) {
+ return <main className="hb-page" aria-busy="true" aria-label={`Loading ${label}`}>
+ <header className="hb-title"><h1>{label}</h1></header>
+ <Skeleton className="mb-6 h-9 w-56 max-w-full" />
+ <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+ {[0,1,2,3,4,5].map(i=><Skeleton key={i} className="h-32" />)}
+ </div>
+ </main>
 }
 
 export function ProfileSkeleton() {

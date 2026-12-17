@@ -1,0 +1,273 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildTailoredResume,
+  computeActivityTrend,
+  computeFunnel,
+  emptyProfile,
+  mergeParsedIntoProfile,
+  parseResumeText,
+  readCareerAppEntry,
+  readCareerProfileEntry,
+  scoreJobFit,
+  transitionStatus,
+  writeCareerAppEntry,
+  writeCareerProfileEntry,
+} from "../lib/career.ts";
+import { renderResumeHtml } from "../lib/careerPdf.ts";
+
+const sampleProfile = (() => {
+  const p = emptyProfile("user-1");
+  p.full_name = "Alex Rivera";
+  p.email = "alex@example.test";
+  p.headline = "Senior Full-Stack Engineer";
+  p.summary = "Built TypeScript and React systems at scale.";
+  p.experiences = [
+    {
+      id: "exp-1",
+      company: "CloudCo",
+      role: "Senior Software Engineer",
+      location: "Remote",
+      startDate: "2023-01",
+      endDate: "",
+      current: true,
+      bullets: [
+        "Reduced API p99 latency by 42% using PostgreSQL query tuning and Redis caching.",
+        "Mentored 4 junior engineers on React and TypeScript best practices.",
+      ],
+      tools: ["TypeScript", "React", "PostgreSQL", "Next.js"],
+      metrics: "42% latency reduction",
+    },
+    {
+      id: "exp-2",
+      company: "RetailOld",
+      role: "Store Associate",
+      location: "Austin, TX",
+      startDate: "2018-05",
+      endDate: "2019-08",
+      current: false,
+      bullets: ["Managed inventory and point-of-sale checkout."],
+      tools: [],
+      metrics: "",
+    },
+  ];
+  p.skills = [
+    {
+      id: "sk-1",
+      category: "Languages",
+      items: ["TypeScript", "SQL", "Python"],
+    },
+  ];
+  p.targeting = {
+    ...p.targeting,
+    targetTitles: ["Senior Software Engineer"],
+    salaryMin: 150000,
+    salaryMax: 200000,
+    remotePref: "remote",
+    excludedCompanies: ["BadCorp"],
+    excludedKeywords: ["clearance"],
+  };
+  return p;
+})();
+
+test("scoreJobFit rewards aligned roles and excludes blocked companies or keywords", () => {
+  const good = scoreJobFit(
+    {
+      company: "GoodTech",
+      role: "Senior Software Engineer",
+      location: "Remote (US)",
+      salaryMin: 165000,
+      salaryMax: 195000,
+      description: "We need TypeScript, React, Next.js, and PostgreSQL.",
+    },
+    sampleProfile,
+  );
+  assert.equal(good.excluded, false);
+  assert.ok(good.score >= 75, `expected high score, got ${good.score}`);
+
+  const blocked = scoreJobFit(
+    {
+      company: "BadCorp Inc.",
+      role: "Senior Software Engineer",
+      description: "TypeScript React",
+    },
+    sampleProfile,
+  );
+  assert.equal(blocked.excluded, true);
+  assert.equal(blocked.score, 0);
+
+  const kwBlocked = scoreJobFit(
+    {
+      company: "DefenseCo",
+      role: "Senior Software Engineer",
+      description: "Requires active security clearance.",
+    },
+    sampleProfile,
+  );
+  assert.equal(kwBlocked.excluded, true);
+});
+
+test("buildTailoredResume selects relevant grounded facts and escapes HTML in PDF output", () => {
+  const snapshot = buildTailoredResume(
+    {
+      company: "DataCorp",
+      role: "Full-Stack Engineer",
+      description: "Looking for PostgreSQL performance tuning and TypeScript React.",
+    },
+    sampleProfile,
+    { maxRoles: 1 },
+  );
+  assert.equal(snapshot.experiences.length, 1);
+  assert.equal(snapshot.experiences[0].company, "CloudCo");
+  assert.match(snapshot.experiences[0].bullets[0], /PostgreSQL/);
+  assert.deepEqual(snapshot.omittedExperiences, ["Store Associate at RetailOld"]);
+
+  const malicious = { ...sampleProfile, full_name: '<script>alert(1)</script>' };
+  const html = renderResumeHtml(snapshot, malicious);
+  assert.ok(!html.includes("<script>"));
+  assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+});
+
+test("funnel and weekly activity trend agree with application stage history", () => {
+  const baseApp = (id) => ({
+    id,
+    user_id: "user-1",
+    company: `Co ${id}`,
+    role: "Engineer",
+    status: "Saved",
+    source: "Manual",
+    job_url: "",
+    location: "",
+    remote_type: "",
+    salary_min: null,
+    salary_max: null,
+    salary_currency: "USD",
+    job_description: "",
+    fit_score: null,
+    fit_reasons: [],
+    last_activity_at: "2026-12-10T12:00:00Z",
+    stage_history: [{ stage: "Saved", at: "2026-12-10T12:00:00Z" }],
+    resume_snapshot: null,
+    cover_letter: "",
+    qa_answers: [],
+    notes: "",
+  });
+
+  const a1 = transitionStatus(baseApp(1), "Applied", "2026-12-10T12:00:00Z");
+  let a2 = transitionStatus(baseApp(2), "Applied", "2026-12-11T12:00:00Z");
+  a2 = transitionStatus(a2, "Interview", "2026-12-14T12:00:00Z");
+  let a3 = transitionStatus(baseApp(3), "Applied", "2026-12-12T12:00:00Z");
+  a3 = transitionStatus(a3, "Assessment", "2026-12-13T12:00:00Z");
+  a3 = transitionStatus(a3, "Rejected", "2026-12-15T12:00:00Z");
+  const a4 = baseApp(4); // Saved only
+
+  const funnel = computeFunnel([a1, a2, a3, a4]);
+  assert.equal(funnel.totalTracked, 4);
+  assert.equal(funnel.totalSubmitted, 3);
+  assert.equal(funnel.noResponse, 1);
+  assert.equal(funnel.assessment, 1);
+  assert.equal(funnel.interview, 1);
+  assert.equal(funnel.rejected, 1);
+  assert.equal(funnel.responseRate, 67);
+
+  const trend = computeActivityTrend([a1, a2, a3, a4], 4, new Date("2026-12-17T12:00:00Z"));
+  const totalSub = trend.reduce((s, w) => s + w.submitted, 0);
+  const totalRes = trend.reduce((s, w) => s + w.responses, 0);
+  assert.equal(totalSub, 3);
+  assert.equal(totalRes, 2);
+});
+
+test("workspace_entries fallback round-trips career profile and applications", () => {
+  const encodedProfile = writeCareerProfileEntry(sampleProfile);
+  const decodedProfile = readCareerProfileEntry(encodedProfile, "user-1");
+  assert.equal(decodedProfile.full_name, "Alex Rivera");
+  assert.equal(decodedProfile.experiences[0].company, "CloudCo");
+
+  const encodedApp = writeCareerAppEntry({
+    company: "Acme",
+    role: "Staff Engineer",
+    status: "Assessment",
+    source: "Manual",
+    job_url: "https://example.test",
+    location: "Remote",
+    remote_type: "Remote",
+    salary_min: 180000,
+    salary_max: 210000,
+    salary_currency: "USD",
+    job_description: "",
+    fit_score: 88,
+    fit_reasons: ["Remote match"],
+    applied_at: "2026-12-17T12:00:00Z",
+    last_activity_at: "2026-12-17T12:00:00Z",
+    stage_history: [{ stage: "Assessment", at: "2026-12-17T12:00:00Z" }],
+    resume_snapshot: null,
+    cover_letter: "",
+    qa_answers: [],
+    notes: "",
+  });
+  assert.equal(encodedApp.stage, "Applied");
+  const decodedApp = readCareerAppEntry(
+    { id: 42, ...encodedApp, created_at: "2026-12-17T12:00:00Z" },
+    "user-1",
+  );
+  assert.equal(decodedApp?.status, "Assessment");
+  assert.equal(decodedApp?.fit_score, 88);
+});
+
+test("parseResumeText populates contact, experience, projects, education, skills, and merges cleanly", () => {
+  const resumeText = `
+Jordan Lee
+jordan.lee@example.test | (555) 234-5678 | Austin, TX | github.com/jlee | linkedin.com/in/jlee
+Senior Backend Engineer
+
+Summary
+Backend engineer specializing in distributed PostgreSQL and TypeScript services.
+
+Experience
+Senior Software Engineer | Acme Cloud | Jan 2022 - Present | Remote
+• Scaled ingestion pipeline to 50k events/sec with 99.98% uptime.
+• Cut database query costs by 35% through index optimization.
+
+Software Engineer - Beta Labs - 2019 - 2021
+- Built React and Node.js dashboards for customer analytics.
+
+Projects
+Homebase | TypeScript, Next.js, Supabase
+• Built personal workspace suite with strict Postgres RLS.
+
+Education
+University of Texas at Austin | May 2019
+B.S. in Computer Science, GPA: 3.85
+
+Skills
+Languages: TypeScript, Python, SQL
+Frameworks: React, Next.js, Node.js
+
+Certifications
+AWS Certified Developer — Amazon (2023)
+`;
+
+  const parsed = parseResumeText(resumeText);
+  assert.equal(parsed.full_name, "Jordan Lee");
+  assert.equal(parsed.email, "jordan.lee@example.test");
+  assert.equal(parsed.phone, "(555) 234-5678");
+  assert.equal(parsed.location, "Austin, TX");
+  assert.equal(parsed.headline, "Senior Backend Engineer");
+  assert.equal(parsed.links.length, 2);
+  assert.equal(parsed.experiences.length, 2);
+  assert.equal(parsed.experiences[0].company, "Acme Cloud");
+  assert.equal(parsed.experiences[0].current, true);
+  assert.equal(parsed.experiences[0].bullets.length, 2);
+  assert.equal(parsed.projects.length, 1);
+  assert.deepEqual(parsed.projects[0].tools, ["TypeScript", "Next.js", "Supabase"]);
+  assert.equal(parsed.education.length, 1);
+  assert.equal(parsed.education[0].degree, "B.S.");
+  assert.equal(parsed.education[0].field, "Computer Science");
+  assert.equal(parsed.education[0].gpa, "3.85");
+  assert.equal(parsed.skills.length, 2);
+  assert.equal(parsed.certifications.length, 1);
+
+  const merged = mergeParsedIntoProfile(emptyProfile("u1"), parsed, "replace");
+  assert.equal(merged.full_name, "Jordan Lee");
+  assert.equal(merged.experiences.length, 2);
+});

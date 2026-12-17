@@ -1,3 +1,5 @@
+import { TaskSchedule } from "./TaskSchedule";
+import { TodoMark } from "@/components/homebase/TodoMark";
 import { useState, type FormEvent } from "react";
 import { Modal } from "./Modal";
 import { dateKey, useWorkspace } from "@/lib/workspace";
@@ -19,21 +21,24 @@ export function QuickAdd({
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
   const [date, setDate] = useState(dateKey);
+  const [backlog, setBacklog] = useState(false);
+  const [due, setDue] = useState("");
   const tasks = useTasks(kind === "task" ? userId : null);
   const ideas = useEntries("ideas", kind === "idea");
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !userId) return;
     if (kind === "task") {
+      const taskDate = backlog ? null : date;
       const row = {
         title: title.trim(),
         user_id: userId,
-        task_date: date || null,
-        due_date: null,
+        task_date: taskDate,
+        due_date: due || null,
         completed: false,
         content: notes.trim() || null,
         priority:
-          (tasks.query.data?.todos.filter((t) => t.task_date === (date || null))
+          (tasks.query.data?.todos.filter((t) => t.task_date === taskDate)
             .length ?? 0) + 1,
       };
       tasks.save.mutate({
@@ -60,7 +65,7 @@ export function QuickAdd({
               aria-pressed={kind === "task"}
               onClick={() => setKind("task")}
             >
-              To-Do
+              <TodoMark />
             </button>
           )}
           {!hidden.includes("ideas") && (
@@ -86,18 +91,8 @@ export function QuickAdd({
             }
           />
         </label>
-        {kind === "task" && (
-          <label>
-            Scheduled day
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          </label>
-        )}
         <label>
-          Notes
+          {kind === "task" ? "Description" : "Notes"}
           <textarea
             value={notes}
             maxLength={30000}
@@ -105,6 +100,16 @@ export function QuickAdd({
             onChange={(e) => setNotes(e.target.value)}
           />
         </label>
+        {kind === "task" && (
+          <TaskSchedule
+            backlog={backlog}
+            date={date}
+            due={due}
+            onPlacement={setBacklog}
+            onDate={setDate}
+            onDue={setDue}
+          />
+        )}
         <button className="hb-primary" disabled={!title.trim()}>
           {kind === "task" ? "Add to-do" : "Save idea"}
         </button>

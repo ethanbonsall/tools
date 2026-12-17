@@ -36,7 +36,7 @@ export function ThemeProvider({ children, userId }: { children: ReactNode; userI
     queryKey: key, enabled: !!userId,
     queryFn: async () => {
       const { data, error } = await supabase.from("users")
-        .select("color,text,accent,boxes,mobile,desktop").eq("user_id", userId).maybeSingle();
+        .select("color,text,accent,boxes").eq("user_id", userId).maybeSingle();
       if (error) throw error;
       if (!data) {
         const result = await supabase.from("users").upsert({

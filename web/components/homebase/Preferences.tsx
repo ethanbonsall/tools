@@ -1,3 +1,4 @@
+import { TodoMark } from "@/components/homebase/TodoMark";
 import { Moon, Sun, PanelsTopLeft, Layers, Pin, PinOff } from "lucide-react";
 import { useWorkspace, sections } from "@/lib/workspace";
 import { useAppearance } from "@/context/themecontext";
@@ -72,7 +73,7 @@ export function SectionControls() {
         return (
           <div className="hb-setting" key={id}>
             <Icon />
-            <span>{label}</span>
+            <span>{id === "todo" ? <TodoMark /> : label}</span>
             <button
               className="hb-icon"
               disabled={!enabled}

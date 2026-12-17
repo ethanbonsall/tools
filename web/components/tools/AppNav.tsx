@@ -1,3 +1,11 @@
+import { TodoMark } from "@/components/homebase/TodoMark";
+import {
+  SectionSkeleton,
+  TodoSkeleton,
+  FinancesSkeleton,
+  ProfileSkeleton,
+  DashboardSkeleton,
+} from "./Skeleton";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import {
@@ -139,7 +147,7 @@ function Palette({ open }: { open: (panel: Overlay) => void }) {
             onClick={run}
           >
             <Icon />
-            {name}
+            {name === "ToDo" ? <TodoMark /> : name}
             <ChevronRight />
           </button>
         ))}
@@ -166,7 +174,7 @@ function Hub({ open }: { open: (panel: Overlay) => void }) {
           <div key={id}>
             <Link prefetch={false} href={"/" + id} onClick={() => open(null)}>
               <Icon />
-              {label}
+              {id === "todo" ? <TodoMark /> : label}
             </Link>
             {id !== "app" && (
               <button
@@ -201,9 +209,13 @@ export default function AppNav({ children }: { children: ReactNode }) {
   const { collapsed, enabled, hidden, pins, update, style, toggle } =
     useWorkspace();
   const [panel, open] = useState<Overlay>(null);
-  const active = router.pathname.slice(1) as Section;
+  const [pending, setPending] = useState<string | null>(null);
+  const current = router.pathname.slice(1);
+  const target = pending && pending !== current ? pending : null;
+  const route = target ?? current;
+  const active = route as Section;
   const privatePage =
-    sections.some((s) => s.id === active) || router.pathname === "/profile";
+    sections.some((s) => s.id === current) || router.pathname === "/profile";
   const signedIn = privatePage && !!user;
   useEffect(() => {
     if (!signedIn) return;
@@ -213,12 +225,26 @@ export default function AppNav({ children }: { children: ReactNode }) {
         open((p) => (p === "search" ? null : "search"));
       }
     }
-    const close = () => open(null);
+    const destination = (url: string) => url.split(/[?#]/)[0].slice(1);
+    const start = (url: string) => {
+      open(null);
+      const id = destination(url);
+      setPending(
+        sections.some((s) => s.id === id) || id === "profile" ? id : null,
+      );
+    };
+    const finish = (url: string) =>
+      setPending((prev) => (prev === destination(url) ? null : prev));
+    const cancel = (_: unknown, url: string) => finish(url);
     window.addEventListener("keydown", onKey);
-    router.events.on("routeChangeStart", close);
+    router.events.on("routeChangeStart", start);
+    router.events.on("routeChangeComplete", finish);
+    router.events.on("routeChangeError", cancel);
     return () => {
       window.removeEventListener("keydown", onKey);
-      router.events.off("routeChangeStart", close);
+      router.events.off("routeChangeStart", start);
+      router.events.off("routeChangeComplete", finish);
+      router.events.off("routeChangeError", cancel);
     };
   }, [signedIn, router.events]);
   if (!signedIn) return children;
@@ -243,7 +269,11 @@ export default function AppNav({ children }: { children: ReactNode }) {
           <LayoutGroup id="homebase-nav">
             <aside className="hb-side">
               <div className="hb-brand-row">
-                <Link href="/app" aria-label="Homebase home">
+                <Link
+                  href="/app"
+                  onNavigate={() => setPending("app")}
+                  aria-label="Homebase home"
+                >
                   <Brand />
                 </Link>
                 <button
@@ -279,11 +309,13 @@ export default function AppNav({ children }: { children: ReactNode }) {
                           className="hb-navlink"
                           aria-label={label}
                           href={"/" + id}
+                          onNavigate={() => setPending(id)}
+                          onFocus={() => void router.prefetch("/" + id)}
                           aria-current={active === id ? "page" : undefined}
                         >
                           {active === id && <Indicator axis="sidebar" />}
                           <Icon />
-                          <span>{label}</span>
+                          <span>{id === "todo" ? <TodoMark /> : label}</span>
                           {collapsed && <em>{label}</em>}
                         </Link>
                       ))}
@@ -295,21 +327,19 @@ export default function AppNav({ children }: { children: ReactNode }) {
                 <Link
                   prefetch={false}
                   href="/profile"
+                  onNavigate={() => setPending("profile")}
                   className="hb-navlink"
                   aria-label="Settings"
-                  aria-current={
-                    router.pathname === "/profile" ? "page" : undefined
-                  }
+                  aria-current={route === "profile" ? "page" : undefined}
                 >
-                  {router.pathname === "/profile" && (
-                    <Indicator axis="sidebar" />
-                  )}
+                  {route === "profile" && <Indicator axis="sidebar" />}
                   <Settings />
                   <span>Settings</span>
                   {collapsed && <em>Settings</em>}
                 </Link>
                 <Link
                   href="/profile"
+                  onNavigate={() => setPending("profile")}
                   aria-label="Profile"
                   className="hb-account"
                 >
@@ -324,7 +354,7 @@ export default function AppNav({ children }: { children: ReactNode }) {
               </div>
             </aside>
             <header className="hb-mobile-head">
-              <Link href="/app">
+              <Link href="/app" onNavigate={() => setPending("app")}>
                 <Brand />
               </Link>
               <button
@@ -336,6 +366,7 @@ export default function AppNav({ children }: { children: ReactNode }) {
               </button>
               <Link
                 href="/profile"
+                onNavigate={() => setPending("profile")}
                 className="hb-avatar"
                 aria-label="Open settings"
               >
@@ -350,6 +381,8 @@ export default function AppNav({ children }: { children: ReactNode }) {
                     key={id}
                     prefetch={false}
                     href={"/" + id}
+                    onNavigate={() => setPending(id)}
+                    onFocus={() => void router.prefetch("/" + id)}
                     aria-label={label}
                     aria-current={active === id ? "page" : undefined}
                   >
@@ -357,7 +390,15 @@ export default function AppNav({ children }: { children: ReactNode }) {
                       <Indicator axis="dock" />
                     )}
                     <Icon />
-                    <span>{id === "calendar" ? "Calendar" : label}</span>
+                    <span>
+                      {id === "calendar" ? (
+                        "Calendar"
+                      ) : id === "todo" ? (
+                        <TodoMark />
+                      ) : (
+                        label
+                      )}
+                    </span>
                   </Link>
                 );
               })}
@@ -371,7 +412,19 @@ export default function AppNav({ children }: { children: ReactNode }) {
             </nav>
           </LayoutGroup>
           <div className="hb-content">
-            {isHidden ? (
+            {target ? (
+              target === "todo" ? (
+                <TodoSkeleton />
+              ) : target === "finances" ? (
+                <FinancesSkeleton />
+              ) : target === "profile" ? (
+                <ProfileSkeleton />
+              ) : target === "app" ? (
+                <DashboardSkeleton />
+              ) : (
+                <SectionSkeleton label={section(active).label} />
+              )
+            ) : isHidden ? (
               <main className="hb-page">
                 <h1>{section(active).label} is hidden</h1>
                 <button

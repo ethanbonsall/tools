@@ -9,6 +9,7 @@ const storage = () => createStore("homebase", "queries");
 
 export function persistable(query: Pick<Query, "queryKey" | "state">, id: string) {
   const [section, owner] = query.queryKey;
+  if (section === "goals" && query.queryKey[3] === "Financial") return false;
   return owner === id && lowRisk.includes(String(section)) &&
     query.state.status === "success" && Date.now() - query.state.dataUpdatedAt < maxAge;
 }

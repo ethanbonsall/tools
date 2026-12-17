@@ -1,0 +1,197 @@
+import type { CareerProfile, ResumeSnapshot } from "./career";
+
+function escapeHtml(value: string) {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function safeHref(url: string) {
+  const trimmed = url.trim();
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(
+      trimmed.startsWith("http://") || trimmed.startsWith("https://")
+        ? trimmed
+        : `https://${trimmed}`,
+    );
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.href;
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+export function renderResumeHtml(
+  snapshot: ResumeSnapshot,
+  profile: CareerProfile,
+) {
+  const contactParts = [
+    profile.location,
+    profile.phone,
+    profile.email,
+    ...profile.links.map((l) => {
+      const href = safeHref(l.url);
+      const label = escapeHtml(l.label || l.url);
+      return href ? `<a href="${escapeHtml(href)}">${label}</a>` : label;
+    }),
+  ].filter(Boolean);
+
+  const summaryHtml = snapshot.summary.trim()
+    ? `<section><h2>Summary</h2><p>${escapeHtml(snapshot.summary)}</p></section>`
+    : "";
+
+  const experienceHtml = snapshot.experiences.length
+    ? `<section><h2>Experience</h2>${snapshot.experiences
+        .map(
+          (exp) => `
+      <div class="item">
+        <div class="row">
+          <strong>${escapeHtml(exp.role)}</strong>
+          <span>${escapeHtml(exp.dates)}</span>
+        </div>
+        <div class="sub">
+          <span>${escapeHtml(exp.company)}</span>
+          <span>${escapeHtml(exp.location)}</span>
+        </div>
+        <ul>${exp.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>
+      </div>`,
+        )
+        .join("")}</section>`
+    : "";
+
+  const projectHtml = snapshot.projects.length
+    ? `<section><h2>Projects</h2>${snapshot.projects
+        .map(
+          (proj) => `
+      <div class="item">
+        <div class="row">
+          <strong>${escapeHtml(proj.name)}${proj.role ? ` · ${escapeHtml(proj.role)}` : ""}</strong>
+          <span>${escapeHtml(proj.dates)}</span>
+        </div>
+        <ul>${proj.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>
+      </div>`,
+        )
+        .join("")}</section>`
+    : "";
+
+  const skillsHtml = snapshot.skills.length
+    ? `<section><h2>Skills</h2>${snapshot.skills
+        .map(
+          (g) =>
+            `<p class="skill-line"><strong>${escapeHtml(g.category || "Skills")}:</strong> ${g.items.map(escapeHtml).join(", ")}</p>`,
+        )
+        .join("")}</section>`
+    : "";
+
+  const educationHtml = snapshot.education.length
+    ? `<section><h2>Education</h2>${snapshot.education
+        .map(
+          (edu) => `
+      <div class="item">
+        <div class="row">
+          <strong>${escapeHtml(edu.school)}</strong>
+          <span>${escapeHtml(edu.gradDate)}</span>
+        </div>
+        <div class="sub">
+          <span>${escapeHtml([edu.degree, edu.field].filter(Boolean).join(" in "))}${edu.gpa ? ` · GPA ${escapeHtml(edu.gpa)}` : ""}</span>
+        </div>
+      </div>`,
+        )
+        .join("")}</section>`
+    : "";
+
+  const certHtml = snapshot.certifications.length
+    ? `<section><h2>Certifications</h2><p class="skill-line">${snapshot.certifications
+        .map((c) =>
+          escapeHtml([c.name, c.issuer, c.date].filter(Boolean).join(" — ")),
+        )
+        .join(" · ")}</p></section>`
+    : "";
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(profile.full_name || "Resume")} - ${escapeHtml(snapshot.targetRole || "Application")}</title>
+<style>
+  @page { size: letter; margin: 0.48in; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #111827;
+    font-size: 10pt;
+    line-height: 1.38;
+  }
+  header { text-align: center; margin-bottom: 10pt; border-bottom: 1px solid #d1d5db; padding-bottom: 7pt; }
+  h1 { margin: 0 0 3pt; font-size: 17pt; font-weight: 700; letter-spacing: -0.02em; }
+  .contact { font-size: 9pt; color: #374151; }
+  .contact a { color: #111827; text-decoration: none; }
+  section { margin-top: 9pt; }
+  h2 {
+    margin: 0 0 4pt;
+    font-size: 9.5pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    border-bottom: 1px solid #e5e7eb;
+    padding-bottom: 2pt;
+  }
+  p { margin: 0 0 4pt; }
+  .item { margin-bottom: 6pt; page-break-inside: avoid; }
+  .row, .sub { display: flex; justify-content: space-between; gap: 12pt; }
+  .sub { font-size: 9pt; color: #4b5563; margin-bottom: 2pt; }
+  ul { margin: 2pt 0 0 14pt; padding: 0; }
+  li { margin-bottom: 1.5pt; }
+  .skill-line { margin-bottom: 2pt; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>${escapeHtml(profile.full_name || "Your Name")}</h1>
+    <div class="contact">${contactParts.join(" · ")}</div>
+  </header>
+  ${summaryHtml}
+  ${experienceHtml}
+  ${projectHtml}
+  ${skillsHtml}
+  ${educationHtml}
+  ${certHtml}
+</body>
+</html>`;
+}
+
+export function openResumePrint(
+  snapshot: ResumeSnapshot,
+  profile: CareerProfile,
+) {
+  const html = renderResumeHtml(snapshot, profile);
+  const frame = document.createElement("iframe");
+  frame.style.position = "fixed";
+  frame.style.right = "0";
+  frame.style.bottom = "0";
+  frame.style.width = "0";
+  frame.style.height = "0";
+  frame.style.border = "0";
+  frame.setAttribute("aria-hidden", "true");
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument;
+  if (!doc || !frame.contentWindow) {
+    frame.remove();
+    return;
+  }
+  doc.open();
+  doc.write(html);
+  doc.close();
+  window.setTimeout(() => {
+    frame.contentWindow?.focus();
+    frame.contentWindow?.print();
+    window.setTimeout(() => frame.remove(), 1500);
+  }, 60);
+}

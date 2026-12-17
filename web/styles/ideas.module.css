@@ -1,0 +1,394 @@
+.page h1,
+.cardTitle,
+.filters,
+.meta,
+.badge,
+.sectionHead,
+.sectionHead button,
+.step,
+.step label {
+  display: flex;
+  align-items: center;
+}
+.page h1 {
+  gap: 12px;
+}
+.count {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--quiet);
+  padding: 4px 9px;
+  letter-spacing: 0;
+  border-radius: 8px;
+  background: hsl(var(--ink) / 0.065);
+}
+.filters {
+  gap: clamp(16px, 3.2cqw, 32px);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 24px;
+}
+.filters button {
+  font-size: 13px;
+  color: var(--quiet);
+  font-weight: 520;
+  padding: 5px 0 13px;
+  position: relative;
+}
+.filters button:hover,
+.filters button[aria-pressed="true"] {
+  color: hsl(var(--ink));
+}
+.underline {
+  pointer-events: none;
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: currentColor;
+  border-radius: 2px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap);
+}
+@container (width < 840px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (width < 580px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.slot {
+  display: grid;
+  min-width: 0;
+}
+.slot[data-dragging="true"] {
+  z-index: 5;
+}
+.slot[data-dragging="true"] .card {
+  box-shadow: 0 12px 32px #0003;
+}
+.page .card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: left;
+  padding: clamp(18px, 2cqw, 24px);
+  min-height: 185px;
+  transition:
+    border-color 0.16s,
+    background-color 0.16s;
+}
+.page .card:has(.open:hover) {
+  border-color: hsl(var(--ink) / 0.29);
+  background: color-mix(in srgb, var(--tile), hsl(var(--ink)) 3%);
+}
+.open {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  z-index: 1;
+}
+.ideaName {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.grip {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 36px;
+  margin: -7px -3px -7px -9px;
+  color: var(--quiet);
+  cursor: grab;
+  touch-action: none;
+  border-radius: 6px;
+}
+.grip:hover,
+.grip:focus-visible {
+  color: hsl(var(--ink));
+  background: hsl(var(--ink) / 0.06);
+}
+.grip:active {
+  cursor: grabbing;
+}
+.cardTitle {
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 100%;
+  gap: 12px;
+  font-size: 17px;
+  line-height: 1.34;
+  letter-spacing: -0.028em;
+}
+.cardTitle strong,
+.preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.cardTitle strong {
+  font-weight: 610;
+}
+.cardTitle > svg {
+  margin-top: 2px;
+  color: var(--quiet);
+  opacity: 0.55;
+}
+.card:has(.open:hover) .cardTitle > svg {
+  opacity: 1;
+}
+.preview,
+.description,
+.step small {
+  color: var(--quiet);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.preview {
+  font-size: 13px;
+  margin-top: 8px;
+  -webkit-line-clamp: 3;
+}
+.meta,
+.summary,
+.next {
+  font-size: 12px;
+  color: var(--quiet);
+}
+.meta {
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 24px;
+}
+.badge,
+.meter {
+  --tone: var(--quiet);
+}
+.badge[data-status="In progress"],
+.meter[data-status="In progress"] {
+  --tone: #80b4ff;
+}
+:global([data-mode="light"]) .badge[data-status="In progress"],
+:global([data-mode="light"]) .meter[data-status="In progress"] {
+  --tone: #275cbb;
+}
+.badge[data-status="Done"],
+.meter[data-status="Done"] {
+  --tone: var(--green);
+}
+.badge {
+  color: var(--tone);
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  font-size: 12px;
+  font-weight: 550;
+  padding: 4px 9px;
+  border-radius: var(--pill);
+  white-space: nowrap;
+  position: relative;
+}
+.badge:has(select) {
+  padding: 0;
+  margin-top: 3px;
+}
+.badge select {
+  cursor: pointer;
+  appearance: none;
+  background: transparent;
+  color: inherit;
+  border-radius: inherit;
+  padding: 5px 26px 5px 10px;
+  field-sizing: content;
+}
+.badge option {
+  color: hsl(var(--ink));
+  background: hsl(var(--surface));
+}
+.badge svg:global(.lucide) {
+  position: absolute;
+  right: 7px;
+  width: 14px;
+  pointer-events: none;
+}
+.meter {
+  display: block;
+  width: 100%;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: hsl(var(--ink) / 0.095);
+  margin-top: 12px;
+}
+.meter > span {
+  display: block;
+  height: 100%;
+  background: var(--tone);
+  border-radius: inherit;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .meter > span {
+    transition:
+      width 0.2s ease-out,
+      background 0.2s;
+  }
+}
+.next {
+  margin-top: 12px;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.next b {
+  color: hsl(var(--ink));
+  font-weight: 550;
+}
+.empty {
+  margin-top: 10vh;
+}
+.body {
+  display: grid;
+  gap: 30px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sectionHead {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.sectionHead h3 {
+  font-weight: 610;
+  font-size: 16px;
+  letter-spacing: -0.025em;
+}
+.sectionHead button,
+.step > button,
+.deleteIdea,
+.stepForm footer .danger {
+  font-size: 13px;
+  color: var(--quiet);
+  font-weight: 500;
+  padding: 6px 0;
+  gap: 4px;
+}
+.sectionHead button:hover,
+.step > button:hover {
+  color: hsl(var(--ink));
+}
+.sectionHead button svg:global(.lucide) {
+  width: 15px;
+}
+.body section + section {
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+}
+.first {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 32px 8px;
+  background: hsl(var(--ink) / 0.028);
+  border: 1px dashed hsl(var(--ink) / 0.17);
+  border-radius: var(--radius-card);
+  color: var(--quiet);
+}
+.first button {
+  color: hsl(var(--ink));
+}
+.step {
+  align-items: flex-start;
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.step label {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  gap: 12px;
+  align-items: flex-start;
+  cursor: pointer;
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+.step input {
+  position: absolute;
+  opacity: 0;
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+}
+.step input + span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border: 1px solid hsl(var(--ink) / 0.35);
+  border-radius: 5px;
+  color: transparent;
+}
+.step input:focus-visible + span {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 3px;
+}
+.step input:checked + span {
+  background: var(--green);
+  border-color: transparent;
+  color: hsl(var(--paper));
+}
+.step input:checked ~ span strong {
+  text-decoration: line-through;
+  color: var(--quiet);
+}
+.step span svg:global(.lucide) {
+  width: 13px;
+  height: 13px;
+  stroke-width: 3;
+}
+.step strong {
+  font-weight: 520;
+}
+.step small {
+  display: block;
+  font-size: 13px;
+  margin-top: 3px;
+}
+.stepForm {
+  width: 100%;
+  padding: 12px 0;
+}
+.stepForm footer {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.stepForm footer .danger {
+  margin-right: auto;
+}
+.deleteIdea {
+  justify-self: start;
+}
+.deleteIdea:hover,
+.stepForm footer .danger:hover {
+  color: var(--rose);
+}
+.summary {
+  margin-top: 20px;
+}

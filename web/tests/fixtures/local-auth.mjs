@@ -34,10 +34,12 @@ const tasks = showcase
     }))
   : [];
 const records = {
+  goal_progress: [],
   goals: showcase
     ? [
         {
           id: 1,
+          category: "Personal",
           goal_title: "Read 25 books",
           curr_num_value: 16,
           goal_num_val: 25,
@@ -120,6 +122,24 @@ createServer(async (req, res) => {
     return send(null);
   }
   if (Array.isArray(rows)) {
+    if (path === "/rest/v1/goals" && req.method === "GET") {
+      return send(
+        rows.filter(
+          (row) =>
+            !params.has("category") ||
+            params.get("category") === "eq." + row.category,
+        ),
+      );
+    }
+    if (path === "/rest/v1/goal_progress") {
+      if (req.method === "GET")
+        return send(
+          rows
+            .filter((row) => row.id > Number(params.get("id")?.slice(3) ?? 0))
+            .reverse(),
+        );
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    }
     if (path === "/rest/v1/workspace_entries" && req.method !== "GET") {
       await new Promise((resolve) => setTimeout(resolve, 350));
       if (req.method === "DELETE" && params.get("section") === "eq.games") {

@@ -8,9 +8,9 @@ const refresh = "__Host-hb-refresh";
 const windowCookie = "__Host-hb-window";
 const lifetime = 21 * 86400;
 const tables = new Set([
-  "users", "todos", "goals", "workspace_entries", "accounts", "finance_profiles", "transactions", "recurring_rules",
+  "users", "todos", "goals", "goal_progress", "workspace_entries", "accounts", "finance_profiles", "transactions", "recurring_rules",
   "health_profiles", "health_daily_logs", "health_meals", "health_meal_items",
-  "health_exercises", "health_weight_goals", "health_events", "rpc/move_todos",
+  "health_exercises", "health_weight_goals", "health_events", "career_profiles", "career_applications", "rpc/move_todos",
 ]);
 
 function cookies(res: NextApiResponse, token = "", rotation = "", seconds = 0, remaining = lifetime) {

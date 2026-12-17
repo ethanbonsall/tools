@@ -7,7 +7,6 @@ export const CAL_PER_G = {
 
 export type GoalType = "lose_weight" | "maintain" | "gain_weight";
 export type CalView = "week" | "month";
-export type HealthTab = "dashboard" | "log" | "calendar";
 export type MealType = "breakfast" | "lunch" | "dinner" | "snack";
 
 export type MacroPercents = {
@@ -91,65 +90,6 @@ export type HealthEvent = {
   notes: string | null;
   is_deadline: boolean;
 };
-
-export type MealDraft = {
-  items: string[];
-  calories: string;
-  protein: string;
-  carbs: string;
-  fat: string;
-  energy: string;
-};
-
-export type ExerciseDraft = {
-  activity_type: string;
-  duration_minutes: string;
-};
-
-export type DayDraft = {
-  breakfast: MealDraft;
-  lunch: MealDraft;
-  dinner: MealDraft;
-  snack: MealDraft;
-  mood: string;
-  sleep_hours: string;
-  weight: string;
-  exercises: ExerciseDraft[];
-};
-
-export const MEAL_SECTIONS: {
-  key: Exclude<MealType, "snack">;
-  label: string;
-  energyKey: "energy_morning" | "energy_midday" | "energy_night";
-}[] = [
-  { key: "breakfast", label: "Morning", energyKey: "energy_morning" },
-  { key: "lunch", label: "Midday", energyKey: "energy_midday" },
-  { key: "dinner", label: "Night", energyKey: "energy_night" },
-];
-
-export function emptyMealDraft(withEnergy = true): MealDraft {
-  return {
-    items: [""],
-    calories: "",
-    protein: "",
-    carbs: "",
-    fat: "",
-    energy: withEnergy ? "3" : "",
-  };
-}
-
-export function emptyDayDraft(): DayDraft {
-  return {
-    breakfast: emptyMealDraft(true),
-    lunch: emptyMealDraft(true),
-    dinner: emptyMealDraft(true),
-    snack: emptyMealDraft(false),
-    mood: "3",
-    sleep_hours: "",
-    weight: "",
-    exercises: [{ activity_type: "", duration_minutes: "" }],
-  };
-}
 
 /** Grams from calorie budget × percent of calories. */
 export function gramsFromPercent(
@@ -294,15 +234,6 @@ export function avgScore(
   return Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 10) / 10;
 }
 
-/** Average of meal energies, nearest 0.1. */
-export function overallEnergyFromDraft(draft: DayDraft): number | null {
-  const vals = [draft.breakfast.energy, draft.lunch.energy, draft.dinner.energy]
-    .map((v) => Number(v))
-    .filter((n) => !Number.isNaN(n) && n > 0);
-  if (vals.length === 0) return null;
-  return Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10;
-}
-
 export function logOverallEnergy(log: DailyLog): number | null {
   return avgScore(log.energy_morning, log.energy_midday, log.energy_night);
 }
@@ -332,107 +263,4 @@ export function isWeightGoalHit(
   return Math.abs(weight - target) <= 0.5;
 }
 
-export function parseDurationInput(raw: string): number | null {
-  const s = raw.trim().toLowerCase();
-  if (!s) return null;
-  const asNum = Number(s);
-  if (!Number.isNaN(asNum)) return asNum;
-  const hourMatch = s.match(/(\d+(?:\.\d+)?)\s*h/);
-  const minMatch = s.match(/(\d+(?:\.\d+)?)\s*m/);
-  let total = 0;
-  if (hourMatch) total += Number(hourMatch[1]) * 60;
-  if (minMatch) total += Number(minMatch[1]);
-  if (total > 0) return total;
-  return null;
-}
-
-export function buildDayDraft(
-  log: DailyLog | undefined,
-  meals: Meal[],
-  items: MealItem[],
-  exercises: Exercise[]
-): DayDraft {
-  const draft = emptyDayDraft();
-  if (!log) return draft;
-
-  draft.mood = String(
-    log.mood_overall ??
-      avgScore(log.mood_morning, log.mood_midday, log.mood_night) ??
-      3
-  );
-  draft.sleep_hours = log.sleep_hours != null ? String(log.sleep_hours) : "";
-  draft.weight = log.weight != null ? String(log.weight) : "";
-
-  const itemsByMeal = new Map<number, MealItem[]>();
-  for (const item of items) {
-    const list = itemsByMeal.get(item.meal_id) ?? [];
-    list.push(item);
-    itemsByMeal.set(item.meal_id, list);
-  }
-
-  const energyFallback = {
-    breakfast: log.energy_morning,
-    lunch: log.energy_midday,
-    dinner: log.energy_night,
-  } as const;
-
-  for (const type of ["breakfast", "lunch", "dinner", "snack"] as const) {
-    const meal = meals.find((m) => m.meal_type === type);
-    const section = draft[type];
-    if (!meal) {
-      if (type !== "snack") {
-        const e = energyFallback[type];
-        section.energy = e != null ? String(e) : "3";
-      }
-      continue;
-    }
-    const mealItems = (itemsByMeal.get(meal.id) ?? []).sort(
-      (a, b) => a.sort_order - b.sort_order
-    );
-    section.items =
-      mealItems.length > 0
-        ? mealItems.map((i) => i.description)
-        : meal.description
-          ? [meal.description]
-          : [""];
-    section.calories = meal.calories != null ? String(meal.calories) : "";
-    section.protein = meal.protein != null ? String(meal.protein) : "";
-    section.carbs = meal.carbs != null ? String(meal.carbs) : "";
-    section.fat = meal.fat != null ? String(meal.fat) : "";
-    if (type !== "snack") {
-      section.energy =
-        meal.energy != null
-          ? String(meal.energy)
-          : energyFallback[type] != null
-            ? String(energyFallback[type])
-            : "3";
-    }
-  }
-
-  const sorted = [...exercises].sort((a, b) => a.sort_order - b.sort_order);
-  draft.exercises =
-    sorted.length > 0
-      ? sorted.map((ex) => ({
-          activity_type: ex.activity_type,
-          duration_minutes:
-            ex.duration_minutes != null ? String(ex.duration_minutes) : "",
-        }))
-      : [{ activity_type: "", duration_minutes: "" }];
-
-  return draft;
-}
-
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-export const EXERCISE_SUGGESTIONS = [
-  "Walk",
-  "Run",
-  "Weight lifting",
-  "Back day",
-  "Push day",
-  "Pull day",
-  "Legs",
-  "Yoga",
-  "Bike",
-  "Swim",
-];

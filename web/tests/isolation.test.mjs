@@ -62,6 +62,7 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     await db.exec("set role anon");
     assert.deepEqual(await rows("select to_regprocedure('public.email_for_login(text)') as fn"), [{ fn: null }]);
     await assert.rejects(rows("select * from todos"), { code: "42501" });
+    await assert.rejects(rows("select * from goal_progress"), { code: "42501" });
     await assert.rejects(rows("select * from users"), { code: "42501" });
     await assert.rejects(rows("select move_todos('[]')"), { code: "42501" });
   });
@@ -81,6 +82,22 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     await assert.rejects(rows(`update goals set user_id='${second}'`), {code:"42501"});
   });
 
+  await t.test("goal history preserves legacy totals and enforces owner and tracking constraints", async () => {
+    assert.deepEqual(await rows("select frequency,curr_num_value from goals"), [{frequency:"One-time",curr_num_value:4}]);
+    for (const invalid of [0, 1.25, 11])
+      await assert.rejects(rows(`update goals set tracking='Checkboxes', target_amount=${invalid}`), {code:"23514"});
+    const log = (owner, goal, amount) => `insert into goal_progress(event_id,user_id,goal_id,logged_on,frequency,amount)
+      values(gen_random_uuid(),'${owner}',${goal},current_date,'Weekly',${amount})`;
+    await db.exec(log(first,1,1.25));
+    await assert.rejects(rows(log(first,2,1)), {code:"23503"});
+    await assert.rejects(rows(log(second,2,1)), {code:"42501"});
+    await assert.rejects(rows("delete from goal_progress"), {code:"42501"});
+    assert.deepEqual(await rows("select amount::float as amount from goal_progress"), [{amount:1.25}]);
+    await db.exec(`set request.jwt.claim.sub = '${second}'`);
+    assert.deepEqual(await rows("select * from goal_progress"), []);
+    await db.exec(`set request.jwt.claim.sub = '${first}'`);
+  });
+
   await t.test("workspace entries are private and daily checks are unique", async () => {
     await db.exec("insert into workspace_entries(user_id,section,title,day) values(auth.uid(),'games','Wordle',current_date)");
     await assert.rejects(rows("insert into workspace_entries(user_id,section,title,day) values(auth.uid(),'games','Wordle',current_date)"), { code: "23505" });
@@ -91,6 +108,29 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     await assert.rejects(rows(`insert into workspace_entries(user_id,section,title) values('${first}','ideas','Invalid')`), { code: "42501" });
     await db.exec("set role anon");
     await assert.rejects(rows("select id from workspace_entries"), { code: "42501" });
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${first}'`);
+  });
+
+  await t.test("career profiles and applications are isolated to the owner", async () => {
+    await db.exec(`
+      insert into career_profiles(user_id, full_name) values(auth.uid(), 'Alice');
+      insert into career_applications(user_id, company, role, status, source, external_job_id)
+        values(auth.uid(), 'Acme', 'Engineer', 'Applied', 'Greenhouse', 'gh-123');
+    `);
+    await assert.rejects(
+      rows("insert into career_applications(user_id, company, role, status, source, external_job_id) values(auth.uid(), 'Acme', 'Engineer', 'Applied', 'Greenhouse', 'gh-123')"),
+      { code: "23505" },
+    );
+    await db.exec(`set request.jwt.claim.sub = '${second}'`);
+    assert.deepEqual(await rows("select user_id from career_profiles"), []);
+    assert.deepEqual(await rows("select id from career_applications"), []);
+    await assert.rejects(
+      rows(`insert into career_applications(user_id, company, role, status) values('${first}', 'Evil', 'Role', 'Saved')`),
+      { code: "42501" },
+    );
+    await db.exec("set role anon");
+    await assert.rejects(rows("select * from career_profiles"), { code: "42501" });
+    await assert.rejects(rows("select * from career_applications"), { code: "42501" });
     await db.exec(`set role authenticated; set request.jwt.claim.sub = '${first}'`);
   });
 

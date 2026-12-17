@@ -5,7 +5,7 @@ import { useOptionalAuth } from "./auth";
 import { gameKey } from "./useGameCheck";
 import { dateKey } from "./workspace";
 
-export type EntryType = "calendar" | "career" | "ideas" | "games" | "goals";
+export type EntryType = "calendar" | "career" | "ideas" | "games";
 export const stages = [
   "Saved",
   "Applied",
@@ -20,23 +20,8 @@ export type Entry = {
   day?: string | null;
   starts_at?: string | null;
   stage?: (typeof stages)[number] | null;
-  target?: number;
-  current?: number;
-  year?: number;
   created_at?: string;
 };
-export const games = [
-  ["Wordle", "https://www.nytimes.com/games/wordle/index.html"],
-  ["Connections", "https://www.nytimes.com/games/connections"],
-  ["Strands", "https://www.nytimes.com/games/strands"],
-  ["Mini Crossword", "https://www.nytimes.com/crosswords/game/mini"],
-  ["TimeGuessr", "https://timeguessr.com/play?mode=daily"],
-  ["Perceptle", "https://perceptle.com/"],
-  ["Size It Up", "https://magnitudle.com/size-it-up"],
-  ["Krillion", "https://krillion.io/"],
-  ["Minute Cryptic", "https://www.minute-cryptic.com/daily-cryptic"],
-] as const;
-
 export function useEntries(type: EntryType, enabled = true, summary = false) {
   const { userId } = useOptionalAuth();
   const client = useQueryClient();
@@ -50,27 +35,11 @@ export function useEntries(type: EntryType, enabled = true, summary = false) {
           summary && type === "calendar" ? day : "all",
           summary ? "summary" : "full",
         ];
-  const table = type === "goals" ? "goals" : "workspace_entries";
+  const table = "workspace_entries";
   const query = useQuery<Entry[]>({
     queryKey: key,
     enabled: enabled && !!userId,
     queryFn: async () => {
-      if (type === "goals") {
-        const { data, error } = await supabase
-          .from(table)
-          .select("*")
-          .eq("user_id", userId)
-          .order("id", { ascending: false });
-        if (error) throw error;
-        return data.map((g) => ({
-          id: g.id,
-          title: g.goal_title,
-          details: "",
-          year: g.year,
-          target: g.goal_num_val || 1,
-          current: g.hit ? g.goal_num_val || 1 : g.curr_num_value || 0,
-        }));
-      }
       let request = supabase
         .from(table)
         .select(summary ? "id,title,day,starts_at,stage,created_at" : "*")
@@ -92,34 +61,29 @@ export function useEntries(type: EntryType, enabled = true, summary = false) {
     scope: { id: type },
     mutationFn: async ({ item, remove }: { item: Entry; remove?: boolean }) => {
       if (!userId) throw Error("Signed out");
-      const hit = (item.current ?? 0) >= (item.target ?? 1);
-      const row: Record<string, unknown> =
-        type === "goals"
-          ? {
-              user_id: userId,
-              goal_title: item.title,
-              year: item.year,
-              curr_num_value: item.current,
-              goal_num_val: item.target,
-              hit,
-              date_hit: hit ? day : null,
-            }
-          : {
-              user_id: userId,
-              section: type,
-              title: item.title,
-              details: item.details,
-              starts_at: item.starts_at,
-              day: item.day,
-              stage: item.stage,
-            };
+      const row = {
+        user_id: userId,
+        section: type,
+        title: item.title,
+        details: item.details,
+        starts_at: item.starts_at,
+        day: item.day,
+        stage: item.stage,
+      };
       const request = remove
         ? supabase.from(table).delete().eq("id", item.id)
         : item.id > 0
           ? supabase.from(table).update(row).eq("id", item.id)
           : supabase.from(table).insert(row);
-      const { error } = await request.select("id").single();
+      const { data, error } = await request.select("id").single();
       if (error) throw error;
+      return data.id as number;
+    },
+    onSuccess: (id, { item, remove }) => {
+      if (!remove && item.id < 0)
+        client.setQueryData<Entry[]>(key, (rows) =>
+          rows?.map((row) => (row.id === item.id ? { ...row, id } : row)),
+        );
     },
     onMutate: async ({ item, remove }) => {
       await client.cancelQueries({ queryKey: key });

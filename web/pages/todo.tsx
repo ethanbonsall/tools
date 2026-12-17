@@ -1,3 +1,5 @@
+import { TaskSchedule } from "@/components/homebase/TaskSchedule";
+import { TodoMark } from "@/components/homebase/TodoMark";
 import React, { useMemo, useState } from "react";
 import {
   DndContext,
@@ -20,21 +22,18 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import Head from "next/head";
 import {
-  CalendarDays,
   Inbox,
-  CalendarClock,
-  Flag,
   Check,
-  Minus,
+  Ellipsis,
+  ListChecks,
+  Trash2,
   ChevronLeft,
   ChevronRight,
   Plus,
   RefreshCw,
-  ListChecks,
 } from "lucide-react";
 import { Modal } from "@/components/homebase/Modal";
 import { TodoSkeleton } from "@/components/tools/Skeleton";
-import { useAppearance } from "@/context/themecontext";
 import { useRequireAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabaseClient";
 import { type TodoRow, useTasks, splitTodosForWeek } from "@/lib/todoCache";
@@ -157,103 +156,96 @@ function SortableTodoCard({
     transition,
     isDragging,
   } = useSortable({ id: `todo:${todo.id}` });
-  const [deleteHover, setDeleteHover] = useState(false);
-
-  const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  };
-
+  const [expanded, setExpanded] = useState(false);
   return (
     <div
       ref={setNodeRef}
-      style={style}
-      className={[
-        "task-row relative z-10 transition-colors",
-        "cursor-grab active:cursor-grabbing",
-        deleteHover ? "bg-red-400/10" : "hover:bg-mint/5",
-        isDragging ? "opacity-50" : "",
-      ].join(" ")}
-      onClick={(e) => {
-        e.stopPropagation();
-        onEdit(todo);
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className="task-row"
+      data-dragging={isDragging}
+      data-done={todo.completed}
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") setExpanded(false);
       }}
-      {...attributes}
-      {...listeners}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget))
+          setExpanded(false);
+      }}
     >
-      <div className="relative z-20 flex w-full flex-row justify-between gap-1">
-        <button
-          className={[
-            "flex h-6 w-6 items-center justify-center rounded-md text-base leading-none transition",
-            deleteHover
-              ? "bg-red-100 text-red-600"
-              : "text-muted hover:bg-red-100 hover:text-red-600",
-          ].join(" ")}
-          onMouseEnter={() => setDeleteHover(true)}
-          onMouseLeave={() => setDeleteHover(false)}
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete(todo);
-          }}
-          type="button"
-          aria-label="Delete"
-        >
-          ×
-        </button>
-        <div className="flex items-center gap-0.5">
-          {onClearDate && todo.task_date ? (
-            <button
-              className="flex h-6 w-6 items-center justify-center rounded-md text-muted transition hover:bg-line hover:text-ink"
-              onClick={(e) => {
-                e.stopPropagation();
-                onClearDate(todo);
-              }}
-              type="button"
-              aria-label="Remove date"
-            >
-              <Minus className="h-3.5 w-3.5" strokeWidth={2.5} />
-            </button>
-          ) : null}
-          <button
-            className="flex h-6 w-6 items-center justify-center rounded-md text-sm leading-none text-muted transition hover:bg-mint-soft hover:text-mint"
-            onClick={(e) => {
-              e.stopPropagation();
-              onComplete(todo);
-            }}
-            type="button"
-            aria-label="Complete"
-          >
-            ✓
-          </button>
-        </div>
-      </div>
-
-      <div className="min-w-0 text-left">
-        <span
-          className={`line-clamp-2 break-words text-xs font-medium text-ink ${
-            todo.completed ? "line-through" : ""
-          }`}
-        >
-          {todo.title}
-        </span>
-        {todo.due_date ? (
-          <span
-            className={`mt-1 block text-xs text-muted ${
-              todo.completed ? "line-through" : ""
-            }`}
-          >
-            Due {todo.due_date}
-          </span>
-        ) : null}
-        {todo.content ? (
-          <p
-            className={`mt-0.5 line-clamp-2 whitespace-pre-line text-left text-xs text-muted ${
-              todo.completed ? "line-through" : ""
-            }`}
-          >
+      <button
+        type="button"
+        className="task-check"
+        aria-label={(todo.completed ? "Reopen " : "Complete ") + todo.title}
+        aria-pressed={todo.completed}
+        onClick={() => onComplete(todo)}
+      >
+        <span>{todo.completed && <Check />}</span>
+      </button>
+      <button
+        type="button"
+        className="task-copy"
+        {...attributes}
+        {...listeners}
+        onClick={() => onEdit(todo)}
+        aria-label={"Edit " + todo.title}
+      >
+        <strong className="line-clamp-2">{todo.title}</strong>
+        {todo.content && (
+          <span className="line-clamp-2 whitespace-pre-line">
             {todo.content}
-          </p>
-        ) : null}
+          </span>
+        )}
+        {todo.due_date && (
+          <time
+            dateTime={todo.due_date}
+            data-overdue={
+              !todo.completed && todo.due_date < toISODate(new Date())
+            }
+          >
+            Due {prettyMD(fromISODate(todo.due_date))}
+          </time>
+        )}
+      </button>
+      <div className="task-menu">
+        <button
+          type="button"
+          className="task-more"
+          aria-label={"Actions for " + todo.title}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          <Ellipsis />
+        </button>
+        <div className="task-reveal" inert={!expanded}>
+          <div className="task-actions">
+            {onClearDate && todo.task_date && (
+              <button
+                type="button"
+                aria-label="Move to backlog"
+                title="Move to backlog"
+                onClick={() => {
+                  setExpanded(false);
+                  onClearDate(todo);
+                }}
+              >
+                <Inbox />
+              </button>
+            )}
+            <button
+              type="button"
+              className="task-delete"
+              aria-label="Delete task"
+              title="Delete task"
+              onClick={() => {
+                setExpanded(false);
+                onDelete(todo);
+              }}
+            >
+              <Trash2 />
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -272,16 +264,23 @@ function OverlayCard({ todo }: { todo: TodoRow }) {
 
 export default function WeekTodoCalendarPage() {
   const { userId, loading: authLoading } = useRequireAuth();
-  const { appearance } = useAppearance();
-  const mobileStacked = appearance.mobile;
-  const desktopSideBySide = appearance.desktop;
   const [showCompleted, setShowCompleted] = useState(false);
+  const completedLabel = showCompleted ? "Hide Completed" : "Show Completed";
 
-  const [weekAnchor, setWeekAnchor] = useState<Date>(() =>
-    startOfWeekSunday(clampYear2100(new Date())),
-  );
+  const [{ weekStart, direction }, setWeek] = useState(() => ({
+    weekStart: startOfWeekSunday(clampYear2100(new Date())),
+    direction: 0,
+  }));
+  function changeWeek(offset: -7 | 0 | 7) {
+    setWeek((current) => {
+      const next = startOfWeekSunday(
+        clampYear2100(offset ? addDays(current.weekStart, offset) : new Date()),
+      );
+      const direction = Math.sign(next.getTime() - current.weekStart.getTime());
+      return direction ? { weekStart: next, direction } : current;
+    });
+  }
 
-  const weekStart = useMemo(() => startOfWeekSunday(weekAnchor), [weekAnchor]);
   const weekDays = useMemo(
     () => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
     [weekStart],
@@ -539,6 +538,7 @@ export default function WeekTodoCalendarPage() {
     await savePositions([...newFrom, ...newTo]);
   }
 
+  const completedCount = todos.filter((t) => t.completed).length;
   const todayISO = toISODate(new Date());
 
   const weekLabel = useMemo(() => {
@@ -574,17 +574,42 @@ export default function WeekTodoCalendarPage() {
         >
           <header className="task-toolbar">
             <div className="task-heading">
-              <h1>ToDo</h1>
-              <span>{weekLabel}</span>
+              <h1>
+                <TodoMark />
+              </h1>
+              <span aria-live="polite">
+                <bdi
+                  key={rangeStartISO}
+                  className="task-week-label"
+                  data-direction={direction}
+                >
+                  {weekLabel}
+                </bdi>
+              </span>
+              {todos.length > 0 && (
+                <span
+                  className="task-progress"
+                  title="Tasks completed this week"
+                >
+                  <progress
+                    aria-label="Weekly completion"
+                    value={completedCount}
+                    max={todos.length}
+                  />
+                  {completedCount}/{todos.length}
+                </span>
+              )}
             </div>
             <div className="task-filters">
               <button
                 type="button"
                 onClick={() => setShowCompleted((v) => !v)}
+                aria-label={completedLabel}
+                title={completedLabel}
                 aria-pressed={showCompleted}
               >
-                <ListChecks />
-                {showCompleted ? "Hide" : "Show"} Completed
+                <ListChecks aria-hidden="true" />
+                <span>{completedLabel}</span>
               </button>
               <button
                 type="button"
@@ -601,30 +626,17 @@ export default function WeekTodoCalendarPage() {
               <button
                 type="button"
                 aria-label="Previous week"
-                onClick={() =>
-                  setWeekAnchor(
-                    startOfWeekSunday(clampYear2100(addDays(weekStart, -7))),
-                  )
-                }
+                onClick={() => changeWeek(-7)}
               >
                 <ChevronLeft />
               </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setWeekAnchor(startOfWeekSunday(clampYear2100(new Date())))
-                }
-              >
+              <button type="button" onClick={() => changeWeek(0)}>
                 Today
               </button>
               <button
                 type="button"
                 aria-label="Next week"
-                onClick={() =>
-                  setWeekAnchor(
-                    startOfWeekSunday(clampYear2100(addDays(weekStart, 7))),
-                  )
-                }
+                onClick={() => changeWeek(7)}
               >
                 <ChevronRight />
               </button>
@@ -632,10 +644,10 @@ export default function WeekTodoCalendarPage() {
           </header>
           <div className="task-board">
             <section
+              key={rangeStartISO}
+              data-direction={direction}
               aria-label="Weekly schedule"
               className="task-week"
-              data-stack={mobileStacked}
-              data-fit={desktopSideBySide}
             >
               {weekDays.map((day) => {
                 const dayISO = toISODate(day);
@@ -655,9 +667,13 @@ export default function WeekTodoCalendarPage() {
                       }
                       onClick={() => openCreate(dayISO)}
                     >
-                      <span>
-                        {prettyDow(day)} <b>{prettyMD(day)}</b>
-                      </span>
+                      <time
+                        dateTime={dayISO}
+                        aria-current={dayISO === todayISO ? "date" : undefined}
+                      >
+                        <b>{day.getDate()}</b>
+                        {prettyDow(day)}
+                      </time>
                       <Plus />
                     </button>
                     <SortableContext
@@ -691,7 +707,8 @@ export default function WeekTodoCalendarPage() {
                   Backlog <span>{visibleBacklog.length}</span>
                 </h2>
                 <button type="button" onClick={() => openCreate(null)}>
-                  <Plus /> Add task
+                  <Plus aria-hidden="true" />
+                  Add task
                 </button>
               </header>
               <SortableContext
@@ -719,7 +736,7 @@ export default function WeekTodoCalendarPage() {
               </SortableContext>
             </section>
           </div>
-          <DragOverlay>
+          <DragOverlay dropAnimation={null}>
             {activeTodo ? <OverlayCard todo={activeTodo} /> : null}
           </DragOverlay>
         </DndContext>
@@ -758,57 +775,16 @@ export default function WeekTodoCalendarPage() {
                 }
               />
             </div>
-            <div className="hb-choice" role="group" aria-label="Task placement">
-              <button
-                type="button"
-                aria-pressed={!draft.undated}
-                onClick={() => setDraft({ ...draft, undated: false })}
-              >
-                <CalendarDays />
-                Scheduled
-              </button>
-              <button
-                type="button"
-                aria-pressed={draft.undated}
-                onClick={() => setDraft({ ...draft, undated: true })}
-              >
-                <Inbox />
-                Backlog
-              </button>
-            </div>
-            <div className="task-fields">
-              {!draft.undated && (
-                <label>
-                  <span>
-                    <CalendarClock />
-                    Task date
-                  </span>
-                  <input
-                    required
-                    type="date"
-                    value={modalDayISO}
-                    onChange={(event) => setModalDayISO(event.target.value)}
-                    min="1900-01-01"
-                    max="2100-12-31"
-                  />
-                </label>
-              )}
-              <label>
-                <span>
-                  <Flag />
-                  Due date
-                </span>
-                <input
-                  type="date"
-                  value={draft.due_date}
-                  onChange={(event) =>
-                    setDraft({ ...draft, due_date: event.target.value })
-                  }
-                  min="1900-01-01"
-                  max="2100-12-31"
-                />
-              </label>
-            </div>
+            <TaskSchedule
+              backlog={draft.undated}
+              date={modalDayISO}
+              due={draft.due_date}
+              onPlacement={(undated) =>
+                setDraft((prev) => ({ ...prev, undated }))
+              }
+              onDate={setModalDayISO}
+              onDue={(due_date) => setDraft((prev) => ({ ...prev, due_date }))}
+            />
             <footer>
               <button
                 type="button"
@@ -822,7 +798,6 @@ export default function WeekTodoCalendarPage() {
                 className="hb-primary"
                 disabled={saving || !draft.title.trim()}
               >
-                {editing ? <Check /> : <Plus />}
                 {editing ? "Save changes" : "Add task"}
               </button>
             </footer>

@@ -61,22 +61,23 @@ export function useGameCheck(title: string, day: string) {
         void client.invalidateQueries({ queryKey: key });
     },
   });
-  return () => {
+  return (desired: boolean) => {
     if (!userId) return;
-    void client.cancelQueries({ queryKey: key });
     const rows = client.getQueryData<Entry[]>(key);
     if (!rows) return;
     const check = pending()?.state.variables as GameCheck | undefined;
     const played = check?.desired ?? rows.some((row) => row.title === title);
+    if (played === desired) return;
+    void client.cancelQueries({ queryKey: key });
     if (check) {
-      check.desired = !played;
+      check.desired = desired;
       check.changedAt = Date.now();
     } else
       save.mutate({
-        desired: !played,
+        desired,
         confirmed: played,
         changedAt: Date.now(),
       });
-    show(!played);
+    show(desired);
   };
 }

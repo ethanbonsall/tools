@@ -15,7 +15,7 @@ import {
 export const groups = ["Core", "Track", "Think & Play"] as const;
 export const sections = [
   { id: "app", label: "Home", icon: House, group: 0 },
-  { id: "todo", label: "To-Do", icon: SquareCheckBig, group: 0 },
+  { id: "todo", label: "ToDo", icon: SquareCheckBig, group: 0 },
   { id: "calendar", label: "Smart Calendar", icon: CalendarDays, group: 0 },
   { id: "finances", label: "Finances", icon: Wallet, group: 1 },
   { id: "health", label: "Health", icon: HeartPulse, group: 1 },
@@ -28,6 +28,8 @@ export const sections = [
 export type Section = (typeof sections)[number]["id"];
 export const section = (id: Section) => sections.find((s) => s.id === id)!;
 export type Preferences = {
+  goalOrder?: number[];
+  ideaOrder?: number[];
   hidden: Section[];
   pins: Section[];
   collapsed: boolean;

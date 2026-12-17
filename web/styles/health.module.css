@@ -1,0 +1,370 @@
+.page {
+  max-width: 1180px;
+}
+.dateBar,
+.metric span,
+.metric strong,
+.row,
+.nutrients,
+.form footer,
+.quick,
+.choices,
+.fields,
+.ratings {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dateBar {
+  margin: 0 0 18px -7px;
+  font-weight: 550;
+  gap: 5px;
+}
+.today {
+  color: var(--quiet);
+  font-size: 13px;
+  margin-left: auto;
+}
+.metrics,
+.columns {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.metric {
+  padding: 18px;
+  text-align: left;
+  min-width: 0;
+  transition: border-color 0.16s;
+}
+.metric:hover {
+  border-color: hsl(var(--ink) / 0.33);
+}
+.metric span {
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--quiet);
+  gap: 8px;
+}
+.metric span svg:last-child {
+  margin-left: auto;
+}
+.metric strong {
+  margin-top: 20px;
+  font-size: 22px;
+  letter-spacing: -0.04em;
+  font-weight: 580;
+  line-height: 30px;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.metric strong[data-empty="true"] {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+.metric small,
+.row small,
+.row h2 + span,
+.nutrients {
+  font-size: 12px;
+  color: var(--quiet);
+  letter-spacing: 0;
+  font-weight: 450;
+}
+.columns {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  margin-top: var(--gap);
+  align-items: start;
+}
+.section {
+  min-width: 0;
+  padding: 0 20px;
+}
+.row {
+  width: 100%;
+  text-align: left;
+  min-height: 58px;
+  padding: 14px 0;
+}
+.row + .row,
+.nutrients {
+  border-top: 1px solid var(--border);
+}
+.row h2 {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.row h2 + span {
+  margin-left: auto;
+}
+.row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.row span small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  margin-top: 3px;
+}
+.row svg,
+.row > small {
+  flex: none;
+  color: var(--quiet);
+}
+.row span + small,
+.row span + svg {
+  margin-left: auto;
+}
+button.row:hover svg,
+button.row:hover {
+  color: var(--accent-color);
+}
+.nutrients {
+  padding: 16px 0;
+  justify-content: space-between;
+  text-transform: capitalize;
+  flex-wrap: wrap;
+}
+.nutrients b {
+  color: hsl(var(--ink));
+  font-weight: 550;
+  margin-left: 6px;
+}
+.quick {
+  padding-bottom: 18px;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.quick button,
+.choices button,
+.ratings button {
+  border: 1px solid var(--border);
+  padding: 7px 11px;
+  border-radius: var(--pill);
+  font-size: 13px;
+  font-weight: 500;
+}
+.quick button:hover,
+.choices button:hover,
+.ratings button:hover {
+  background: hsl(var(--ink) / 0.055);
+}
+.choices,
+.ratings {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.choices button,
+.ratings button,
+.fields > * {
+  flex: 1;
+  min-width: 0;
+}
+.choices button {
+  padding: 9px 5px;
+  min-width: 56px;
+}
+.ratings button {
+  padding: 12px 1px;
+  font-size: 11px;
+  letter-spacing: -0.02em;
+  border-radius: 10px;
+}
+.ratings b {
+  display: block;
+  font-size: 21px;
+  font-weight: 550;
+  margin-bottom: 5px;
+}
+.form button[aria-pressed="true"] {
+  border-color: hsl(var(--ink) / 0.55);
+  background: hsl(var(--ink) / 0.09);
+}
+.form footer {
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.form summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 10px;
+}
+.form p {
+  color: var(--quiet);
+}
+.form .clear,
+.form [role="alert"] {
+  color: var(--rose);
+  font-size: 13px;
+}
+.form :is(input, textarea, select):focus-visible {
+  outline: 2px solid hsl(var(--ink) / 0.55);
+  outline-offset: 1px;
+}
+.form :global(.hb-primary) {
+  background: hsl(var(--ink));
+  color: hsl(var(--paper));
+}
+@container (width < 760px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .columns {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .metric {
+    padding: 14px;
+  }
+  .metric strong {
+    margin-top: 10px;
+    font-size: 19px;
+  }
+  .metric strong[data-empty="true"] {
+    font-size: 15px;
+  }
+  .section {
+    padding: 0 16px;
+  }
+}
+@media (max-width: 440px) {
+  .ratings {
+    gap: 3px;
+  }
+  .ratings button {
+    font-size: 10px;
+  }
+  .form :is(input, textarea, select) {
+    font-size: 16px;
+  }
+}
+.form .choices button {
+  min-width: max-content;
+  padding-inline: 10px;
+}
+.form .search,
+.form .serving,
+.nutrition,
+.form .search label,
+.form .serving label,
+.nutrition label {
+  min-width: 0;
+}
+.search p,
+.source,
+.results small {
+  display: block;
+  color: var(--quiet);
+  font-size: 12px;
+  margin-top: 6px;
+}
+.source {
+  margin-top: -6px;
+}
+.search p button,
+.source a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.results {
+  max-height: min(216px, 32dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.results button,
+.serving > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.results button {
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 510;
+}
+.results button + button {
+  border-top: 1px solid var(--border);
+}
+.results button:is(:hover, :focus-visible) {
+  background: hsl(var(--ink) / 0.055);
+  outline-offset: -2px;
+}
+.results svg {
+  flex: none;
+  color: var(--quiet);
+}
+.results small {
+  margin-top: 3px;
+  font-weight: 400;
+}
+.serving {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 16px;
+}
+.serving strong {
+  font-weight: 570;
+  line-height: 1.35;
+}
+.serving > div:last-child {
+  margin-top: 4px;
+  display: grid;
+  grid-template-columns: minmax(84px, 1fr) minmax(0, 3fr);
+}
+.serving button {
+  flex-shrink: 0;
+}
+.nutrition {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.form .nutrition label {
+  font-size: 12px;
+}
+.form .nutrition input {
+  padding-inline: 8px;
+}
+@media (max-width: 440px) {
+  .nutrition {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.sources {
+  display: flex;
+  gap: 16px;
+  margin-top: 12px;
+}
+.sources button,
+.recent h3 {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--quiet);
+}
+.sources button[aria-pressed="true"] {
+  color: hsl(var(--ink));
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.recent h3 {
+  margin-top: 18px;
+}
+.recent .results {
+  max-height: 166px;
+}
+.results span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

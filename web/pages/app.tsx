@@ -9,15 +9,6 @@ import {
   Plus,
   SlidersHorizontal,
   FileText,
-  Grid2X2,
-  Blocks,
-  WholeWord,
-  Hash,
-  History,
-  Eye,
-  Ruler,
-  Fish,
-  KeyRound,
   Search,
 } from "lucide-react";
 import { useRequireAuth } from "@/lib/auth";
@@ -25,7 +16,10 @@ import { useProfile } from "@/lib/userCache";
 import { useTasks } from "@/lib/todoCache";
 import { supabase } from "@/lib/supabaseClient";
 import { dateKey, section, useWorkspace, type Section } from "@/lib/workspace";
-import { games, useEntries } from "@/lib/entries";
+import { games, playedGames } from "@/lib/games";
+import { useGoals } from "@/lib/useGoals";
+import { progress as goalProgress } from "@/lib/goals";
+import { useEntries } from "@/lib/entries";
 import { useControls } from "@/components/tools/AppNav";
 import { Briefing, type Highlight } from "@/components/homebase/Briefing";
 import { Skeleton } from "@/components/tools/Skeleton";
@@ -127,8 +121,9 @@ export default function Dashboard() {
   const calendar = useEntries("calendar", on("calendar"), true);
   const career = useEntries("career", on("career"), true);
   const ideas = useEntries("ideas", on("ideas"), true);
-  const goals = useEntries("goals", on("goals"));
+  const goals = useGoals(on("goals"));
   const played = useEntries("games", on("games"));
+  const checked = playedGames(played.items);
   const finance = useQuery({
     queryKey: ["home", userId, "finance", today],
     enabled: on("finances"),
@@ -176,13 +171,13 @@ export default function Dashboard() {
       e.day! > today ||
       (e.day === today && e.starts_at! >= now.toTimeString().slice(0, 5)),
   );
-  const jobs = career.items.filter((e) => e.stage !== "Closed");
+  const jobs = career.items.filter(
+    (e) => e.stage !== "Closed" && e.title !== "__career_profile__",
+  );
   const interviews = jobs.filter((j) => j.stage === "Interview").length;
   const goal =
-    goals.items.find((g) => g.current! < g.target!) ?? goals.items[0];
-  const progress = goal
-    ? Math.min(100, Math.round((goal.current! * 100) / goal.target!))
-    : 0;
+    goals.items.find((g) => !goalProgress(g, today).done) ?? goals.items[0];
+  const progress = goal ? goalProgress(goal, today).percent : 0;
   const logs = new Set(health.data);
   const highlights: Highlight[] = [];
   const suggestion =
@@ -407,7 +402,7 @@ export default function Dashboard() {
             {goal ? (
               <>
                 <div className="hb-note">
-                  <span>{goal.title}</span>
+                  <span>{goal.goal_title}</span>
                 </div>
                 <div className="hb-meter">
                   <progress value={progress} max={100} />
@@ -422,29 +417,19 @@ export default function Dashboard() {
         {on("games") && (
           <Widget id="games" query={played.query}>
             <div className="hb-puzzles">
-              {[
-                WholeWord,
-                Blocks,
-                Grid2X2,
-                Hash,
-                History,
-                Eye,
-                Ruler,
-                Fish,
-                KeyRound,
-              ].map((Icon, i) => (
-                <span key={i} title={games[i][0]}>
-                  {played.items.some((e) => e.title === games[i][0]) ? (
-                    <Check />
-                  ) : (
-                    <Icon />
-                  )}
+              {games.map(({ title, icon: Icon }) => (
+                <span
+                  key={title}
+                  title={title}
+                  data-played={checked.has(title)}
+                >
+                  {checked.has(title) ? <Check /> : <Icon />}
                 </span>
               ))}
-              <small>
-                {played.items.length} / {games.length}
-              </small>
             </div>
+            <small>
+              {checked.size} of {games.length} played
+            </small>
           </Widget>
         )}
       </div>

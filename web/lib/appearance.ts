@@ -4,10 +4,6 @@ export const DEFAULT_APPEARANCE = {
   accent: "#9395ff",
   text: "#f4f4f5",
   boxes: "#15171b",
-  /** true = stacked days on mobile; false = horizontal scroll */
-  mobile: true,
-  /** true = side-by-side days on desktop; false = horizontal scroll */
-  desktop: true,
 };
 
 /** Light preset: pale canvas, slate text, blue accent, white boxes */
@@ -16,8 +12,6 @@ export const LIGHT_APPEARANCE = {
   accent: "#5452da",
   text: "#0f172a",
   boxes: "#ffffff",
-  mobile: true,
-  desktop: true,
 };
 
 export type Appearance = {
@@ -25,8 +19,6 @@ export type Appearance = {
   accent: string;
   text: string;
   boxes: string;
-  mobile: boolean;
-  desktop: boolean;
 };
 
 export type AppearancePresetId = "dark" | "light";
@@ -116,21 +108,11 @@ export type UserAppearanceRow = {
   text?: string | null;
   accent?: string | null;
   boxes?: string | null;
-  mobile?: boolean | null;
-  desktop?: boolean | null;
 };
-
-
-
-function asBool(v: unknown, fallback: boolean) {
-  if (typeof v === "boolean") return v;
-  return fallback;
-}
-
 export function appearanceFromRow(row: UserAppearanceRow | null | undefined): Appearance {
   if (!row) return { ...DEFAULT_APPEARANCE };
   if (!row.color || (row.color === "#0a0a0a" && row.accent === "#5eead4" && row.boxes === "#1f1f1f")) {
-    return { ...DEFAULT_APPEARANCE, desktop: row.desktop ?? true, mobile: row.mobile ?? true };
+    return { ...DEFAULT_APPEARANCE };
   }
   const background = row.color;
   return {
@@ -138,8 +120,6 @@ export function appearanceFromRow(row: UserAppearanceRow | null | undefined): Ap
     text: row.text || DEFAULT_APPEARANCE.text,
     accent: row.accent || DEFAULT_APPEARANCE.accent,
     boxes: row.boxes || defaultBoxesForBackground(background),
-    mobile: asBool(row.mobile, DEFAULT_APPEARANCE.mobile),
-    desktop: asBool(row.desktop, DEFAULT_APPEARANCE.desktop),
   };
 }
 
@@ -149,8 +129,6 @@ export function appearanceToRow(a: Appearance): UserAppearanceRow {
     text: a.text,
     accent: a.accent,
     boxes: a.boxes,
-    mobile: a.mobile,
-    desktop: a.desktop,
   };
 }
 

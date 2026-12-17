@@ -437,6 +437,21 @@ body {
 .hb-primary:hover {
   background: #5150cb;
 }
+:is(.hb-ideas, .hb-goals) {
+  --accent-color: hsl(var(--ink));
+}
+:is(.hb-ideas, .hb-goals) .hb-form :is(input, textarea, select):focus {
+  border-color: hsl(var(--ink));
+  outline: none;
+}
+.hb-shell :is(.hb-ideas, .hb-goals, .hb-dialog:has(.task-schedule)) .hb-primary {
+  background: hsl(var(--ink));
+  color: hsl(var(--paper));
+  box-shadow: none;
+}
+:is(.hb-ideas, .hb-goals, .hb-dialog:has(.task-schedule)) .hb-primary:enabled:hover {
+  opacity: 0.88;
+}
 .hb-secondary,
 .hb-choice > * {
   background: var(--tile);
@@ -647,8 +662,7 @@ body {
 .hb-event:nth-of-type(3) span {
   border-color: var(--gold);
 }
-.hb-event small,
-.hb-puzzles small {
+.hb-event small {
   margin-left: auto;
   white-space: nowrap;
   font-size: 12px;
@@ -696,25 +710,208 @@ body {
   gap: 5px;
   margin-top: 12px;
 }
+.todo-mark {
+  white-space: nowrap;
+  text-transform: none;
+}
+.todo-mark i {
+  display: inline-block;
+  font-style: normal;
+  transform: scaleX(-1);
+}
 .hb-puzzles span {
   display: grid;
   place-items: center;
   padding: 6px 0;
+  color: var(--quiet);
+  background: hsl(var(--ink) / 0.04);
+  border-radius: 7px;
+}
+.hb-puzzles [data-played="true"] {
+  color: hsl(var(--ink));
+  background: hsl(var(--ink) / 0.1);
+}
+.hb-shell[data-style="glass"]:has(.game-room, .task-screen) {
+  background: hsl(var(--paper));
+}
+.hb-games small {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.game-score {
+  display: grid;
+  gap: 7px;
+  min-width: 130px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.game-score b {
+  font-weight: 620;
+  color: hsl(var(--ink));
+}
+.game-score progress {
+  width: 100%;
+  height: 5px;
+  appearance: none;
+  background: hsl(var(--ink) / 0.1);
   border-radius: 9px;
-  background: hsl(var(--mint) / 0.13);
-  color: var(--accent-color);
+  overflow: hidden;
 }
-.hb-puzzles span:first-child {
-  background: #37bb9020;
-  color: var(--green);
+.game-score progress::-webkit-progress-bar {
+  background: transparent;
 }
-.hb-puzzles span:nth-child(2) {
-  background: #e7ac3820;
-  color: var(--gold);
+.game-score progress::-webkit-progress-value {
+  background: hsl(var(--ink));
+  border-radius: 9px;
+  transition: width 0.2s;
 }
-.hb-puzzles span:nth-child(4) {
-  background: #eb699920;
-  color: var(--rose);
+.game-score progress::-moz-progress-bar {
+  background: hsl(var(--ink));
+}
+.game-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--gap);
+  margin-bottom: 20px;
+}
+.game-room .game-tile {
+  position: relative;
+  background: hsl(var(--surface));
+  border-radius: 12px;
+  box-shadow: none;
+  display: flex;
+  transition: border-color 0.15s;
+}
+.game-tile a {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 32px;
+  min-height: clamp(130px, 14cqw, 165px);
+  padding: 20px 18px 16px;
+  border-radius: inherit;
+}
+.game-symbol {
+  display: flex;
+  color: hsl(var(--ink) / 0.8);
+}
+.game-symbol svg.lucide {
+  width: 26px;
+  height: 26px;
+  stroke-width: 1.65;
+}
+.game-tile svg.game-launch {
+  position: absolute;
+  top: 16px;
+  right: 17px;
+  width: 17px;
+  height: 17px;
+  color: var(--quiet);
+}
+.game-tile a:is(:hover, :focus-visible) .game-launch {
+  color: hsl(var(--ink));
+}
+.game-tile h2 {
+  font-weight: 560;
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.025em;
+  padding-right: 24px;
+}
+.game-room .game-tile:has(a:hover),
+.game-room .game-tile:focus-within {
+  border-color: hsl(var(--ink) / 0.32);
+  background: color-mix(in srgb, hsl(var(--surface)), hsl(var(--ink)) 3%);
+}
+.game-check {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.game-check input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.game-check span {
+  display: grid;
+  place-items: center;
+  border: 1.5px solid hsl(var(--ink) / 0.32);
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  transition:
+    background-color 0.13s,
+    border-color 0.13s;
+}
+.game-check svg.lucide {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.6;
+}
+.game-check input:checked + span {
+  color: hsl(var(--paper));
+  background: hsl(var(--ink));
+  border-color: transparent;
+}
+.game-check:hover span {
+  border-color: hsl(var(--ink));
+}
+.game-check input:focus-visible + span {
+  outline: 2px solid hsl(var(--ink));
+  outline-offset: 3px;
+}
+.hb-shell .panel[data-complete="true"] {
+  border-color: color-mix(in srgb, var(--green) 60%, var(--border));
+}
+.hb-shell .panel[data-complete="true"]:hover {
+  border-color: var(--green);
+}
+.game-tile[data-complete="true"] :is(h2, .game-symbol) {
+  color: var(--quiet);
+}
+@container (width < 890px) {
+  .game-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (width < 570px) {
+  .game-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .game-score {
+    min-width: 88px;
+    font-size: 12px;
+  }
+  .game-tile a {
+    padding: 16px 13px 13px;
+    gap: 20px;
+    min-height: 124px;
+  }
+  .game-tile h2 {
+    font-size: 14px;
+  }
+  .game-tile svg.game-launch {
+    top: 13px;
+    right: 13px;
+  }
+  .game-check {
+    bottom: 1px;
+    right: 0;
+  }
 }
 .hb-modal {
   margin: auto;
@@ -981,11 +1178,11 @@ body {
   .hb-widget {
     flex-basis: calc((100% - var(--gap)) / 2);
   }
-  .hb-actions span,
+  .hb-title .hb-actions span,
   .hb-header-search {
     display: none;
   }
-  .hb-actions button {
+  .hb-title .hb-actions button {
     padding: 0;
     width: 38px;
   }
@@ -1132,4 +1329,53 @@ body {
     transition: none !important;
     animation: none !important;
   }
+}
+
+.hb-modal.hb-drawer {
+  margin: 0 0 0 auto;
+  width: min(580px, 94vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  overflow: clip;
+}
+.hb-drawer::backdrop {
+  background: #06081155;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes drawer-shade {
+    from { background-color: transparent; }
+  }
+  .hb-drawer[open]:not([data-closing])::backdrop {
+    animation: drawer-shade 240ms ease-out;
+  }
+  .hb-drawer[data-closing]::backdrop {
+    background: transparent;
+    transition: background-color 200ms ease-in;
+  }
+}
+.hb-drawer .hb-dialog {
+  background: hsl(var(--surface));
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 0;
+  padding: max(24px, env(safe-area-inset-top)) clamp(18px, 4vw, 36px) max(24px, env(safe-area-inset-bottom));
+}
+.hb-drawer .hb-dialog header {
+  margin-bottom: 28px;
+  align-items: flex-start;
+}
+.hb-drawer .hb-dialog h2 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 24px;
+}
+@media (max-width: 640px) {
+  .hb-modal.hb-drawer { width: 100vw; }
+  .hb-drawer .hb-dialog header:has(label) { flex-wrap: wrap; }
+  .hb-drawer .hb-dialog header:has(label) h2 { flex-basis: calc(100% - 54px); }
+  .hb-drawer header label { order: 1; }
 }

@@ -1,4 +1,3 @@
-import { Settings } from "lucide-react";
 import {
   CartesianGrid,
   Line,
@@ -31,7 +30,7 @@ function TrendChart({
 }) {
   const points = data.filter((d) => d.value != null);
   return (
-    <div className="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-paper p-3">
+    <div className="flex panel min-h-48 flex-1 flex-col p-4">
       <h3 className="mb-2 shrink-0 text-sm font-semibold">{title}</h3>
       {points.length < 2 ? (
         <div className="flex flex-1 items-center justify-center text-xs text-muted">
@@ -40,7 +39,10 @@ function TrendChart({
       ) : (
         <div className="min-h-0 flex-1" style={{ minHeight: 120 }}>
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={data} margin={{ top: 4, right: 8, left: -18, bottom: 0 }}>
+            <LineChart
+              data={data}
+              margin={{ top: 4, right: 8, left: -18, bottom: 0 }}
+            >
               <CartesianGrid stroke="hsl(var(--line))" strokeDasharray="3 3" />
               <XAxis
                 dataKey="date"
@@ -81,12 +83,10 @@ export default function DashboardPanel({
   profile,
   goals,
   logs,
-  onOpenSettings,
 }: {
   profile: HealthProfile;
   goals: WeightGoal[];
   logs: DailyLog[];
-  onOpenSettings: () => void;
 }) {
   const sorted = [...logs].sort((a, b) => a.log_date.localeCompare(b.log_date));
   const latestWeight =
@@ -120,33 +120,11 @@ export default function DashboardPanel({
     value: l.weight != null ? Number(l.weight) : null,
   }));
 
-  const goalLabel =
-    profile.goal_type === "lose_weight"
-      ? "Lose weight"
-      : profile.goal_type === "gain_weight"
-        ? "Gain weight"
-        : "Track health";
-
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex shrink-0 items-start justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight">Overview</h2>
-          <p className="mt-0.5 text-sm text-muted">{goalLabel}</p>
-        </div>
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface text-muted transition hover:border-mint/40 hover:text-ink"
-          aria-label="Goals and macros"
-        >
-          <Settings className="h-4 w-4" />
-        </button>
-      </div>
-
+    <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-line bg-paper p-4">
-          <div className="text-xs uppercase tracking-wider text-muted">Weight</div>
+        <div className="panel p-4">
+          <div className="text-xs font-medium text-muted">Weight</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums tracking-tight">
             {latestWeight != null ? latestWeight : "—"}
           </div>
@@ -166,8 +144,8 @@ export default function DashboardPanel({
             </p>
           ) : null}
         </div>
-        <div className="rounded-xl border border-line bg-paper p-4">
-          <div className="text-xs uppercase tracking-wider text-muted">
+        <div className="panel p-4">
+          <div className="text-xs font-medium text-muted">
             Next target
             {openGoals.length > 1 ? ` · ${openGoals.length} open` : ""}
           </div>
@@ -192,15 +170,15 @@ export default function DashboardPanel({
             </ul>
           ) : null}
         </div>
-        <div className="rounded-xl border border-line bg-paper p-4">
-          <div className="text-xs uppercase tracking-wider text-muted">Calories</div>
+        <div className="panel p-4">
+          <div className="text-xs font-medium text-muted">Calories</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums tracking-tight">
             {profile.calories_goal ?? "—"}
           </div>
           <p className="mt-1 text-xs text-muted">daily target</p>
         </div>
-        <div className="rounded-xl border border-line bg-paper p-4">
-          <div className="text-xs uppercase tracking-wider text-muted">Macros</div>
+        <div className="panel p-4">
+          <div className="text-xs font-medium text-muted">Macros</div>
           <div className="mt-1 text-lg font-semibold tabular-nums tracking-tight">
             P {profile.protein_goal ?? "—"} · C {profile.carbs_goal ?? "—"} · F{" "}
             {profile.fat_goal ?? "—"}
@@ -209,7 +187,7 @@ export default function DashboardPanel({
         </div>
       </div>
 
-      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-3">
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-2">
         <TrendChart
           title="Energy"
           data={energySeries}
@@ -223,6 +201,12 @@ export default function DashboardPanel({
           dataKey="value"
           color="hsl(var(--ink))"
           domain={[1, 5]}
+        />
+        <TrendChart
+          title="Sleep (hours)"
+          data={sorted.map((l) => ({ date: l.log_date, value: l.sleep_hours }))}
+          dataKey="value"
+          color="hsl(var(--ink))"
         />
         <TrendChart
           title="Weight"

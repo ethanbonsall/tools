@@ -1,0 +1,147 @@
+import type { NextApiRequest, NextApiResponse } from "next";
+import {
+  buildTailoredResume,
+  normalizeProfile,
+  type ResumeSnapshot,
+} from "@/lib/career";
+import { requireApiSession } from "@/lib/serverAuth";
+
+export default async function handler(
+  req: NextApiRequest,
+  res: NextApiResponse,
+) {
+  const user = await requireApiSession(req, res);
+  if (!user) return;
+
+  const { job, profile: rawProfile, version } = req.body ?? {};
+  if (!job || typeof job.role !== "string" || typeof job.company !== "string") {
+    return res.status(400).json({ error: "Missing job details" });
+  }
+
+  const profile = normalizeProfile(rawProfile, user.id);
+  const baseline = buildTailoredResume(
+    {
+      company: job.company,
+      role: job.role,
+      description: typeof job.description === "string" ? job.description : "",
+    },
+    profile,
+    { version: typeof version === "number" ? version : 1 },
+  );
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return res.json({ snapshot: baseline, aiUsed: false });
+  }
+
+  try {
+    const prompt = [
+      "You are an ATS resume tailoring engine. STRICT GROUNDING RULE:",
+      "Use ONLY verified roles, companies, dates, projects, skills, and metrics from the provided Master Experience Bank.",
+      "NEVER invent employers, dates, titles, projects, skills, or numbers.",
+      "Select up to 4 most relevant experiences and up to 2 most relevant projects for the job description, and tighten/reorder existing bullets to mirror JD keywords.",
+      "Return ONLY JSON matching: { summary: string, experiences: [{ sourceId: string, bullets: string[] }], projects: [{ sourceId: string, bullets: string[] }] }.",
+      `Target Role: ${job.role} at ${job.company}`,
+      `Job Description:\n${String(job.description ?? "").slice(0, 6000)}`,
+      `Master Experience Bank:\n${JSON.stringify({
+        summary: profile.summary,
+        experiences: profile.experiences,
+        projects: profile.projects,
+      })}`,
+    ].join("\n\n");
+
+    const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+    const aiResp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: "application/json" },
+        }),
+        signal: AbortSignal.timeout(15000),
+      },
+    );
+
+    if (!aiResp.ok) {
+      return res.json({ snapshot: baseline, aiUsed: false });
+    }
+
+    const payload = (await aiResp.json()) as {
+      candidates?: { content?: { parts?: { text?: string }[] } }[];
+    };
+    const text = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) return res.json({ snapshot: baseline, aiUsed: false });
+
+    const parsed = JSON.parse(text) as {
+      summary?: string;
+      experiences?: { sourceId: string; bullets: string[] }[];
+      projects?: { sourceId: string; bullets: string[] }[];
+    };
+
+    const expById = new Map(profile.experiences.map((e) => [e.id, e]));
+    const projById = new Map(profile.projects.map((p) => [p.id, p]));
+
+    const groundedExp = (parsed.experiences ?? [])
+      .map((item) => {
+        const src = expById.get(item.sourceId);
+        if (!src || !Array.isArray(item.bullets)) return null;
+        return {
+          sourceId: src.id,
+          company: src.company,
+          role: src.role,
+          location: src.location,
+          dates: src.current
+            ? `${src.startDate || "Start"} – Present`
+            : [src.startDate, src.endDate].filter(Boolean).join(" – "),
+          bullets: item.bullets
+            .filter((b): b is string => typeof b === "string" && b.trim().length > 0)
+            .slice(0, 5),
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    const groundedProj = (parsed.projects ?? [])
+      .map((item) => {
+        const src = projById.get(item.sourceId);
+        if (!src || !Array.isArray(item.bullets)) return null;
+        return {
+          sourceId: src.id,
+          name: src.name,
+          role: src.role,
+          url: src.url,
+          dates: src.dates,
+          bullets: item.bullets
+            .filter((b): b is string => typeof b === "string" && b.trim().length > 0)
+            .slice(0, 4),
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    if (!groundedExp.length && profile.experiences.length > 0) {
+      return res.json({ snapshot: baseline, aiUsed: false });
+    }
+
+    const chosenIds = new Set(groundedExp.map((e) => e.sourceId));
+    const snapshot: ResumeSnapshot = {
+      ...baseline,
+      mode: "gemini",
+      summary:
+        typeof parsed.summary === "string" && parsed.summary.trim()
+          ? parsed.summary.trim()
+          : baseline.summary,
+      experiences: groundedExp,
+      projects: groundedProj.length ? groundedProj : baseline.projects,
+      omittedExperiences: profile.experiences
+        .filter((e) => !chosenIds.has(e.id))
+        .map((e) => `${e.role} at ${e.company}`),
+    };
+    return res.json({ snapshot, aiUsed: true });
+  } catch {
+    return res.json({ snapshot: baseline, aiUsed: false });
+  }
+}

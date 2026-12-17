@@ -1,73 +1,32 @@
 import Head from "next/head";
-import { useEffect, useState, type FormEvent } from "react";
-import { Check, ExternalLink, Plus, Trash2 } from "lucide-react";
-import { useGameCheck } from "@/lib/useGameCheck";
+import { useState, type FormEvent } from "react";
+import { Plus, Trash2 } from "lucide-react";
 import { useRequireAuth } from "@/lib/auth";
-import { dateKey, section } from "@/lib/workspace";
-import {
-  games,
-  stages,
-  useEntries,
-  type Entry,
-  type EntryType,
-} from "@/lib/entries";
+import { useToday } from "@/lib/useToday";
+import { section } from "@/lib/workspace";
+import { stages, useEntries, type Entry, type EntryType } from "@/lib/entries";
 import { Modal } from "./Modal";
 import { Skeleton } from "@/components/tools/Skeleton";
 
 const noun = {
   calendar: "event",
-  ideas: "idea",
   career: "application",
-  goals: "goal",
-  games: "game",
 };
 const intro = {
   calendar: "Schedule an event to start your agenda.",
-  ideas: "Capture a rough thought or outline your next project.",
   career: "Track an opportunity from your first lead to an offer.",
-  goals: "Set a measurable target and update it as you go.",
-  games: "Open a puzzle and check it off when you finish.",
 };
 
-function GameButton({
-  title,
-  day,
-  played,
+export function EntryPage({
+  type,
 }: {
-  title: string;
-  day: string;
-  played: boolean;
+  type: Exclude<EntryType, "games" | "ideas">;
 }) {
-  const toggle = useGameCheck(title, day);
-  return (
-    <button
-      aria-label={"Played " + title}
-      aria-pressed={played}
-      className="hb-box"
-      onClick={toggle}
-    >
-      {played && <Check />}
-    </button>
-  );
-}
-
-export function EntryPage({ type }: { type: EntryType }) {
   const { loading } = useRequireAuth();
   const { query, save, items } = useEntries(type);
   const [draft, setDraft] = useState<Entry | null>(null);
   const { label, icon: Icon } = section(type);
-  const [today, setToday] = useState(dateKey);
-  useEffect(() => {
-    const next = new Date();
-    next.setHours(24, 0, 0, 0);
-    const refresh = () => setToday(dateKey());
-    const timer = window.setTimeout(refresh, next.getTime() - Date.now() + 50);
-    window.addEventListener("focus", refresh);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("focus", refresh);
-    };
-  }, [today]);
+  const today = useToday();
   function create() {
     setDraft({
       id: -Date.now(),
@@ -75,11 +34,6 @@ export function EntryPage({ type }: { type: EntryType }) {
       details: "",
       ...(type === "calendar" && { day: today, starts_at: "09:00" }),
       ...(type === "career" && { stage: "Saved" as const }),
-      ...(type === "goals" && {
-        current: 0,
-        target: 1,
-        year: new Date().getFullYear(),
-      }),
     });
   }
   function submit(e: FormEvent) {
@@ -97,12 +51,10 @@ export function EntryPage({ type }: { type: EntryType }) {
       </Head>
       <header className="hb-title">
         <h1>{label}</h1>
-        {type !== "games" && (
-          <button className="hb-primary" onClick={create}>
-            <Plus />
-            Add {noun[type]}
-          </button>
-        )}
+        <button className="hb-primary" onClick={create}>
+          <Plus />
+          Add {noun[type]}
+        </button>
       </header>
       {loading || query.isPending ? (
         <Skeleton className="h-48" />
@@ -110,24 +62,6 @@ export function EntryPage({ type }: { type: EntryType }) {
         <button className="hb-secondary" onClick={() => query.refetch()}>
           Retry loading {label}
         </button>
-      ) : type === "games" ? (
-        <>
-          <p className="hb-hint">
-            {intro.games} Your checklist resets at midnight.
-          </p>
-          {games.map(([title, url]) => {
-            const found = items.find((i) => i.title === title);
-            return (
-              <div className="panel hb-record" key={title}>
-                <GameButton title={title} day={today} played={!!found} />
-                <a href={url} target="_blank" rel="noreferrer">
-                  {title}
-                  <ExternalLink />
-                </a>
-              </div>
-            );
-          })}
-        </>
       ) : !items.length ? (
         <div className="panel hb-empty">
           <Icon />
@@ -150,11 +84,6 @@ export function EntryPage({ type }: { type: EntryType }) {
                 {item.day === today ? "Today" : item.day} ·{" "}
                 {item.starts_at?.slice(0, 5)}
               </time>
-            )}
-            {type === "goals" && (
-              <span>
-                {item.current} / {item.target} · {item.year}
-              </span>
             )}
             {type === "career" && <span>{item.stage}</span>}
           </button>
@@ -220,45 +149,17 @@ export function EntryPage({ type }: { type: EntryType }) {
                 </select>
               </label>
             )}
-            {type === "goals" ? (
-              (["current", "target", "year"] as const).map((k) => (
-                <label key={k}>
-                  {k === "current"
-                    ? "Current progress"
-                    : k === "target"
-                      ? "Target"
-                      : "Target year"}
-                  <input
-                    type="number"
-                    required
-                    min={k === "current" ? 0 : 1}
-                    max={k === "year" ? 9999 : 2147483647}
-                    value={draft[k] ?? ""}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        [k]:
-                          e.target.value === ""
-                            ? undefined
-                            : Number(e.target.value),
-                      })
-                    }
-                  />
-                </label>
-              ))
-            ) : (
-              <label>
-                Notes
-                <textarea
-                  rows={type === "ideas" ? 10 : 3}
-                  maxLength={30000}
-                  value={draft.details}
-                  onChange={(e) =>
-                    setDraft({ ...draft, details: e.target.value })
-                  }
-                />
-              </label>
-            )}
+            <label>
+              Notes
+              <textarea
+                rows={3}
+                maxLength={30000}
+                value={draft.details}
+                onChange={(e) =>
+                  setDraft({ ...draft, details: e.target.value })
+                }
+              />
+            </label>
             <button
               className="hb-primary"
               disabled={save.isPending || !draft.title.trim()}
