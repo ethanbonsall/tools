@@ -58,6 +58,24 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     }
   }
 
+  await t.test("Plaid envelopes are private, immutable and isolated", async () => {
+    const id = "77777777-7777-4777-8777-777777777777";
+    const insert = "insert into plaid_connections(id,user_id,environment,envelope) values ('"+id+"','"+first+"','sandbox',repeat('x',64))";
+    await db.exec("set role anon");
+    await assert.rejects(rows("select * from plaid_connections"), {code:"42501"});
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${second}'`);
+    await assert.rejects(rows(insert), {code:"42501"});
+    await db.exec(`set request.jwt.claim.sub = '${first}'`);
+    await rows(insert);
+    await assert.rejects(rows("update plaid_connections set environment='production'"), {code:"42501"});
+    await db.exec(`set request.jwt.claim.sub = '${second}'`);
+    assert.deepEqual(await rows("select * from plaid_connections"), []);
+    assert.deepEqual(await rows("delete from plaid_connections returning id"), []);
+    await db.exec(`set request.jwt.claim.sub = '${first}'`);
+    assert.deepEqual(await rows("delete from plaid_connections returning id"), [{id}]);
+    await db.exec("reset role");
+  });
+
   await t.test("anonymous access and the public email lookup are disabled", async () => {
     await db.exec("set role anon");
     assert.deepEqual(await rows("select to_regprocedure('public.email_for_login(text)') as fn"), [{ fn: null }]);

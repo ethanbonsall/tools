@@ -17,6 +17,7 @@ function cookies(res: NextApiResponse, token = "", rotation = "", seconds = 0, r
   const flags = { path: "/", httpOnly: true, secure: true, sameSite: "lax" as const };
   res.setHeader("Set-Cookie", [
     serialize(access, token, { ...flags, maxAge: Math.min(900, seconds) }),
+    ...(!rotation ? [serialize("__Host-hb-plaid", "", { ...flags, maxAge: 0 })] : []),
     serialize(refresh, rotation, { ...flags, maxAge: rotation ? remaining : 0 }),
     ...(remaining === lifetime || !rotation ? [serialize(windowCookie,
       rotation ? String(Math.floor(Date.now()/1000) + lifetime) : "",

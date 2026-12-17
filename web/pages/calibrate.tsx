@@ -1,6 +1,8 @@
 import Head from "next/head";
 import {
   useEffect,
+  useEffectEvent,
+  useSyncExternalStore,
   useMemo,
   useRef,
   useState,
@@ -481,12 +483,11 @@ function loadRuns(): Runs {
 }
 
 function useInterruption(interrupt: () => void, paused: boolean) {
-  const callback = useRef(interrupt);
-  callback.current = interrupt;
+  const callback = useEffectEvent(interrupt);
   useEffect(() => {
-    const blur = () => callback.current();
+    const blur = () => callback();
     const hidden = () => {
-      if (document.hidden) callback.current();
+      if (document.hidden) callback();
     };
     window.addEventListener("blur", blur);
     document.addEventListener("visibilitychange", hidden);
@@ -496,7 +497,7 @@ function useInterruption(interrupt: () => void, paused: boolean) {
     };
   }, []);
   useEffect(() => {
-    if (paused) callback.current();
+    if (paused) callback();
   }, [paused]);
 }
 
@@ -611,8 +612,7 @@ function HexMemory({
   const fieldRef = useRef<HTMLDivElement>(null);
   const flashRef = useRef<HTMLDivElement>(null);
   const pointer = useRef<number | null>(null);
-  const markSeen = useRef(onSeen);
-  markSeen.current = onSeen;
+
 
   useInterruption(() => {
     if (stage === "flash") setStage("pick");
@@ -666,7 +666,7 @@ function HexMemory({
         <button
           className="hb-primary"
           onClick={() => {
-            markSeen.current();
+            onSeen();
             setStage("flash");
           }}
         >
@@ -1531,10 +1531,15 @@ function Summary({ run, back }: { run: Run; back?: () => void }) {
   );
 }
 
+const subscribeHydration = () => () => {};
 export default function CalibratePage() {
-  const [ready, setReady] = useState(false);
-  const [date, setDate] = useState("");
-  const [runs, setRuns] = useState<Runs>({});
+  const ready = useSyncExternalStore(subscribeHydration, () => true, () => false);
+  return ready ? <CalibrateGame /> : <main className={"hb-page " + s.page}><Skeleton className="h-48" /></main>;
+}
+
+function CalibrateGame() {
+  const [date, setDate] = useState(localDate);
+  const [runs, setRuns] = useState<Runs>(loadRuns);
   const [playing, setPlaying] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [modal, setModal] = useState<"history" | "rules" | null>(null);
@@ -1547,21 +1552,15 @@ export default function CalibratePage() {
   const challenge = useMemo(() => makeChallenge(seed), [seed]);
   const close = () => setModal(null);
 
-  useEffect(() => {
-    setRuns(loadRuns());
-    setDate(localDate());
-    setReady(true);
-  }, []);
-
-  useEffect(() => {
-    if (!ready) return;
+  function saveRuns(next: Runs) {
+    setRuns(next);
     try {
-      localStorage.setItem(KEY, JSON.stringify(runs));
+      localStorage.setItem(KEY, JSON.stringify(next));
       setStorageError(false);
     } catch {
       setStorageError(true);
     }
-  }, [ready, runs]);
+  }
 
   useEffect(() => {
     if (!feedback || modal !== null) return;
@@ -1573,7 +1572,6 @@ export default function CalibratePage() {
   }, [feedback, modal]);
 
   useEffect(() => {
-    if (!ready) return;
     const check = () => {
       const next = localDate();
       if (next === date) return;
@@ -1596,7 +1594,7 @@ export default function CalibratePage() {
       window.clearInterval(interval);
       window.removeEventListener("focus", check);
     };
-  }, [ready, date]);
+  }, [date]);
 
   function back() {
     setPlaying(false);
@@ -1605,20 +1603,14 @@ export default function CalibratePage() {
   }
 
   function startDaily() {
-    setRuns((previous) =>
-      previous[date] ? previous : { ...previous, [date]: newRun(date) },
-    );
+    if (!runs[date]) saveRuns({ ...runs, [date]: newRun(date) });
     setFeedback(null);
     setPlaying(true);
     locked.current = false;
   }
 
   function updateRun(change: (current: Run) => Run) {
-    setRuns((previous) =>
-      previous[date]
-        ? { ...previous, [date]: change(previous[date]) }
-        : previous,
-    );
+    if (run) saveRuns({ ...runs, [date]: change(run) });
   }
 
   function submit(result: Feedback) {
@@ -1688,7 +1680,6 @@ export default function CalibratePage() {
           )}
           <button
             className="hb-secondary"
-            disabled={!ready}
             onClick={() => setModal("rules")}
           >
             <HelpCircle size={16} />
@@ -1696,7 +1687,6 @@ export default function CalibratePage() {
           </button>
           <button
             className="hb-secondary"
-            disabled={!ready}
             onClick={() => setModal("history")}
           >
             <History size={16} />
@@ -1705,9 +1695,7 @@ export default function CalibratePage() {
         </div>
       </header>
 
-      {!ready ? (
-        <Skeleton className="h-48" />
-      ) : !playing || !run ? (
+      {!playing || !run ? (
         completed && daily ? (
           <Summary key={daily.seed} run={daily} />
         ) : (
@@ -1902,7 +1890,7 @@ export default function CalibratePage() {
                     )
                   )
                     return;
-                  setRuns({});
+                  saveRuns({});
                   back();
                   close();
                 }}

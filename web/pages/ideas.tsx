@@ -17,7 +17,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { useWorkspace } from "@/lib/workspace";
 import Head from "next/head";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import {
   Check,
   ChevronDown,
@@ -423,19 +423,9 @@ export default function IdeasPage() {
   const { ideas, query, save, loading, update } = useIdeas();
   const [filter, setFilter] = useState<Status | "All">("All");
   const [selected, select] = useState<number | "new" | null>(null);
-  const { ideaOrder = [], update: updateWorkspace } = useWorkspace();
-  const [pendingOrder, setPendingOrder] = useState<number[] | null>(null);
-  const displayedOrder = pendingOrder ?? ideaOrder;
-
-  useEffect(() => {
-    if (
-      pendingOrder !== null &&
-      pendingOrder.length === ideaOrder.length &&
-      pendingOrder.every((id, index) => id === ideaOrder[index])
-    ) {
-      setPendingOrder(null);
-    }
-  }, [ideaOrder, pendingOrder]);
+  const { ideaOrder, update: updateWorkspace } = useWorkspace();
+  const [drop, setDrop] = useState<{ before?: number[]; order: number[] } | null>(null);
+  const displayedOrder = drop && drop.before === ideaOrder ? drop.order : ideaOrder ?? [];
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -457,7 +447,7 @@ export default function IdeasPage() {
     const to = Number(over.id);
     if (!visibleIds.includes(from) || !visibleIds.includes(to)) return;
     const nextOrder = moveIdea(ideas, displayedOrder, visibleIds, from, to);
-    setPendingOrder(nextOrder);
+    setDrop({ before: ideaOrder, order: nextOrder });
     updateWorkspace({ ideaOrder: nextOrder });
   }
   return (

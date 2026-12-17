@@ -1,3 +1,4 @@
+import BankConnections from "@/components/finance/BankConnections";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import Head from "next/head";
@@ -137,9 +138,7 @@ export default function FinancesPage() {
   }
   const [onboard, setOnboard] = useState<OnboardDraft>(emptyOnboard());
   const [onboardStep, setOnboardStep] = useState(0);
-  const [dailyOverride, setShowDaily] = useState<boolean>();
-  const showDaily = dailyOverride ?? (Boolean(profile?.onboarded_at || accounts.length || rules.length || txs.length)
-    && profile?.last_expense_prompt_date !== toISODate());
+  const [showDaily, setShowDaily] = useState(false);
   const [dailyRows, setDailyRows] = useState([
     {
       amount: "",
@@ -1600,6 +1599,11 @@ export default function FinancesPage() {
       ) : null}
 
       <main className="mx-auto max-w-5xl px-4 py-8">
+        <header className="hb-title mb-5">
+          <h1>Finances</h1>
+          {!needsOnboard && <button className="hb-secondary" onClick={() => setShowDaily(true)}><Plus size={16} /> Add expenses</button>}
+        </header>
+        {userId && <BankConnections key={userId} owner={userId} />}
         {syncing ? (
           <div className="mb-3 text-xs text-muted">Syncing…</div>
         ) : null}
@@ -1611,7 +1615,7 @@ export default function FinancesPage() {
 
         {needsOnboard ? (
           <form onSubmit={finishOnboard} className="mx-auto max-w-xl space-y-6">
-            <h1 className="font-display text-3xl font-bold">Set up finances</h1>
+            <h2 className="text-xl font-semibold">Set up manual tracking</h2>
             <p className="text-muted">
               Step {onboardStep + 1} of 4 — accounts and recurring cashflow.
             </p>
