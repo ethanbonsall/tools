@@ -3,11 +3,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   describe,
+  displayFood,
   indexFoods,
+  itemDisplayName,
+  itemMacros,
+  parseMealItems,
   portionsFor,
   readMeal,
+  recentFoods,
   rounded,
   searchFoods,
+  serializeMealItems,
   totals,
 } from "../lib/foods.ts";
 const foods = JSON.parse(
@@ -60,4 +66,31 @@ test("saved serving descriptions reopen with editable portions and preserve manu
     rows: [],
     manual: description,
   });
+});
+
+test("multi-item meals serialize and parse individual catalog and manual item nutrition", () => {
+  const bananaRow = { food: banana, portion: banana.portions[0], quantity: "1" };
+  const [bCal, bPro] = totals([bananaRow]).map(rounded);
+  const items = [
+    { id: "1", kind: "serving", serving: bananaRow },
+    { id: "2", kind: "manual", name: "Protein coffee", macros: [140, 20, 4, 3] },
+  ];
+  const saved = serializeMealItems(items);
+  assert.equal(saved.calories, bCal + 140);
+  assert.equal(saved.protein, rounded(bPro + 20, 1));
+  assert.equal(
+    displayFood(saved.description),
+    `${displayFood(describe(bananaRow))}\nProtein coffee`,
+  );
+
+  const parsed = parseMealItems(saved, foods);
+  assert.equal(parsed.length, 2);
+  assert.equal(itemDisplayName(parsed[0]), banana.name);
+  assert.equal(itemMacros(parsed[0])[0], bCal);
+  assert.equal(itemDisplayName(parsed[1]), "Protein coffee");
+  assert.deepEqual(itemMacros(parsed[1]), [140, 20, 4, 3]);
+
+  const recent = recentFoods([{ ...saved, id: 9, daily_log_id: 1, meal_type: "breakfast", energy: null }], foods);
+  const manualRecent = recent.find((r) => r.name === "Protein coffee");
+  assert.equal(manualRecent && "manual" in manualRecent && manualRecent.manual?.calories, 140);
 });

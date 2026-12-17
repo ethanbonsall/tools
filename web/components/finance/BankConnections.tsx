@@ -1,11 +1,16 @@
 import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/router";
-import { Landmark, RefreshCw, Plus, FileUp } from "lucide-react";
+import {
+  AlertCircle,
+  Landmark,
+  Plus,
+  RefreshCw,
+  Unlink,
+} from "lucide-react";
 import { toast } from "sonner";
 import { request } from "@/lib/supabaseClient";
-import type { BankOverview, BankTransaction } from "@/lib/plaidServer";
-import { appleStatement } from "@/lib/appleCard";
+import type { BankOverview } from "@/lib/plaidServer";
 
 type LinkApi = {
   create: (options: {
@@ -15,6 +20,7 @@ type LinkApi = {
     onExit: (error: unknown) => void;
   }) => { open: () => void; destroy: () => void };
 };
+
 let loading: Promise<LinkApi> | undefined;
 function loadLink() {
   if (!loading)
@@ -36,6 +42,7 @@ function loadLink() {
     });
   return loading;
 }
+
 async function launch(
   token: string,
   signal: AbortSignal,
@@ -98,105 +105,39 @@ async function send<T>(
     );
   return response.json();
 }
+
 function money(value: number, currency: string) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(
     value,
   );
 }
-function Activity({ rows }: { rows: BankTransaction[] }) {
-  if (!rows.length) return null;
-  return (
-    <details className="mt-3 text-sm">
-      <summary className="cursor-pointer text-muted">
-        Transactions ({rows.length})
-      </summary>
-      <ul className="mt-2 max-h-96 overflow-auto">
-        {rows.map((t, i) => (
-          <li
-            key={i}
-            className="flex justify-between gap-2 border-t border-line py-2"
-          >
-            <div className="min-w-0 break-words">
-              {t.name}
-              <div className="text-xs text-muted">
-                {t.date} · {t.account}
-                {t.pending ? " · Pending" : ""}
-              </div>
-            </div>
-            <span className={t.amount < 0 ? "text-emerald-500" : ""}>
-              {money(-t.amount, t.currency)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
 
-function AppleReview() {
-  const input = useRef<HTMLInputElement>(null);
-  const review = useMutation({
-    gcTime: 0,
-    mutationFn: async (file: File) => {
-      if (file.size > 2_000_000) throw Error();
-      return appleStatement(await file.text());
-    },
-    onError: () =>
-      toast.error("Choose an Apple Card CSV statement under 2 MB."),
-  });
-  return (
-    <div className="border-t border-line pt-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="font-medium">Apple Card</h3>
-          <p className="text-xs text-muted">
-            Review a Wallet statement here. Cleared when you leave this page.
-          </p>
-        </div>
-        <input
-          ref={input}
-          type="file"
-          hidden
-          accept=".csv,text/csv"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) review.mutate(file);
-          }}
-        />
-        {review.data ? (
-          <button className="hb-secondary" onClick={() => review.reset()}>
-            Clear statement
-          </button>
-        ) : (
-          <button
-            className="hb-secondary"
-            disabled={review.isPending}
-            onClick={() => input.current?.click()}
-          >
-            <FileUp size={15} />
-            Review CSV
-          </button>
-        )}
-      </div>
-      {review.data && <Activity rows={review.data} />}
-    </div>
-  );
-}
-
-type Action = { kind: "start" | "resume" | "disconnect"; id?: string };
-export default function BankConnections({ owner }: { owner: string }) {
-  const client = useQueryClient();
-  const router = useRouter();
-  const key = ["banks", owner];
-  const snapshot = useQuery({
-    queryKey: key,
-    queryFn: ({ signal }) => send<BankOverview>(owner, "snapshot", {}, signal),
+export function usePlaidSnapshot(owner: string | null) {
+  return useQuery({
+    queryKey: ["banks", owner],
+    enabled: !!owner,
+    queryFn: ({ signal }) => send<BankOverview>(owner!, "snapshot", {}, signal),
     staleTime: 300000,
     gcTime: Infinity,
     retry: 1,
   });
+}
+
+type Action = { kind: "start" | "resume" | "disconnect"; id?: string };
+
+export default function BankConnections({
+  owner,
+  onOAuthResume,
+}: {
+  owner: string;
+  onOAuthResume?: () => void;
+}) {
+  const client = useQueryClient();
+  const router = useRouter();
+  const key = ["banks", owner];
+  const snapshot = usePlaidSnapshot(owner);
   const active = useRef<AbortController | null>(null);
+
   const { mutate, isPending } = useMutation({
     gcTime: 0,
     mutationFn: async ({ kind, id }: Action) => {
@@ -240,6 +181,7 @@ export default function BankConnections({ owner }: { owner: string }) {
         void router.replace("/finances", undefined, { shallow: true });
     },
   });
+
   const resumed = useRef(false);
   useEffect(() => {
     if (!router.isReady) return;
@@ -249,6 +191,7 @@ export default function BankConnections({ owner }: { owner: string }) {
         new URLSearchParams(location.search).has("oauth_state_id")
       ) {
         resumed.current = true;
+        onOAuthResume?.();
         mutate({ kind: "resume" });
       }
     }, 0);
@@ -256,18 +199,31 @@ export default function BankConnections({ owner }: { owner: string }) {
       clearTimeout(timer);
       active.current?.abort();
     };
-  }, [mutate, router.isReady]);
+  }, [mutate, onOAuthResume, router.isReady]);
 
   const data = snapshot.data;
   return (
-    <section className="panel mb-8 space-y-4 p-5 text-sm tabular-nums">
+    <section className="panel space-y-4 p-5 text-sm tabular-nums">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-lg font-semibold">
-          <Landmark size={18} />
-          Linked accounts{data?.mode === "sandbox" ? " · Sandbox" : ""}
-        </h2>
-        <div className="flex gap-2">
+        <div>
+          <h2 className="flex items-center gap-2 text-base font-semibold">
+            <Landmark size={17} />
+            Plaid Bank Connections
+            {data?.mode === "sandbox" && (
+              <span className="rounded-full border border-line px-2 py-0.5 text-[11px] font-medium text-muted">
+                Sandbox
+              </span>
+            )}
+          </h2>
+          <p className="mt-0.5 text-xs text-muted">
+            {data?.mode === "disabled"
+              ? "Plaid bank linking isn’t enabled for this account."
+              : "Live balances and up to 100 recent transactions per institution."}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
           <button
+            type="button"
             aria-label="Refresh linked accounts"
             className="hb-secondary"
             disabled={snapshot.isFetching || isPending}
@@ -275,93 +231,117 @@ export default function BankConnections({ owner }: { owner: string }) {
           >
             <RefreshCw
               className={snapshot.isFetching ? "animate-spin" : ""}
-              size={15}
+              size={14}
             />
+            Refresh
           </button>
           {data && data.mode !== "disabled" && (
             <button
+              type="button"
               className="hb-primary"
               disabled={isPending}
               onClick={() => mutate({ kind: "start" })}
             >
-              <Plus size={16} />
+              <Plus size={15} />
               Connect bank
             </button>
           )}
         </div>
       </div>
+
       {snapshot.isPending ? (
         <div
-          className="h-14 animate-pulse rounded-lg bg-line"
+          className="h-16 animate-pulse rounded-xl bg-line/60"
           aria-label="Loading banks"
         />
       ) : snapshot.isError ? (
-        <p role="alert">
+        <p role="alert" className="text-xs text-red-400">
           Couldn’t refresh linked accounts. Try refreshing again.
         </p>
-      ) : data?.mode === "disabled" ? (
-        <p className="text-muted">
-          Bank linking isn’t enabled for this account. You can still track
-          accounts manually below.
-        </p>
+      ) : data && data.banks.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-xs text-muted">
+          No institutions connected yet. Click Connect bank to link checking,
+          savings, or credit accounts via Plaid.
+        </div>
       ) : (
-        <p className="text-muted">
-          Connect one institution at a time in Plaid. Up to 100 transactions per
-          bank from the last 30 days. Linked accounts are separate from manual
-          totals.
-        </p>
-      )}
-      {data?.banks.map((bank) => (
-        <article className="border-t border-line pt-4" key={bank.id}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold">{bank.name}</h3>
-            <button
-              className="text-xs text-muted hover:underline"
-              disabled={isPending}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    "Disconnect " +
-                      bank.name +
-                      " from Homebase? Your manual entries will stay unchanged.",
-                  )
-                )
-                  mutate({ kind: "disconnect", id: bank.id });
-              }}
+        <div className="space-y-3">
+          {data?.banks.map((bank) => (
+            <article
+              key={bank.id}
+              className="rounded-xl border border-line bg-paper/55 p-4"
             >
-              Disconnect
-            </button>
-          </div>
-          {bank.status === "login" && (
-            <button
-              className="hb-secondary mt-2"
-              disabled={isPending}
-              onClick={() => mutate({ kind: "start", id: bank.id })}
-            >
-              Reconnect
-            </button>
-          )}
-          {bank.status === "preparing" && (
-            <p>Transactions are being prepared. Refresh in a few minutes.</p>
-          )}
-          {bank.status === "offline" && (
-            <p>Bank unavailable. Please refresh later.</p>
-          )}
-          {bank.accounts.map((a, i) => (
-            <div key={i} className="mt-2 flex justify-between gap-2">
-              <span>
-                {a.name} {a.mask && "••" + a.mask}
-              </span>
-              <span>
-                {a.kind === "credit" || a.kind === "loan" ? "Owed " : ""}
-                {a.balance === null ? "—" : money(a.balance, a.currency)}
-              </span>
-            </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h3 className="font-semibold">{bank.name}</h3>
+                  {bank.status === "preparing" && (
+                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-300">
+                      Syncing history
+                    </span>
+                  )}
+                  {bank.status === "offline" && (
+                    <span className="flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] text-red-300">
+                      <AlertCircle size={12} /> Offline
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {bank.status === "login" && (
+                    <button
+                      type="button"
+                      className="hb-primary"
+                      disabled={isPending}
+                      onClick={() => mutate({ kind: "start", id: bank.id })}
+                    >
+                      Reconnect
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 rounded-full border border-line px-3 py-1 text-xs text-muted transition hover:border-red-400/40 hover:text-red-300"
+                    disabled={isPending}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Disconnect ${bank.name} from Homebase?`,
+                        )
+                      )
+                        mutate({ kind: "disconnect", id: bank.id });
+                    }}
+                  >
+                    <Unlink size={12} />
+                    Disconnect
+                  </button>
+                </div>
+              </div>
+              {bank.accounts.length > 0 && (
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {bank.accounts.map((a, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center justify-between rounded-lg border border-line/80 bg-surface/60 px-3 py-2 text-xs"
+                    >
+                      <span className="truncate font-medium">
+                        {a.name}{" "}
+                        {a.mask && (
+                          <span className="text-muted">••{a.mask}</span>
+                        )}
+                      </span>
+                      <span className="shrink-0 font-semibold tabular-nums">
+                        {a.kind === "credit" || a.kind === "loan"
+                          ? "Owed "
+                          : ""}
+                        {a.balance === null
+                          ? "—"
+                          : money(a.balance, a.currency)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </article>
           ))}
-          <Activity rows={bank.transactions} />
-        </article>
-      ))}
-      <AppleReview />
+        </div>
+      )}
     </section>
   );
 }

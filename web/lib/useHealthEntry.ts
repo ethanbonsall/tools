@@ -90,7 +90,12 @@ export function useHealthEntry(
             .single()
             .throwOnError();
           // Keep legacy item rows in sync with the editable meal description.
-          const lines = fields.description?.split("\n") ?? [];
+          const lines = fields.description
+            ? fields.description
+                .split("\n")
+                .map((v) => v.trim())
+                .filter(Boolean)
+            : [];
           if (id > 0)
             await supabase
               .from("health_meal_items")

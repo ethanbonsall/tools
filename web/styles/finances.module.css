@@ -1,0 +1,374 @@
+.page {
+  --accent-color: hsl(var(--ink));
+}
+
+.page :global(:focus-visible) {
+  outline: 2px solid hsl(var(--ink));
+  outline-offset: 2px;
+}
+
+.page :global(.hb-form :is(input, textarea, select):focus),
+.page :global(input:focus),
+.page :global(select:focus) {
+  border-color: hsl(var(--ink));
+  outline: none;
+}
+
+.page :global(input[type="date"]) {
+  color-scheme: dark;
+}
+
+.page :global(.hb-primary) {
+  background: hsl(var(--ink));
+  color: hsl(var(--paper));
+  box-shadow: none;
+}
+
+.page :global(.hb-primary:enabled:hover) {
+  background: hsl(var(--ink));
+  opacity: 0.88;
+}
+
+.page :global(.hb-choice [aria-pressed="true"]) {
+  background: hsl(var(--ink));
+  border-color: hsl(var(--ink));
+  color: hsl(var(--paper));
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+
+.headerMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.headerSub {
+  font-size: 13px;
+  color: var(--quiet);
+}
+
+.tabBar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: hsl(var(--surface) / 0.85);
+}
+
+.tabBtn {
+  position: relative;
+  padding: 7px 15px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--quiet);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: color 140ms ease;
+  z-index: 1;
+}
+
+.tabBtn:hover {
+  color: hsl(var(--ink));
+}
+
+.tabBtn[data-active="true"] {
+  color: hsl(var(--paper));
+}
+
+.tabPill {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: hsl(var(--ink));
+  z-index: -1;
+}
+
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.kpiCard {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kpiLabel {
+  font-size: 11.5px;
+  font-weight: 560;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--quiet);
+}
+
+.kpiValue {
+  font-size: clamp(22px, 2vw, 27px);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpiSub {
+  font-size: 12px;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.chartsGrid {
+  display: grid;
+  grid-template-columns: 1.65fr 1fr;
+  gap: 16px;
+}
+
+.panelCard {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.panelTitle {
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.rangeGroup {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: hsl(var(--paper) / 0.6);
+}
+
+.rangeBtn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 560;
+  color: var(--quiet);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.rangeBtn[data-active="true"] {
+  background: hsl(var(--ink));
+  color: hsl(var(--paper));
+}
+
+.chartStage {
+  position: relative;
+  width: 100%;
+}
+
+.chartTooltip {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: hsl(var(--paper) / 0.92);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.accountsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.accCard {
+  padding: 15px 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 112px;
+}
+
+.accTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.accBadge {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--quiet);
+}
+
+.accName {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.accInst {
+  font-size: 12px;
+  color: var(--quiet);
+}
+
+.accBal {
+  margin-top: auto;
+  font-size: 21px;
+  font-weight: 640;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+
+.donutWrap {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.legendList {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.legendRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.legendLabel {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.legendDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.legendName {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.filterPill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 560;
+  border: 1px solid var(--border);
+  color: var(--quiet);
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.filterPill[data-active="true"] {
+  background: hsl(var(--ink));
+  border-color: hsl(var(--ink));
+  color: hsl(var(--paper));
+}
+
+.ledgerList {
+  border-top: 1px solid var(--border);
+}
+
+.ledgerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+}
+
+.ledgerRow:last-child {
+  border-bottom: 0;
+}
+
+.sourceChip {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--quiet);
+}
+
+.dropZone {
+  border: 1.5px dashed hsl(var(--ink) / 0.24);
+  border-radius: 14px;
+  padding: 20px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.dropZone:hover,
+.dropZone[data-drag="true"] {
+  border-color: hsl(var(--ink));
+  background: hsl(var(--ink) / 0.04);
+}
+
+@media (max-width: 920px) {
+  .kpiGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .chartsGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .kpiGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .donutWrap {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

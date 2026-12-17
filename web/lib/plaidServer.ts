@@ -19,6 +19,8 @@ export type BankTransaction = {
   currency: string;
   pending: boolean;
   account: string;
+  category?: string;
+  kind?: string;
 };
 export type BankView = {
   id: string;

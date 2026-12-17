@@ -1,6 +1,7 @@
-import { FoodFields } from "./FoodFields";
+import { FoodFields, useFoodData } from "./FoodFields";
 import { useState, type FormEvent } from "react";
 import { Modal } from "@/components/homebase/Modal";
+import { parseMealItems, serializeMealItems } from "@/lib/foods";
 import {
   formatDuration,
   logOverallEnergy,
@@ -33,7 +34,7 @@ export const ratings = {
 export type Editor =
   | { kind: "Energy" | "Mood" | "Sleep" | "Weight" }
   | { kind: "Exercise"; row?: Exercise; suggestion?: string }
-  | { kind: "Food"; type: MealType };
+  | { kind: "Food"; type: MealType; itemIndex?: number | null };
 type Props = ReturnType<typeof dayView> & {
   history: Meal[];
   editor: Editor;
@@ -80,6 +81,11 @@ export default function DayLogForm({
     editor.kind === "Food"
       ? food.find((m) => m.meal_type === editor.type)
       : undefined;
+  const { foods: catalogFoods } = useFoodData(
+    editor.kind === "Food" ? meal : undefined,
+    editor.kind === "Food" ? history : [],
+  );
+  const itemIndex = editor.kind === "Food" ? (editor.itemIndex ?? null) : null;
   const score = kind === "Energy" ? logOverallEnergy(day) : logOverallMood(day);
   const sleep =
     day.sleep_hours == null ? null : Math.round(day.sleep_hours * 60);
@@ -101,7 +107,7 @@ export default function DayLogForm({
     kind === "Exercise"
       ? !!row
       : kind === "Food"
-        ? !!meal
+        ? itemIndex != null && !!meal
         : kind === "Weight"
           ? day.weight != null
           : kind === "Sleep"
@@ -109,7 +115,11 @@ export default function DayLogForm({
             : score != null;
   const title =
     editor.kind === "Food"
-      ? meals[editor.type]
+      ? itemIndex != null
+        ? `Edit ${meals[editor.type]} item`
+        : meal
+          ? `Add to ${meals[editor.type]}`
+          : meals[editor.type]
       : kind === "Exercise"
         ? row
           ? "Edit exercise"
@@ -118,8 +128,10 @@ export default function DayLogForm({
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fields = new FormData(e.currentTarget);
-    const numeric = (key: string) =>
-      fields.get(key) ? Number(fields.get(key)) : null;
+    const numeric = (key: string) => {
+      const val = fields.get(key);
+      return val != null && String(val).trim() !== "" ? Number(val) : null;
+    };
     switch (editor.kind) {
       case "Energy":
       case "Mood":
@@ -177,11 +189,34 @@ export default function DayLogForm({
     }
   }
   function clear() {
-    if (kind === "Exercise") {
-      if (row) save({ kind, exercise: row, remove: true });
-    } else if (kind === "Food") {
-      if (meal) save({ kind, meal, remove: true });
-    } else save({ kind, value: null });
+    if (editor.kind === "Exercise") {
+      if (row) save({ kind: "Exercise", exercise: row, remove: true });
+    } else if (editor.kind === "Food") {
+      if (!meal) return;
+      if (itemIndex != null) {
+        const items = parseMealItems(meal, catalogFoods);
+        const remaining = items.filter((_, idx) => idx !== itemIndex);
+        if (remaining.length === 0) {
+          save({ kind: "Food", meal, remove: true });
+        } else {
+          const next = serializeMealItems(remaining);
+          save({
+            kind: "Food",
+            meal: {
+              id: meal.id,
+              meal_type: editor.type,
+              description: next.description,
+              calories: next.calories,
+              protein: next.protein,
+              carbs: next.carbs,
+              fat: next.fat,
+            },
+          });
+        }
+      } else {
+        save({ kind: "Food", meal, remove: true });
+      }
+    } else save({ kind: editor.kind, value: null });
   }
   return (
     <Modal title={title} close={close}>
@@ -293,12 +328,19 @@ export default function DayLogForm({
             />
           </>
         )}
-        {kind === "Food" && <FoodFields meal={meal} history={history} />}
+        {kind === "Food" && editor.kind === "Food" && (
+          <FoodFields
+            meal={meal}
+            history={history}
+            mealLabel={meals[editor.type]}
+            itemIndex={itemIndex}
+          />
+        )}
         {error && <p role="alert">{error}</p>}
         <footer>
           {hasValue ? (
             <button type="button" className={s.clear} onClick={clear}>
-              Remove entry
+              {kind === "Food" && itemIndex != null ? "Remove item" : "Remove entry"}
             </button>
           ) : (
             <button type="button" className="hb-secondary" onClick={close}>

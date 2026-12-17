@@ -155,10 +155,164 @@ export function readMeal(text: string, foods: Food[]) {
 }
 
 export function brandId(line: string) {
-  return Number(line.match(/ \[FDC (\d+)\]$/)?.[1]) || undefined;
+  return Number(line.match(/ \[FDC (\d+)\](?: \[M [^\]]+\])?$/)?.[1]) || undefined;
 }
+
 export function displayFood(text: string) {
-  return text.replace(/ \[FDC \d+\]$/gm, "");
+  return text
+    .replace(/ \[M [^\]]+\]$/gm, "")
+    .replace(/ \[FDC \d+\]$/gm, "");
+}
+
+export type MacrosTuple = [
+  number | null,
+  number | null,
+  number | null,
+  number | null,
+];
+
+export type MealItemEntry =
+  | {
+      id: string;
+      kind: "serving";
+      serving: Serving;
+      overrideMacros?: MacrosTuple;
+    }
+  | {
+      id: string;
+      kind: "manual";
+      name: string;
+      macros: MacrosTuple;
+    };
+
+function parseMetaTag(line: string): MacrosTuple | undefined {
+  const m = line.match(/ \[M ([^\]]+)\]$/);
+  if (!m) return undefined;
+  const parts = m[1].split("|").map((v) => (v === "" ? null : Number(v)));
+  if (parts.length !== 4 || parts.some((n) => n !== null && !Number.isFinite(n)))
+    return undefined;
+  return parts as MacrosTuple;
+}
+
+function formatMetaTag(macros: MacrosTuple): string {
+  if (macros.every((v) => v == null)) return "";
+  return ` [M ${macros.map((v) => (v == null ? "" : String(v))).join("|")}]`;
+}
+
+export function stripMetaTag(line: string): string {
+  return line.replace(/ \[M [^\]]+\]$/, "");
+}
+
+export function itemMacros(entry: MealItemEntry): MacrosTuple {
+  if (entry.kind === "manual") return entry.macros;
+  if (entry.overrideMacros) return entry.overrideMacros;
+  const vals = totals([entry.serving]);
+  return [
+    rounded(vals[0], 0),
+    rounded(vals[1], 1),
+    rounded(vals[2], 1),
+    rounded(vals[3], 1),
+  ];
+}
+
+export function itemDisplayName(entry: MealItemEntry): string {
+  return entry.kind === "manual" ? entry.name : entry.serving.food.name;
+}
+
+export function itemSubtitle(entry: MealItemEntry): string {
+  if (entry.kind === "manual") return "Manual entry";
+  const { food, portion, quantity } = entry.serving;
+  return `${quantity} × ${portionLabel(portion, food.unit)}`;
+}
+
+export function serializeMealItem(entry: MealItemEntry): string {
+  if (entry.kind === "manual") {
+    return `${entry.name.trim()}${formatMetaTag(entry.macros)}`;
+  }
+  return `${describe(entry.serving)}${
+    entry.overrideMacros ? formatMetaTag(entry.overrideMacros) : ""
+  }`;
+}
+
+export function serializeMealItems(
+  entries: readonly MealItemEntry[],
+  fallbackMacros?: MacrosTuple,
+): {
+  description: string | null;
+  calories: number | null;
+  protein: number | null;
+  carbs: number | null;
+  fat: number | null;
+} {
+  const description = entries
+    .map(serializeMealItem)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .join("\n");
+
+  const sums: [number, number, number, number] = [0, 0, 0, 0];
+  const hasAny = [false, false, false, false];
+
+  for (const entry of entries) {
+    const m = itemMacros(entry);
+    for (let i = 0; i < 4; i += 1) {
+      if (m[i] != null) {
+        sums[i] += Number(m[i]);
+        hasAny[i] = true;
+      }
+    }
+  }
+
+  const pick = (i: number) =>
+    hasAny[i] ? rounded(sums[i], i) : (fallbackMacros?.[i] ?? null);
+
+  return {
+    description: description || null,
+    calories: pick(0),
+    protein: pick(1),
+    carbs: pick(2),
+    fat: pick(3),
+  };
+}
+
+export function parseMealItems(
+  meal: Partial<Pick<Meal, "description" | "calories" | "protein" | "carbs" | "fat">> | undefined,
+  foods: Food[],
+): MealItemEntry[] {
+  const lines = (meal?.description ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  return lines.map((line, idx) => {
+    const meta = parseMetaTag(line);
+    const cleanLine = stripMetaTag(line);
+    const [serving] = readMeal(cleanLine, foods).rows;
+    if (serving) {
+      return {
+        id: `srv-${serving.food.id}-${idx}`,
+        kind: "serving" as const,
+        serving,
+        ...(meta ? { overrideMacros: meta } : {}),
+      };
+    }
+    const singleLegacyMacros: MacrosTuple =
+      meta ??
+      (lines.length === 1
+        ? [
+            meal?.calories ?? null,
+            meal?.protein ?? null,
+            meal?.carbs ?? null,
+            meal?.fat ?? null,
+          ]
+        : [null, null, null, null]);
+    return {
+      id: `man-${idx}-${cleanLine}`,
+      kind: "manual" as const,
+      name: displayFood(cleanLine),
+      macros: singleLegacyMacros,
+    };
+  });
 }
 
 export function recentMeals(logs: DailyLog[], meals: Meal[], today: string) {
@@ -175,7 +329,7 @@ export function recentMeals(logs: DailyLog[], meals: Meal[], today: string) {
 }
 export type Recent = { key: string; name: string } & (
   | { serving: Serving }
-  | { manual: Meal | null }
+  | { manual: Pick<Meal, "calories" | "protein" | "carbs" | "fat"> | null }
 );
 export function recentFoods(history: Meal[], foods: Food[]) {
   const seen = new Set<string>();
@@ -186,19 +340,34 @@ export function recentFoods(history: Meal[], foods: Food[]) {
         ?.split("\n")
         .map((line) => line.trim())
         .filter(Boolean) ?? [];
-    for (const line of lines) {
+    for (const rawLine of lines) {
+      const meta = parseMetaTag(rawLine);
+      const line = stripMetaTag(rawLine);
       const [serving] = readMeal(line, foods).rows;
       if (!serving && brandId(line)) continue;
+      const cleanName = displayFood(line);
       const key = serving
         ? "food-" + serving.food.id
-        : "manual-" + line.toLowerCase();
+        : "manual-" + cleanName.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      // Old multi-item meals only have totals for the whole meal.
       recent.push(
         serving
           ? { key, name: serving.food.name, serving }
-          : { key, name: line, manual: lines.length === 1 ? meal : null },
+          : {
+              key,
+              name: cleanName,
+              manual: meta
+                ? {
+                    calories: meta[0],
+                    protein: meta[1],
+                    carbs: meta[2],
+                    fat: meta[3],
+                  }
+                : lines.length === 1
+                  ? meal
+                  : null,
+            },
       );
       if (recent.length === 10) return recent;
     }

@@ -1,5 +1,3 @@
-import { supabase } from "@/lib/supabaseClient";
-
 export type Account = {
   id: number;
   created_at: string;
@@ -49,7 +47,7 @@ export function ruleFlow(
 ): "income" | "expense" | "transfer" {
   const { fromId, toId } = ruleAccounts(rule);
   if (fromId != null && toId != null) return "transfer";
-  if (toId != null && fromId == null) return "income";
+  if (rule.is_income || (toId != null && fromId == null)) return "income";
   return "expense";
 }
 
@@ -263,82 +261,6 @@ export function withProjectedBalances(
     }
     return { ...ev, balance_after: running };
   });
-}
-
-/** Expand recurring rules into transactions up through today. */
-export async function materializeRecurring(
-  userId: string,
-  today = toISODate(new Date())
-) {
-  const { data: rules, error } = await supabase
-    .from("recurring_rules")
-    .select("*")
-    .eq("user_id", userId);
-  if (error) throw error;
-
-  for (const rule of (rules ?? []) as RecurringRule[]) {
-    if (rule.interval_every < 1) throw new Error("Invalid recurrence interval.");
-    let next = rule.last_materialized_date
-      ? addInterval(
-          rule.last_materialized_date,
-          rule.interval_every,
-          rule.interval_unit
-        )
-      : rule.start_date;
-    let lastDone = rule.last_materialized_date;
-
-    while (next <= today) {
-      if (rule.end_date && next > rule.end_date) break;
-
-      const skips = skipSet(rule);
-      if (!skips.has(next)) {
-        const { data: existingRows, error: lookupError } = await supabase
-          .from("transactions")
-          .select("id")
-          .eq("user_id", userId)
-          .eq("recurring_rule_id", rule.id)
-          .eq("date", next)
-          .limit(1);
-
-        if (lookupError) throw lookupError;
-        if (!existingRows?.length) {
-          const { fromId, toId } = ruleAccounts(rule);
-          const flow = ruleFlow(rule);
-          const base = {
-            user_id: userId,
-            name: rule.name,
-            amount: rule.amount,
-            date: next,
-            counterparty: rule.counterparty,
-            recurring_rule_id: rule.id,
-            category: rule.category,
-            detached: false,
-          };
-
-          // Both legs must succeed or fail in the same database statement.
-          const entries = flow === "transfer" && fromId != null && toId != null
-            ? [
-                { ...base, account_id: fromId, is_income: false },
-                { ...base, account_id: toId, is_income: true },
-              ]
-            : [{ ...base, account_id: flow === "income" ? toId : fromId, is_income: flow === "income" }];
-          const { error: insertError } = await supabase.from("transactions").insert(entries);
-          if (insertError) throw insertError;
-        }
-      }
-
-      lastDone = next;
-      next = addInterval(next, rule.interval_every, rule.interval_unit);
-    }
-
-    if (lastDone && lastDone !== rule.last_materialized_date) {
-      const { error: upErr } = await supabase
-        .from("recurring_rules")
-        .update({ last_materialized_date: lastDone })
-        .eq("id", rule.id);
-      if (upErr) throw upErr;
-    }
-  }
 }
 
 export function accountBalances(

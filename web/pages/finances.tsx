@@ -1,1378 +1,1596 @@
-import BankConnections from "@/components/finance/BankConnections";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
 import Head from "next/head";
 import {
-  FormEvent,
-  Fragment,
-  useEffect,
+  useCallback,
   useMemo,
+  useRef,
   useState,
+  type FormEvent,
 } from "react";
-import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  BarChart3,
+  CreditCard,
+  FileText,
+  FileUp,
+  Link2,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
+import { toast } from "sonner";
+import BankConnections, {
+  usePlaidSnapshot,
+} from "@/components/finance/BankConnections";
+import { Modal } from "@/components/homebase/Modal";
 import { FinancesSkeleton } from "@/components/tools/Skeleton";
 import { useRequireAuth } from "@/lib/auth";
-import { supabase } from "@/lib/supabaseClient";
+import { appleStatement } from "@/lib/appleCard";
 import {
-  Account,
-  FinanceProfile,
-  RecurringRule,
-  Transaction,
-  UpcomingEvent,
-  accountBalances,
+  addInterval,
   formatMoney,
   listUpcomingEvents,
-  ruleAccounts,
-  ruleFlow,
   toISODate,
   withProjectedBalances,
+  type Account,
+  type RecurringRule,
+  type Transaction,
+  type UpcomingEvent,
 } from "@/lib/finance";
 import {
-  nextTempId,
   emptyFinanceSnapshot,
-  syncFinanceFromServer,
+  fetchFinanceSnapshot,
   type FinanceSnapshot,
 } from "@/lib/financeCache";
+import {
+  DEFAULT_APPLE_TRUTH_DATE,
+  buildCategoryBreakdown,
+  buildDailyCashflow,
+  buildUnifiedLedger,
+  computeAppleCardState,
+  dedupeAppleImports,
+  findAppleAccount,
+  summarizeAccounts,
+  type BreakdownSlice,
+  type CashflowDay,
+  type LedgerEntry,
+} from "@/lib/financeView";
+import type { BankTransaction } from "@/lib/plaidServer";
+import { supabase } from "@/lib/supabaseClient";
+import s from "@/styles/finances.module.css";
 
-const inputClass =
-  "w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm focus:border-mint/50 focus:outline-none";
-
-type OnboardDraft = {
-  bankAccounts: { name: string; balance: string }[];
-  debtAccounts: { name: string; balance: string }[];
-  recurring: {
-    name: string;
-    amount: string;
-    every: string;
-    unit: RecurringRule["interval_unit"];
-    counterparty: string;
-    isIncome: boolean;
-  }[];
-  subscriptions: { name: string; amount: string; counterparty: string }[];
-};
-
-type AccountDraft = {
-  name: string;
-  balance: string;
-  account_type: Account["account_type"];
-};
+type TabId = "overview" | "statements" | "connections";
 
 type RuleDraft = {
+  id: number | null;
   name: string;
   amount: string;
+  is_income: boolean;
   every: string;
   unit: RecurringRule["interval_unit"];
-  counterparty: string;
-  category: string;
-  from_account_id: string;
-  to_account_id: string;
   start_date: string;
   end_date: string;
+  counterparty: string;
 };
 
-const emptyOnboard = (): OnboardDraft => ({
-  bankAccounts: [{ name: "", balance: "0" }],
-  debtAccounts: [{ name: "", balance: "0" }],
-  recurring: [
-    {
-      name: "",
-      amount: "",
-      every: "1",
-      unit: "months",
-      counterparty: "",
-      isIncome: false,
-    },
-  ],
-  subscriptions: [{ name: "", amount: "", counterparty: "" }],
-});
-
-const emptyAccountDraft = (): AccountDraft => ({
-  name: "",
-  balance: "0",
-  account_type: "bank",
-});
-
-const emptyRuleDraft = (): RuleDraft => ({
+const emptyRuleDraft = (today: string): RuleDraft => ({
+  id: null,
   name: "",
   amount: "",
+  is_income: false,
   every: "1",
   unit: "months",
-  counterparty: "",
-  category: "",
-  from_account_id: "",
-  to_account_id: "",
-  start_date: toISODate(),
+  start_date: today,
   end_date: "",
+  counterparty: "",
 });
 
-function ruleToDraft(r: RecurringRule): RuleDraft {
-  const { fromId, toId } = ruleAccounts(r);
-  return {
-    name: r.name,
-    amount: String(r.amount),
-    every: String(r.interval_every),
-    unit: r.interval_unit,
-    counterparty: r.counterparty ?? "",
-    category: r.category ?? "",
-    from_account_id: fromId != null ? String(fromId) : "",
-    to_account_id: toId != null ? String(toId) : "",
-    start_date: r.start_date ?? "",
-    end_date: r.end_date ?? "",
-  };
+function CashflowChart({
+  series,
+  rangeLabel,
+}: {
+  series: CashflowDay[];
+  rangeLabel: string;
+}) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const w = 640;
+  const h = 210;
+  const padL = 44;
+  const padR = 10;
+  const padT = 18;
+  const padB = 26;
+  const innerW = w - padL - padR;
+  const innerH = h - padT - padB;
+
+  const maxVal = useMemo(() => {
+    let m = 100;
+    for (const d of series) {
+      if (d.income > m) m = d.income;
+      if (d.spending > m) m = d.spending;
+    }
+    return m * 1.1;
+  }, [series]);
+
+  const count = Math.max(1, series.length);
+  const slotW = innerW / count;
+  const barW = Math.max(2, Math.min(10, (slotW - 3) / 2));
+  const hovered = hoverIdx !== null ? series[hoverIdx] : null;
+
+  const tickStep = series.length > 45 ? 14 : series.length > 20 ? 6 : 2;
+
+  return (
+    <div className={s.chartStage}>
+      {hovered && (
+        <div className={s.chartTooltip}>
+          <span className="font-medium text-ink">{hovered.label}</span>
+          <span className="text-emerald-400">+{formatMoney(hovered.income)}</span>
+          <span className="text-ink/90">-{formatMoney(hovered.spending)}</span>
+        </div>
+      )}
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        className="h-52 w-full select-none"
+        role="img"
+        aria-label={`Income and spending bar chart over ${rangeLabel}`}
+        onMouseLeave={() => setHoverIdx(null)}
+      >
+        {[0, 0.5, 1].map((frac) => {
+          const y = padT + innerH * (1 - frac);
+          const labelVal = Math.round(maxVal * frac);
+          return (
+            <g key={frac}>
+              <line
+                x1={padL}
+                x2={w - padR}
+                y1={y}
+                y2={y}
+                stroke="currentColor"
+                strokeOpacity={frac === 0 ? 0.18 : 0.08}
+                strokeDasharray={frac === 0 ? undefined : "3 3"}
+              />
+              <text
+                x={padL - 8}
+                y={y + 3.5}
+                textAnchor="end"
+                fontSize="10"
+                fill="currentColor"
+                opacity="0.5"
+              >
+                {labelVal >= 1000
+                  ? `$${(labelVal / 1000).toFixed(1)}k`
+                  : `$${labelVal}`}
+              </text>
+            </g>
+          );
+        })}
+
+        {series.map((d, idx) => {
+          const xCenter = padL + idx * slotW + slotW / 2;
+          const incH = (d.income / maxVal) * innerH;
+          const spendH = (d.spending / maxVal) * innerH;
+          const isHover = hoverIdx === idx;
+          return (
+            <g
+              key={d.date}
+              onMouseEnter={() => setHoverIdx(idx)}
+              style={{ cursor: "crosshair" }}
+            >
+              <rect
+                x={padL + idx * slotW}
+                y={padT}
+                width={slotW}
+                height={innerH}
+                fill={isHover ? "currentColor" : "transparent"}
+                fillOpacity={isHover ? 0.05 : 0}
+                rx={3}
+              />
+              {d.income > 0 && (
+                <rect
+                  x={xCenter - barW - 1}
+                  y={padT + innerH - incH}
+                  width={barW}
+                  height={Math.max(2, incH)}
+                  rx={2}
+                  fill="#34d399"
+                  fillOpacity={isHover ? 1 : 0.85}
+                />
+              )}
+              {d.spending > 0 && (
+                <rect
+                  x={xCenter + 1}
+                  y={padT + innerH - spendH}
+                  width={barW}
+                  height={Math.max(2, spendH)}
+                  rx={2}
+                  fill="#f4f4f5"
+                  fillOpacity={isHover ? 1 : 0.82}
+                />
+              )}
+              {(idx % tickStep === 0 || idx === series.length - 1) && (
+                <text
+                  x={xCenter}
+                  y={h - 6}
+                  textAnchor="middle"
+                  fontSize="9.5"
+                  fill="currentColor"
+                  opacity={isHover ? 0.95 : 0.5}
+                >
+                  {d.label}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function SpendingDonut({
+  slices,
+  total,
+}: {
+  slices: BreakdownSlice[];
+  total: number;
+}) {
+  const r = 46;
+  const c = 2 * Math.PI * r;
+
+  const segments = slices.reduce<{
+    offset: number;
+    items: (BreakdownSlice & { dash: number; offset: number })[];
+  }>(
+    (acc, sl) => {
+      const dash = (sl.pct / 100) * c;
+      acc.items.push({ ...sl, dash, offset: acc.offset });
+      acc.offset += dash;
+      return acc;
+    },
+    { offset: 0, items: [] },
+  ).items;
+
+  return (
+    <div className={s.donutWrap}>
+      <svg
+        width="124"
+        height="124"
+        viewBox="0 0 124 124"
+        className="shrink-0 self-center"
+        role="img"
+        aria-label="Spending category breakdown"
+      >
+        <circle
+          cx="62"
+          cy="62"
+          r={r}
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity="0.08"
+          strokeWidth="14"
+        />
+        {segments.map((seg) => (
+          <circle
+            key={seg.label}
+            cx="62"
+            cy="62"
+            r={r}
+            fill="none"
+            stroke={seg.color}
+            strokeWidth="14"
+            strokeDasharray={`${Math.max(2, seg.dash - 2)} ${c}`}
+            strokeDashoffset={-seg.offset}
+            transform="rotate(-90 62 62)"
+            strokeLinecap="butt"
+          />
+        ))}
+        <text
+          x="62"
+          y="58"
+          textAnchor="middle"
+          fontSize="10"
+          fill="currentColor"
+          opacity="0.55"
+        >
+          SPENT
+        </text>
+        <text
+          x="62"
+          y="74"
+          textAnchor="middle"
+          fontSize="13.5"
+          fontWeight="650"
+          fill="currentColor"
+        >
+          {total >= 1000
+            ? `$${(total / 1000).toFixed(1)}k`
+            : formatMoney(total)}
+        </text>
+      </svg>
+      <div className={s.legendList}>
+        {slices.length === 0 ? (
+          <p className="text-xs text-muted">No spending recorded in range.</p>
+        ) : (
+          slices.map((sl) => (
+            <div key={sl.label} className={s.legendRow}>
+              <span className={s.legendLabel}>
+                <span
+                  className={s.legendDot}
+                  style={{ backgroundColor: sl.color }}
+                />
+                <span className={s.legendName}>{sl.label}</span>
+              </span>
+              <span className="shrink-0 font-medium">
+                {formatMoney(sl.total)}{" "}
+                <span className="text-muted">({sl.pct}%)</span>
+              </span>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
 }
 
 export default function FinancesPage() {
   const { userId, loading: authLoading } = useRequireAuth();
   const client = useQueryClient();
-  const finance = useQuery({
-    queryKey: ["finance", userId], enabled: !!userId,
-    queryFn: () => syncFinanceFromServer(userId!),
-  });
-  const { profile, accounts, rules, txs } = finance.data ?? emptyFinanceSnapshot("");
-  const loading = finance.isPending;
-  const syncing = finance.isFetching;
-  const [err, setMessage] = useState<string | null>(null);
-  function setErr(message: string | null) {
-    setMessage(message);
-    if (message) toast.error("Couldn’t save finance changes. Please try again.");
-  }
-  const [onboard, setOnboard] = useState<OnboardDraft>(emptyOnboard());
-  const [onboardStep, setOnboardStep] = useState(0);
-  const [showDaily, setShowDaily] = useState(false);
-  const [dailyRows, setDailyRows] = useState([
-    {
-      amount: "",
-      counterparty: "",
-      account_id: "",
-      is_income: false,
-      date: toISODate(),
-    },
-  ]);
+  const today = toISODate();
 
-  const [showTxPopup, setShowTxPopup] = useState(false);
-  const [editingTxId, setEditingTxId] = useState<number | null>(null);
-  const [newTx, setNewTx] = useState({
-    name: "",
-    amount: "",
-    counterparty: "",
-    account_id: "",
-    is_income: false,
-    date: toISODate(),
-  });
-  const emptyTxForm = () => ({
-    name: "",
-    amount: "",
-    counterparty: "",
-    account_id: "",
-    is_income: false,
-    date: toISODate(),
-  });
+  const [tab, setTab] = useState<TabId>("overview");
+  const [rangeDays, setRangeDays] = useState<14 | 30 | 90>(30);
 
-  const [addingAccount, setAddingAccount] = useState(false);
-  const [accountDraft, setAccountDraft] = useState<AccountDraft>(emptyAccountDraft());
-  const [editingAccountId, setEditingAccountId] = useState<number | null>(null);
+  // Statements & Forecast filters
+  const [flowFilter, setFlowFilter] = useState<"all" | "income" | "expense">(
+    "all",
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+  const [accountFilter, setAccountFilter] = useState("all");
+  const [stmtFlowFilter, setStmtFlowFilter] = useState<
+    "all" | "spending" | "income"
+  >("all");
+  const [includePayments, setIncludePayments] = useState(false);
 
-  const [showRulePopup, setShowRulePopup] = useState(false);
-  const [ruleDraft, setRuleDraft] = useState<RuleDraft>(emptyRuleDraft());
-  const [editingRuleId, setEditingRuleId] = useState<number | null>(null);
+  // Recurring rule modal
+  const [ruleDraft, setRuleDraft] = useState<RuleDraft | null>(null);
+  const [savingRule, setSavingRule] = useState(false);
 
-  const [showIncome, setShowIncome] = useState(true);
-  const [showExpense, setShowExpense] = useState(true);
-
-  /** Edit a single recurring occurrence (one date), not the whole rule. */
-  const [occurrenceDraft, setOccurrenceDraft] = useState<{
-    rule_id: number;
-    /** Original schedule date (for skip when moved). */
-    original_date: string;
-    date: string;
-    name: string;
-    amount: string;
-    is_income: boolean;
-    counterparty: string;
-    account_id: string;
-    tx_id?: number;
+  // Apple Card Truth & CSV state
+  const [truthBalanceDraft, setTruthBalanceDraft] = useState<string>();
+  const [truthDateDraft, setTruthDateDraft] = useState<string>();
+  const [savingTruth, setSavingTruth] = useState(false);
+  const [csvPreview, setCsvPreview] = useState<{
+    fileName: string;
+    parsed: BankTransaction[];
+    toInsert: BankTransaction[];
   } | null>(null);
+  const [importingCsv, setImportingCsv] = useState(false);
+  const [dragOverCsv, setDragOverCsv] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  function persistLocal(next: Partial<FinanceSnapshot>) {
-    const queryKey = ["finance", userId];
-    void client.cancelQueries({ queryKey });
-    client.setQueryData<FinanceSnapshot>(queryKey, current => {
-      if (!current) return current;
-      return { ...current, ...Object.fromEntries(Object.entries(next).filter(([,v]) => v !== undefined)) };
-    });
-    void client.invalidateQueries({ queryKey: ["home", userId] });
-  }
+  const plaid = usePlaidSnapshot(userId);
+  const finance = useQuery({
+    queryKey: ["finance", userId],
+    enabled: !!userId,
+    queryFn: () => fetchFinanceSnapshot(userId!),
+  });
 
-  const needsOnboard =
-    !profile?.onboarded_at &&
-    accounts.length === 0 &&
-    rules.length === 0 &&
-    txs.length === 0;
+  const { profile, accounts, rules, txs } =
+    finance.data ?? emptyFinanceSnapshot("");
+  const banks = useMemo(() => plaid.data?.banks ?? [], [plaid.data]);
 
-  const balanceByAccount = useMemo(
-    () => accountBalances(accounts, txs),
-    [accounts, txs]
+  const appleAccount = useMemo(() => findAppleAccount(accounts), [accounts]);
+  const appleTxs = useMemo(
+    () =>
+      appleAccount ? txs.filter((t) => t.account_id === appleAccount.id) : [],
+    [appleAccount, txs],
+  );
+  const appleState = useMemo(
+    () => computeAppleCardState(appleAccount, profile, appleTxs),
+    [appleAccount, appleTxs, profile],
   );
 
-  const netWorth = useMemo(() => {
-    let total = 0;
-    for (const a of accounts) {
-      const bal = balanceByAccount.get(a.id) ?? 0;
-      total += a.account_type === "debt" ? -Math.abs(bal) : bal;
-    }
-    return total;
-  }, [accounts, balanceByAccount]);
+  const truthDateInput = truthDateDraft ?? appleState.truthDate;
+  const truthBalanceInput =
+    truthBalanceDraft ??
+    (appleAccount ? String(Number(appleAccount.starting_balance) || 0) : "");
 
-  const today = toISODate();
+  const accountSummary = useMemo(
+    () => summarizeAccounts(banks, appleState),
+    [appleState, banks],
+  );
+
+  const ledger = useMemo(
+    () => buildUnifiedLedger(banks, appleTxs),
+    [appleTxs, banks],
+  );
+
+  const cashflow = useMemo(
+    () => buildDailyCashflow(ledger, rangeDays, today),
+    [ledger, rangeDays, today],
+  );
+
+  const breakdown = useMemo(
+    () => buildCategoryBreakdown(ledger, rangeDays, today),
+    [ledger, rangeDays, today],
+  );
 
   const activeRules = useMemo(
     () => rules.filter((r) => !r.end_date || r.end_date >= today),
-    [rules, today]
+    [rules, today],
   );
 
+  // Purely forward projections from live balance — never mutates reported balances
   const upcoming = useMemo(() => {
-    const filtered = listUpcomingEvents(rules, txs, today).filter((ev) => {
-      if (ev.is_transfer) return showIncome || showExpense;
-      if (ev.is_income && !showIncome) return false;
-      if (!ev.is_income && !showExpense) return false;
+    const projected = listUpcomingEvents(rules, [], today).filter((ev) => {
+      if (flowFilter === "income") return ev.is_income;
+      if (flowFilter === "expense") return !ev.is_income && !ev.is_transfer;
       return true;
     });
-    return withProjectedBalances(filtered, netWorth);
-  }, [rules, txs, today, showIncome, showExpense, netWorth]);
+    return withProjectedBalances(projected, accountSummary.netBalance);
+  }, [accountSummary.netBalance, flowFilter, rules, today]);
 
-  const recentPast = useMemo(
-    () => txs.filter((t) => t.date <= today).slice(0, 3),
-    [txs, today]
+  const horizon30Balance = useMemo(() => {
+    const cutoff = addInterval(today, 30, "days");
+    const within30 = upcoming.filter((ev) => ev.date <= cutoff);
+    return within30.length
+      ? (within30[within30.length - 1].balance_after ?? accountSummary.netBalance)
+      : accountSummary.netBalance;
+  }, [accountSummary.netBalance, today, upcoming]);
+
+  const statementAccounts = useMemo(() => {
+    const names = new Set<string>();
+    for (const item of ledger) names.add(item.account);
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }, [ledger]);
+
+  const filteredStatements = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return ledger.filter((item) => {
+      if (!includePayments && item.isPayment) return false;
+      if (accountFilter !== "all" && item.account !== accountFilter) return false;
+      if (stmtFlowFilter === "spending" && item.isIncome) return false;
+      if (stmtFlowFilter === "income" && !item.isIncome) return false;
+      if (
+        q &&
+        !item.name.toLowerCase().includes(q) &&
+        !item.category.toLowerCase().includes(q) &&
+        !item.account.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [accountFilter, includePayments, ledger, searchQuery, stmtFlowFilter]);
+
+  const updateCache = useCallback(
+    (updater: (prev: FinanceSnapshot) => FinanceSnapshot) => {
+      if (!userId) return;
+      client.setQueryData<FinanceSnapshot>(["finance", userId], (cur) =>
+        cur ? updater(cur) : cur,
+      );
+      void client.invalidateQueries({ queryKey: ["home", userId] });
+    },
+    [client, userId],
   );
 
-  async function finishOnboard(e: FormEvent) {
-    e.preventDefault();
-    if (!userId) return;
-    setErr(null);
-    try {
-      for (const b of onboard.bankAccounts) {
-        if (!b.name.trim()) continue;
-        const { error } = await supabase.from("accounts").insert({
-          user_id: userId,
-          name: b.name.trim(),
-          account_type: "bank",
-          starting_balance: Number(b.balance) || 0,
-        });
-        if (error) throw error;
-      }
-      for (const d of onboard.debtAccounts) {
-        if (!d.name.trim()) continue;
-        const { error } = await supabase.from("accounts").insert({
-          user_id: userId,
-          name: d.name.trim(),
+  const ensureAppleAccount = useCallback(
+    async (initialBalance = 0): Promise<Account> => {
+      if (appleAccount) return appleAccount;
+      const { data, error } = await supabase
+        .from("accounts")
+        .insert({
+          user_id: userId!,
+          name: "Apple Card",
           account_type: "debt",
-          starting_balance: Number(d.balance) || 0,
-        });
-        if (error) throw error;
-      }
-      for (const r of onboard.recurring) {
-        if (!r.name.trim() || !r.amount) continue;
-        const { error } = await supabase.from("recurring_rules").insert({
-          user_id: userId,
-          name: r.name.trim(),
-          amount: Number(r.amount),
-          is_income: r.isIncome,
-          category: "recurring",
-          interval_every: Number(r.every) || 1,
-          interval_unit: r.unit,
-          start_date: toISODate(),
-          counterparty: r.counterparty.trim() || r.name.trim(),
-          last_materialized_date: null,
-        });
-        if (error) throw error;
-      }
-      for (const s of onboard.subscriptions) {
-        if (!s.name.trim() || !s.amount) continue;
-        const { error } = await supabase.from("recurring_rules").insert({
-          user_id: userId,
-          name: s.name.trim(),
-          amount: Number(s.amount),
-          is_income: false,
-          category: "subscription",
-          interval_every: 1,
-          interval_unit: "months",
-          start_date: toISODate(),
-          counterparty: s.counterparty.trim() || s.name.trim(),
-          last_materialized_date: null,
-        });
-        if (error) throw error;
-      }
+          starting_balance: initialBalance,
+        })
+        .select("*")
+        .single();
+      if (error) throw error;
+      const created = data as Account;
+      updateCache((prev) => ({
+        ...prev,
+        accounts: [...prev.accounts, created],
+      }));
+      return created;
+    },
+    [appleAccount, updateCache, userId],
+  );
 
-      const { error: profileErr } = await supabase.from("finance_profiles").upsert({
-        user_id: userId,
-        onboarded_at: new Date().toISOString(),
-        last_expense_prompt_date: null,
-      });
-      if (profileErr) throw profileErr;
-
-      await finance.refetch();
-      setShowDaily(true);
-    } catch (e: unknown) {
-      setErr(e instanceof Error ? e.message : "Onboarding failed.");
-    }
-  }
-
-  async function saveDaily(e: FormEvent) {
+  async function saveAppleTruth(e: FormEvent) {
     e.preventDefault();
     if (!userId) return;
-    const prevTxs = txs;
-    const prevProfile = profile;
-    const day = toISODate();
-    const newRows: Transaction[] = [];
-
-    for (const row of dailyRows) {
-      if (!row.amount || !row.counterparty.trim()) continue;
-      newRows.push({
-        id: nextTempId(),
-        created_at: new Date().toISOString(),
-        user_id: userId,
-        name: row.counterparty.trim(),
-        amount: Number(row.amount),
-        date: row.date || day,
-        account_id: row.account_id ? Number(row.account_id) : null,
-        counterparty: row.counterparty.trim(),
-        is_income: row.is_income,
-        recurring_rule_id: null,
-        category: "manual",
-        detached: false,
-      });
+    const balance = Number(truthBalanceInput);
+    if (!Number.isFinite(balance)) {
+      toast.error("Enter a valid balance.");
+      return;
     }
-
-    const nextProfile: FinanceProfile = {
-      user_id: userId,
-      onboarded_at: profile?.onboarded_at ?? new Date().toISOString(),
-      last_expense_prompt_date: day,
-    };
-    persistLocal({
-      txs: [...newRows, ...txs],
-      profile: nextProfile,
-    });
-    setShowDaily(false);
-
+    const nextDate = truthDateInput || DEFAULT_APPLE_TRUTH_DATE;
+    setSavingTruth(true);
     try {
-      if (newRows.length) {
-        const { data, error } = await supabase.from("transactions").insert(
-          newRows.map(row => ({
-            user_id: userId, name: row.name, amount: row.amount, date: row.date,
-            account_id: row.account_id, counterparty: row.counterparty,
-            is_income: row.is_income, category: "manual",
-          }))
-        ).select("*");
-        if (error) throw error;
-        persistLocal({ txs: [...data as Transaction[], ...txs] });
-      }
-      const { error } = await supabase.from("finance_profiles").upsert(nextProfile);
-      if (error) {
-        persistLocal({ profile: prevProfile });
-        setErr("Entries saved, but your daily reminder could not be updated.");
-      }
-    } catch (e: unknown) {
-      persistLocal({ txs: prevTxs, profile: prevProfile });
-      setShowDaily(true);
-      setErr(e instanceof Error ? e.message : "Failed to save expenses.");
-    }
-  }
-
-  async function skipDaily() {
-    if (!userId) return;
-    const prevProfile = profile;
-    const nextProfile: FinanceProfile = {
-      user_id: userId,
-      onboarded_at: profile?.onboarded_at ?? new Date().toISOString(),
-      last_expense_prompt_date: toISODate(),
-    };
-    persistLocal({ profile: nextProfile });
-    setShowDaily(false);
-
-    const { error } = await supabase.from("finance_profiles").upsert(nextProfile);
-    if (error) {
-      persistLocal({ profile: prevProfile });
-      setErr(error.message);
-    }
-  }
-
-  function startEditAccount(a: Account) {
-    setAddingAccount(false);
-    setEditingAccountId(a.id);
-    setAccountDraft({
-      name: a.name,
-      balance: String(balanceByAccount.get(a.id) ?? a.starting_balance),
-      account_type: a.account_type,
-    });
-  }
-
-  function startAddAccount() {
-    setEditingAccountId(null);
-    setAccountDraft(emptyAccountDraft());
-    setAddingAccount(true);
-  }
-
-  function cancelAccountEdit() {
-    setAddingAccount(false);
-    setEditingAccountId(null);
-    setAccountDraft(emptyAccountDraft());
-  }
-
-  async function saveAccountEdit() {
-    if (!userId || !accountDraft.name.trim()) return;
-    const prevAccounts = accounts;
-
-    if (addingAccount) {
-      const temp: Account = {
-        id: nextTempId(),
-        created_at: new Date().toISOString(),
-        user_id: userId,
-        name: accountDraft.name.trim(),
-        account_type: accountDraft.account_type,
-        starting_balance: Number(accountDraft.balance) || 0,
-      };
-      const optimistic = [...accounts, temp];
-      persistLocal({ accounts: optimistic });
-      cancelAccountEdit();
-
-      const { data, error } = await supabase
+      const target = await ensureAppleAccount(balance);
+      const { error: accErr } = await supabase
         .from("accounts")
-        .insert({
+        .update({ starting_balance: balance })
+        .eq("id", target.id);
+      if (accErr) throw accErr;
+
+      const { error: profErr } = await supabase
+        .from("finance_profiles")
+        .upsert({
           user_id: userId,
-          name: temp.name,
-          account_type: temp.account_type,
-          starting_balance: temp.starting_balance,
-        })
-        .select("*")
-        .single();
-      if (error) {
-        persistLocal({ accounts: prevAccounts });
-        setErr(error.message);
-        return;
-      }
-      persistLocal({
-        accounts: optimistic.map((a) =>
-          a.id === temp.id ? (data as Account) : a
+          last_expense_prompt_date: nextDate,
+        });
+      if (profErr) throw profErr;
+
+      updateCache((prev) => ({
+        ...prev,
+        accounts: prev.accounts.map((a) =>
+          a.id === target.id ? { ...a, starting_balance: balance } : a,
         ),
-      });
+        profile: {
+          user_id: userId,
+          onboarded_at: prev.profile?.onboarded_at ?? null,
+          last_expense_prompt_date: nextDate,
+        },
+      }));
+      setTruthDateDraft(undefined);
+      setTruthBalanceDraft(undefined);
+      toast.success("Apple Card balance updated");
+    } catch {
+      toast.error("Couldn’t save Apple Card balance. Please try again.");
+    } finally {
+      setSavingTruth(false);
+    }
+  }
+
+  async function handleCsvFile(file: File) {
+    try {
+      if (file.size > 2_000_000) throw Error("File too large");
+      const text = await file.text();
+      const parsed = appleStatement(text);
+      const toInsert = dedupeAppleImports(parsed, appleTxs);
+      setCsvPreview({ fileName: file.name, parsed, toInsert });
+    } catch {
+      toast.error("Choose a valid Apple Card CSV statement under 2 MB.");
+    }
+  }
+
+  async function confirmImportCsv() {
+    if (!userId || !csvPreview) return;
+    if (csvPreview.toInsert.length === 0) {
+      toast.info("All transactions in this CSV are already stored.");
+      setCsvPreview(null);
       return;
     }
-
-    if (editingAccountId != null) {
-      const existing = accounts.find((a) => a.id === editingAccountId);
-      if (!existing) return;
-      const displayed =
-        balanceByAccount.get(existing.id) ?? Number(existing.starting_balance);
-      const txNet = displayed - Number(existing.starting_balance);
-      const desired = Number(accountDraft.balance) || 0;
-      const starting_balance = desired - txNet;
-      const updated: Account = {
-        ...existing,
-        name: accountDraft.name.trim(),
-        account_type: accountDraft.account_type,
-        starting_balance,
-      };
-      persistLocal({
-        accounts: accounts.map((a) => (a.id === existing.id ? updated : a)),
-      });
-      cancelAccountEdit();
-
-      const { error } = await supabase
-        .from("accounts")
-        .update({
-          name: updated.name,
-          account_type: updated.account_type,
-          starting_balance,
-        })
-        .eq("id", editingAccountId);
-      if (error) {
-        persistLocal({ accounts: prevAccounts });
-        setErr(error.message);
+    setImportingCsv(true);
+    try {
+      const target = await ensureAppleAccount(
+        Number(truthBalanceInput) || 0,
+      );
+      if (!profile?.last_expense_prompt_date) {
+        await supabase.from("finance_profiles").upsert({
+          user_id: userId,
+          last_expense_prompt_date: truthDateInput || DEFAULT_APPLE_TRUTH_DATE,
+        });
       }
-    }
-  }
 
-  function startEditRule(r: RecurringRule) {
-    setShowRulePopup(false);
-    setEditingRuleId(r.id);
-    setRuleDraft(ruleToDraft(r));
-  }
+      const payload = csvPreview.toInsert.map((row) => ({
+        user_id: userId,
+        name: row.name.slice(0, 180),
+        amount: Math.abs(row.amount),
+        date: row.date,
+        account_id: target.id,
+        counterparty: row.kind || null,
+        is_income: row.amount < 0,
+        category: row.category || "Apple Card",
+        detached: true,
+      }));
 
-  function startAddRule() {
-    setEditingRuleId(null);
-    setRuleDraft(emptyRuleDraft());
-    setShowRulePopup(true);
-  }
-
-  function cancelRuleEdit() {
-    setShowRulePopup(false);
-    setEditingRuleId(null);
-    setRuleDraft(emptyRuleDraft());
-  }
-
-  async function saveRuleEdit(e?: FormEvent) {
-    e?.preventDefault();
-    if (!userId || !ruleDraft.name.trim() || !ruleDraft.amount) return;
-    const prevRules = rules;
-    const creating = showRulePopup && editingRuleId == null;
-
-    const fromId = ruleDraft.from_account_id
-      ? Number(ruleDraft.from_account_id)
-      : null;
-    const toId = ruleDraft.to_account_id
-      ? Number(ruleDraft.to_account_id)
-      : null;
-    const is_income = fromId == null && toId != null;
-
-    const payload = {
-      user_id: userId,
-      name: ruleDraft.name.trim(),
-      amount: Number(ruleDraft.amount),
-      is_income,
-      category: ruleDraft.category.trim() || null,
-      interval_every: Number(ruleDraft.every) || 1,
-      interval_unit: ruleDraft.unit,
-      account_id: fromId,
-      to_account_id: toId,
-      counterparty: ruleDraft.counterparty.trim() || ruleDraft.name.trim(),
-      start_date: ruleDraft.start_date || toISODate(),
-      end_date: ruleDraft.end_date || null,
-    };
-
-    if (creating) {
-      const temp: RecurringRule = {
-        id: nextTempId(),
-        created_at: new Date().toISOString(),
-        ...payload,
-        last_materialized_date: null,
-        skip_dates: [],
-      };
-      const optimistic = [...rules, temp];
-      persistLocal({ rules: optimistic });
-      cancelRuleEdit();
-
-      const { data, error } = await supabase
-        .from("recurring_rules")
-        .insert({
-          ...payload,
-          last_materialized_date: null,
-        })
-        .select("*")
-        .single();
-      if (error) {
-        persistLocal({ rules: prevRules });
-        setErr(error.message);
-        return;
+      const inserted: Transaction[] = [];
+      for (let i = 0; i < payload.length; i += 200) {
+        const chunk = payload.slice(i, i + 200);
+        const { data, error } = await supabase
+          .from("transactions")
+          .insert(chunk)
+          .select("*");
+        if (error) throw error;
+        inserted.push(...((data ?? []) as Transaction[]));
       }
-      persistLocal({
-        rules: optimistic.map((r) =>
-          r.id === temp.id ? (data as RecurringRule) : r
+
+      updateCache((prev) => ({
+        ...prev,
+        txs: [...inserted, ...prev.txs].sort((a, b) =>
+          b.date.localeCompare(a.date),
         ),
-      });
-      return;
-    }
-
-    if (editingRuleId != null) {
-      const existing = rules.find((r) => r.id === editingRuleId);
-      if (!existing) return;
-      const updated: RecurringRule = { ...existing, ...payload };
-      persistLocal({
-        rules: rules.map((r) => (r.id === existing.id ? updated : r)),
-      });
-      cancelRuleEdit();
-
-      const { error } = await supabase
-        .from("recurring_rules")
-        .update(payload)
-        .eq("id", editingRuleId);
-      if (error) {
-        persistLocal({ rules: prevRules });
-        setErr(error.message);
-      }
+        profile: prev.profile ?? {
+          user_id: userId,
+          onboarded_at: null,
+          last_expense_prompt_date: truthDateInput || DEFAULT_APPLE_TRUTH_DATE,
+        },
+      }));
+      toast.success(
+        `Saved ${inserted.length} Apple Card transaction${inserted.length === 1 ? "" : "s"} to Supabase`,
+      );
+      setCsvPreview(null);
+    } catch {
+      toast.error("Couldn’t import CSV transactions. Please try again.");
+    } finally {
+      setImportingCsv(false);
     }
   }
 
-  async function deleteRule(id: number) {
-    if (!userId) return;
-    const prevRules = rules;
-    const prevTxs = txs;
-    if (editingRuleId === id) cancelRuleEdit();
-    persistLocal({
-      rules: rules.filter((r) => r.id !== id),
-      txs: txs.filter((t) => t.recurring_rule_id !== id),
-    });
-
-    // Migration 008 cascades linked transactions in this same statement.
-    const { error } = await supabase.from("recurring_rules").delete()
-      .eq("id", id).select("id").single();
-    if (error) {
-      persistLocal({ rules: prevRules, txs: prevTxs });
-      setErr(error.message);
-    }
-  }
-
-  function openNewTransaction() {
-    setEditingTxId(null);
-    setNewTx(emptyTxForm());
-    setShowTxPopup(true);
-  }
-
-  function openEditTransaction(tx: Transaction) {
-    setEditingTxId(tx.id);
-    setNewTx({
-      name: tx.name,
-      amount: String(tx.amount),
-      counterparty: tx.counterparty ?? "",
-      account_id: tx.account_id != null ? String(tx.account_id) : "",
-      is_income: tx.is_income,
-      date: tx.date,
-    });
-    setShowTxPopup(true);
-  }
-
-  function closeTxPopup() {
-    setShowTxPopup(false);
-    setEditingTxId(null);
-    setNewTx(emptyTxForm());
-  }
-
-  async function saveTransaction(e: FormEvent) {
-    e.preventDefault();
-    if (!userId || !newTx.amount) return;
-    const prevTxs = txs;
-    const base = {
-      user_id: userId,
-      name: newTx.name.trim() || newTx.counterparty.trim() || "Transaction",
-      amount: Number(newTx.amount),
-      date: newTx.date,
-      account_id: newTx.account_id ? Number(newTx.account_id) : null,
-      counterparty: newTx.counterparty.trim() || null,
-      is_income: newTx.is_income,
-    };
-
-    if (editingTxId != null) {
-      const existing = txs.find((t) => t.id === editingTxId);
-      if (!existing) return;
-      const updated: Transaction = { ...existing, ...base };
-      persistLocal({
-        txs: txs.map((t) => (t.id === existing.id ? updated : t)),
-      });
-      closeTxPopup();
-
-      const { error } = await supabase
-        .from("transactions")
-        .update(base)
-        .eq("id", editingTxId);
-      if (error) {
-        persistLocal({ txs: prevTxs });
-        setErr(error.message);
-      }
-      return;
-    }
-
-    const temp: Transaction = {
-      id: nextTempId(),
-      created_at: new Date().toISOString(),
-      ...base,
-      recurring_rule_id: null,
-      category: "manual",
-      detached: false,
-    };
-    const optimistic = [temp, ...txs];
-    persistLocal({ txs: optimistic });
-    closeTxPopup();
-
-    const { data, error } = await supabase
-      .from("transactions")
-      .insert({ ...base, category: "manual" })
-      .select("*")
-      .single();
-    if (error) {
-      persistLocal({ txs: prevTxs });
-      setErr(error.message);
-      return;
-    }
-    persistLocal({
-      txs: optimistic.map((t) => (t.id === temp.id ? (data as Transaction) : t)),
-    });
-  }
-
-  async function deleteTransaction(id: number) {
-    if (!userId) return;
-    const prevTxs = txs;
-    if (editingTxId === id) closeTxPopup();
-    persistLocal({ txs: txs.filter((t) => t.id !== id) });
-
-    const { error } = await supabase.from("transactions").delete().eq("id", id);
-    if (error) {
-      persistLocal({ txs: prevTxs });
-      setErr(error.message);
-    }
-  }
-
-  function openOccurrenceEdit(ev: UpcomingEvent) {
-    if (ev.rule_id == null) return;
-    const rule = rules.find((r) => r.id === ev.rule_id);
-    const { fromId, toId } = rule ? ruleAccounts(rule) : { fromId: null, toId: null };
-    const defaultAccount = ev.is_income ? toId : fromId;
-    setOccurrenceDraft({
-      rule_id: ev.rule_id,
-      original_date: ev.date,
-      date: ev.date,
-      name: ev.name,
-      amount: String(ev.amount),
-      is_income: ev.is_income,
-      counterparty: ev.counterparty ?? "",
-      account_id: defaultAccount != null ? String(defaultAccount) : "",
-      tx_id: ev.tx_id,
-    });
-  }
-
-  async function saveOccurrenceEdit(e: FormEvent) {
-    e.preventDefault();
-    if (!userId || !occurrenceDraft || !occurrenceDraft.amount) return;
-    const rule = rules.find((r) => r.id === occurrenceDraft.rule_id);
-    if (!rule) return;
-    const prevTxs = txs;
-    const prevRules = rules;
-    const dateMoved = occurrenceDraft.date !== occurrenceDraft.original_date;
-
-    const payload = {
-      user_id: userId,
-      name: occurrenceDraft.name.trim() || rule.name,
-      amount: Number(occurrenceDraft.amount),
-      date: occurrenceDraft.date,
-      account_id: occurrenceDraft.account_id
-        ? Number(occurrenceDraft.account_id)
-        : rule.account_id,
-      counterparty: occurrenceDraft.counterparty.trim() || rule.counterparty,
-      is_income: occurrenceDraft.is_income,
-      recurring_rule_id: rule.id,
-      category: rule.category,
-      detached: true,
-    };
-
-    let nextSkips = [...(rule.skip_dates ?? []).map((d) => d.slice(0, 10))];
-    if (dateMoved) {
-      nextSkips = Array.from(new Set([...nextSkips, occurrenceDraft.original_date]));
-    }
-
-    if (occurrenceDraft.tx_id != null) {
-      const existing = txs.find((t) => t.id === occurrenceDraft.tx_id);
-      if (!existing) return;
-      const updated: Transaction = { ...existing, ...payload };
-      persistLocal({
-        txs: txs.map((t) => (t.id === existing.id ? updated : t)),
-        rules: dateMoved
-          ? rules.map((r) =>
-              r.id === rule.id ? { ...r, skip_dates: nextSkips } : r
-            )
-          : undefined,
-      });
-      setOccurrenceDraft(null);
-
-      const { error } = await supabase
-        .from("transactions")
-        .update(payload)
-        .eq("id", occurrenceDraft.tx_id);
-      if (error) {
-        persistLocal({ txs: prevTxs, rules: prevRules });
-        setErr(error.message);
-        return;
-      }
-      if (dateMoved) {
-        const { error: skipErr } = await supabase
-          .from("recurring_rules")
-          .update({ skip_dates: nextSkips })
-          .eq("id", rule.id);
-        if (skipErr) {
-          persistLocal({ txs: prevTxs, rules: prevRules });
-          setErr(skipErr.message);
-        }
-      }
-      return;
-    }
-
-    const temp: Transaction = {
-      id: nextTempId(),
-      created_at: new Date().toISOString(),
-      ...payload,
-    };
-    const optimistic = [temp, ...txs];
-    persistLocal({
-      txs: optimistic,
-      rules: dateMoved
-        ? rules.map((r) =>
-            r.id === rule.id ? { ...r, skip_dates: nextSkips } : r
-          )
-        : undefined,
-    });
-    setOccurrenceDraft(null);
-
-    const { data, error } = await supabase
-      .from("transactions")
-      .insert(payload)
-      .select("*")
-      .single();
-    if (error) {
-      persistLocal({ txs: prevTxs, rules: prevRules });
-      setErr(error.message);
-      return;
-    }
-    persistLocal({
-      txs: optimistic.map((t) => (t.id === temp.id ? (data as Transaction) : t)),
-    });
-    if (dateMoved) {
-      const { error: skipErr } = await supabase
-        .from("recurring_rules")
-        .update({ skip_dates: nextSkips })
-        .eq("id", rule.id);
-      if (skipErr) {
-        persistLocal({ rules: prevRules });
-        setErr(skipErr.message);
-      }
-    }
-  }
-
-  async function deleteOccurrence(ev: UpcomingEvent) {
-    if (!userId || ev.rule_id == null) return;
-    const rule = rules.find((r) => r.id === ev.rule_id);
-    if (!rule) return;
-    const prevRules = rules;
-    const prevTxs = txs;
-
-    const nextSkips = Array.from(
-      new Set([...(rule.skip_dates ?? []).map((d) => d.slice(0, 10)), ev.date])
-    );
-    const nextRules = rules.map((r) =>
-      r.id === rule.id ? { ...r, skip_dates: nextSkips } : r
-    );
-    const nextTxs =
-      ev.tx_id != null ? txs.filter((t) => t.id !== ev.tx_id) : txs;
-
-    persistLocal({ rules: nextRules, txs: nextTxs });
-    setOccurrenceDraft(null);
-
-    if (ev.tx_id != null) {
+  async function deleteAppleTx(txId: number) {
+    try {
       const { error } = await supabase
         .from("transactions")
         .delete()
-        .eq("id", ev.tx_id);
-      if (error) {
-        persistLocal({ rules: prevRules, txs: prevTxs });
-        setErr(error.message);
-        return;
+        .eq("id", txId);
+      if (error) throw error;
+      updateCache((prev) => ({
+        ...prev,
+        txs: prev.txs.filter((t) => t.id !== txId),
+      }));
+      toast.success("Transaction removed");
+    } catch {
+      toast.error("Couldn’t remove transaction.");
+    }
+  }
+
+  async function clearAppleCsv() {
+    if (!appleAccount) return;
+    if (
+      !window.confirm(
+        `Remove all ${appleTxs.length} stored Apple Card transactions from Supabase?`,
+      )
+    )
+      return;
+    try {
+      const { error } = await supabase
+        .from("transactions")
+        .delete()
+        .eq("account_id", appleAccount.id);
+      if (error) throw error;
+      updateCache((prev) => ({
+        ...prev,
+        txs: prev.txs.filter((t) => t.account_id !== appleAccount.id),
+      }));
+      toast.success("Apple Card transactions cleared");
+    } catch {
+      toast.error("Couldn’t clear transactions.");
+    }
+  }
+
+  async function saveRule(e: FormEvent) {
+    e.preventDefault();
+    if (!userId || !ruleDraft) return;
+    const amount = Number(ruleDraft.amount);
+    if (!ruleDraft.name.trim() || !Number.isFinite(amount) || amount <= 0) {
+      toast.error("Enter a valid name and positive amount.");
+      return;
+    }
+    const every = Math.max(1, Number(ruleDraft.every) || 1);
+    setSavingRule(true);
+    try {
+      const row = {
+        user_id: userId,
+        name: ruleDraft.name.trim(),
+        amount,
+        is_income: ruleDraft.is_income,
+        category: ruleDraft.is_income ? "income" : "recurring",
+        interval_every: every,
+        interval_unit: ruleDraft.unit,
+        start_date: ruleDraft.start_date || today,
+        end_date: ruleDraft.end_date || null,
+        counterparty: ruleDraft.counterparty.trim() || null,
+        account_id: null,
+        to_account_id: null,
+      };
+      if (ruleDraft.id != null) {
+        const { data, error } = await supabase
+          .from("recurring_rules")
+          .update(row)
+          .eq("id", ruleDraft.id)
+          .select("*")
+          .single();
+        if (error) throw error;
+        const saved = data as RecurringRule;
+        updateCache((prev) => ({
+          ...prev,
+          rules: prev.rules.map((r) => (r.id === saved.id ? saved : r)),
+        }));
+      } else {
+        const { data, error } = await supabase
+          .from("recurring_rules")
+          .insert(row)
+          .select("*")
+          .single();
+        if (error) throw error;
+        const created = data as RecurringRule;
+        updateCache((prev) => ({
+          ...prev,
+          rules: [...prev.rules, created],
+        }));
       }
-    }
-
-    const { error } = await supabase
-      .from("recurring_rules")
-      .update({ skip_dates: nextSkips })
-      .eq("id", rule.id);
-    if (error) {
-      persistLocal({ rules: prevRules, txs: prevTxs });
-      setErr(error.message);
+      setRuleDraft(null);
+      toast.success("Recurring schedule saved");
+    } catch {
+      toast.error("Couldn’t save recurring rule. Please try again.");
+    } finally {
+      setSavingRule(false);
     }
   }
 
-  function renderAccountEditor() {
+  async function deleteRule(ruleId: number) {
+    try {
+      const { error } = await supabase
+        .from("recurring_rules")
+        .delete()
+        .eq("id", ruleId);
+      if (error) throw error;
+      updateCache((prev) => ({
+        ...prev,
+        rules: prev.rules.filter((r) => r.id !== ruleId),
+      }));
+      toast.success("Recurring rule deleted");
+    } catch {
+      toast.error("Couldn’t delete recurring rule.");
+    }
+  }
+
+  async function skipOccurrence(ev: UpcomingEvent) {
+    if (ev.rule_id == null) return;
+    const rule = rules.find((r) => r.id === ev.rule_id);
+    if (!rule) return;
+    const nextSkips = Array.from(
+      new Set([...(rule.skip_dates ?? []), ev.date]),
+    );
+    try {
+      const { error } = await supabase
+        .from("recurring_rules")
+        .update({ skip_dates: nextSkips })
+        .eq("id", rule.id);
+      if (error) throw error;
+      updateCache((prev) => ({
+        ...prev,
+        rules: prev.rules.map((r) =>
+          r.id === rule.id ? { ...r, skip_dates: nextSkips } : r,
+        ),
+      }));
+    } catch {
+      toast.error("Couldn’t skip occurrence.");
+    }
+  }
+
+  function openEditRule(r: RecurringRule) {
+    setRuleDraft({
+      id: r.id,
+      name: r.name,
+      amount: String(r.amount),
+      is_income: r.is_income,
+      every: String(r.interval_every),
+      unit: r.interval_unit,
+      start_date: r.start_date || today,
+      end_date: r.end_date ?? "",
+      counterparty: r.counterparty ?? "",
+    });
+  }
+
+  const handleOAuthResume = useCallback(() => {
+    setTab("connections");
+  }, []);
+
+  if (finance.isLoadingError) {
     return (
-      <div className="relative flex min-h-[7.5rem] flex-col rounded-2xl border border-mint/40 bg-surface p-4 ring-1 ring-mint/20">
-        <div className="absolute right-2 top-2 flex gap-1">
-          <button
-            type="button"
-            aria-label="Cancel"
-            onClick={cancelAccountEdit}
-            className="rounded-full p-1 text-muted hover:text-ink"
-          >
-            <X className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            aria-label="Save account"
-            onClick={saveAccountEdit}
-            className="rounded-full bg-mint p-1 text-paper"
-          >
-            <Check className="h-4 w-4" />
-          </button>
-        </div>
-        <select
-          value={accountDraft.account_type}
-          onChange={(e) =>
-            setAccountDraft({
-              ...accountDraft,
-              account_type: e.target.value as Account["account_type"],
-            })
-          }
-          className="w-fit max-w-[70%] bg-transparent text-xs uppercase tracking-wide text-muted outline-none"
-        >
-          <option value="bank">Bank</option>
-          <option value="debt">Debt</option>
-        </select>
-        <input
-          autoFocus
-          placeholder="Name"
-          value={accountDraft.name}
-          onChange={(e) =>
-            setAccountDraft({ ...accountDraft, name: e.target.value })
-          }
-          className="mt-1 w-full bg-transparent font-semibold outline-none placeholder:text-muted"
-        />
-        <input
-          placeholder="0.00"
-          type="number"
-          step="0.01"
-          value={accountDraft.balance}
-          onChange={(e) =>
-            setAccountDraft({ ...accountDraft, balance: e.target.value })
-          }
-          className="mt-2 w-full bg-transparent font-display text-2xl text-mint outline-none"
-        />
-      </div>
+      <main className={"hb-page " + s.page}>
+        <button className="hb-secondary" onClick={() => void finance.refetch()}>
+          Retry loading finances
+        </button>
+      </main>
     );
   }
 
-  function accountLabel(accountId: number | null | undefined) {
-    if (accountId == null) return null;
-    return accounts.find((a) => a.id === accountId)?.name ?? null;
-  }
-
-  function ruleAmountPrefix(r: RecurringRule) {
-    const flow = ruleFlow(r);
-    if (flow === "transfer") return "";
-    if (flow === "income") return "+";
-    return "-";
-  }
-
-  function renderRuleEditor() {
-    const ghost =
-      "min-w-0 bg-transparent outline-none placeholder:text-muted/70 focus:underline focus:underline-offset-2";
-    const mutedGhost = `${ghost} text-muted`;
-    const dateInput = `${ghost} w-auto [field-sizing:content]`;
-    return (
-      <li className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-        <div className="min-w-0 flex-1">
-          <input
-            autoFocus
-            placeholder="Name"
-            value={ruleDraft.name}
-            onChange={(e) => setRuleDraft({ ...ruleDraft, name: e.target.value })}
-            className={`${ghost} w-full font-medium`}
-          />
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-muted">
-            <span>every</span>
-            <input
-              type="number"
-              min={1}
-              value={ruleDraft.every}
-              onChange={(e) =>
-                setRuleDraft({ ...ruleDraft, every: e.target.value })
-              }
-              className={`${ghost} w-8 text-center`}
-            />
-            <select
-              value={ruleDraft.unit}
-              onChange={(e) =>
-                setRuleDraft({
-                  ...ruleDraft,
-                  unit: e.target.value as RecurringRule["interval_unit"],
-                })
-              }
-              className={`${mutedGhost} cursor-pointer appearance-none pr-0`}
-            >
-              <option value="days">days</option>
-              <option value="weeks">weeks</option>
-              <option value="months">months</option>
-              <option value="years">years</option>
-            </select>
-            <span>·</span>
-            <input
-              placeholder="category"
-              value={ruleDraft.category}
-              onChange={(e) =>
-                setRuleDraft({ ...ruleDraft, category: e.target.value })
-              }
-              className={`${ghost} w-20 ${!ruleDraft.category ? "text-muted/70" : ""}`}
-            />
-            <span>·</span>
-            <span>from</span>
-            <input
-              type="date"
-              value={ruleDraft.start_date}
-              onChange={(e) =>
-                setRuleDraft({ ...ruleDraft, start_date: e.target.value })
-              }
-              className={dateInput}
-            />
-            <span>·</span>
-            <span className={!ruleDraft.end_date ? "text-muted/70" : undefined}>
-              until
-            </span>
-            <input
-              type="date"
-              value={ruleDraft.end_date}
-              onChange={(e) =>
-                setRuleDraft({ ...ruleDraft, end_date: e.target.value })
-              }
-              className={`${dateInput} ${!ruleDraft.end_date ? "text-muted/70" : ""}`}
-            />
-            <span>·</span>
-            <select
-              value={ruleDraft.from_account_id}
-              onChange={(e) =>
-                setRuleDraft({ ...ruleDraft, from_account_id: e.target.value })
-              }
-              className={`${ghost} max-w-[9rem] cursor-pointer appearance-none ${
-                !ruleDraft.from_account_id ? "text-muted/70" : ""
-              }`}
-            >
-              <option value="">from account</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-            <span>·</span>
-            <select
-              value={ruleDraft.to_account_id}
-              onChange={(e) =>
-                setRuleDraft({ ...ruleDraft, to_account_id: e.target.value })
-              }
-              className={`${ghost} max-w-[9rem] cursor-pointer appearance-none ${
-                !ruleDraft.to_account_id ? "text-muted/70" : ""
-              }`}
-            >
-              <option value="">to account</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <input
-            placeholder="0.00"
-            type="number"
-            step="0.01"
-            value={ruleDraft.amount}
-            onChange={(e) =>
-              setRuleDraft({ ...ruleDraft, amount: e.target.value })
-            }
-            className={`${ghost} w-[5.5rem] text-right font-medium text-ink/90`}
-          />
-          <button
-            type="button"
-            aria-label="Cancel"
-            onClick={cancelRuleEdit}
-            className="text-muted hover:text-ink"
-          >
-            <X className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            aria-label="Save rule"
-            onClick={() => saveRuleEdit()}
-            className="text-mint hover:text-ink"
-          >
-            <Check className="h-4 w-4" />
-          </button>
-        </div>
-      </li>
-    );
-  }
-
-  if (finance.isLoadingError) return <button onClick={() => finance.refetch()}>Retry loading finances</button>;
-  if (authLoading || loading) {
+  if (authLoading || finance.isPending) {
     return <FinancesSkeleton />;
   }
 
   return (
-    <div className="dashboard-shell pb-24 text-ink md:pb-10">
+    <main className={"hb-page " + s.page}>
       <Head>
         <title>Finances · Homebase</title>
       </Head>
 
-      {showDaily && !needsOnboard ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-          <form
-            onSubmit={saveDaily}
-            className="relative z-10 w-full max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-xl"
-          >
-            <h2 className="font-display text-xl font-bold">Add recent expenses</h2>
-            <p className="mt-1 text-sm text-muted">
-              What came in or went out? Note the source or destination.
-            </p>
-            <div className="mt-4 space-y-3">
-              {dailyRows.map((row, i) => (
-                <div
-                  key={i}
-                  className="grid gap-2 rounded-xl border border-line p-3 sm:grid-cols-2"
-                >
-                  <input
-                    placeholder="Amount"
-                    type="number"
-                    step="0.01"
-                    value={row.amount}
-                    onChange={(e) => {
-                      const next = [...dailyRows];
-                      next[i] = { ...row, amount: e.target.value };
-                      setDailyRows(next);
-                    }}
-                    className={inputClass}
-                  />
-                  <input
-                    placeholder="From / to (e.g. paycheck, McDonald's)"
-                    value={row.counterparty}
-                    onChange={(e) => {
-                      const next = [...dailyRows];
-                      next[i] = { ...row, counterparty: e.target.value };
-                      setDailyRows(next);
-                    }}
-                    className={inputClass}
-                  />
-                  <select
-                    value={row.account_id}
-                    onChange={(e) => {
-                      const next = [...dailyRows];
-                      next[i] = { ...row, account_id: e.target.value };
-                      setDailyRows(next);
-                    }}
-                    className={inputClass}
-                  >
-                    <option value="">Account (optional)</option>
-                    {accounts.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </select>
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={row.is_income}
-                      onChange={(e) => {
-                        const next = [...dailyRows];
-                        next[i] = { ...row, is_income: e.target.checked };
-                        setDailyRows(next);
-                      }}
-                    />
-                    Income
-                  </label>
-                </div>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="mt-3 text-sm text-mint hover:underline"
-              onClick={() =>
-                setDailyRows((r) => [
-                  ...r,
-                  {
-                    amount: "",
-                    counterparty: "",
-                    account_id: "",
-                    is_income: false,
-                    date: toISODate(),
-                  },
-                ])
-              }
-            >
-              + Another
-            </button>
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={skipDaily}
-                className="rounded-full border border-line px-4 py-2 text-sm"
-              >
-                Skip today
-              </button>
-              <button
-                type="submit"
-                className="rounded-full bg-mint px-4 py-2 text-sm font-semibold text-paper"
-              >
-                Save
-              </button>
-            </div>
-          </form>
+      <header className={s.header}>
+        <div className={s.headerMeta}>
+          <h1>Finances</h1>
+          <p className={s.headerSub}>
+            Live Plaid balances, Apple Card tracking, and forward projections
+          </p>
         </div>
-      ) : null}
 
-      {showTxPopup ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <button
-            type="button"
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-            aria-label="Close"
-            onClick={closeTxPopup}
-          />
-          <form
-            onSubmit={saveTransaction}
-            className="relative z-10 w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-xl"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <h2 className="font-display text-xl font-bold">
-                {editingTxId != null ? "Edit transaction" : "Add transaction"}
-              </h2>
-              <button
-                type="button"
-                onClick={closeTxPopup}
-                className="rounded-full p-1 text-muted hover:text-ink"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="mt-4 grid gap-2">
-              <input
-                placeholder="Name"
-                value={newTx.name}
-                onChange={(e) => setNewTx({ ...newTx, name: e.target.value })}
-                className={inputClass}
-              />
-              <input
-                placeholder="Amount"
-                type="number"
-                step="0.01"
-                required
-                value={newTx.amount}
-                onChange={(e) => setNewTx({ ...newTx, amount: e.target.value })}
-                className={inputClass}
-              />
-              <input
-                placeholder="From / to"
-                value={newTx.counterparty}
-                onChange={(e) =>
-                  setNewTx({ ...newTx, counterparty: e.target.value })
-                }
-                className={inputClass}
-              />
-              <select
-                value={newTx.account_id}
-                onChange={(e) =>
-                  setNewTx({ ...newTx, account_id: e.target.value })
-                }
-                className={inputClass}
-              >
-                <option value="">Account (optional)</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="date"
-                value={newTx.date}
-                onChange={(e) => setNewTx({ ...newTx, date: e.target.value })}
-                className={inputClass}
-              />
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={newTx.is_income}
-                  onChange={(e) =>
-                    setNewTx({ ...newTx, is_income: e.target.checked })
-                  }
+        <nav className={s.tabBar} aria-label="Finances sections">
+          {(
+            [
+              { id: "overview", label: "Overview", icon: BarChart3 },
+              {
+                id: "statements",
+                label: "Statements & Forecast",
+                icon: FileText,
+              },
+              { id: "connections", label: "Connections & CSV", icon: Link2 },
+            ] as const
+          ).map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={s.tabBtn}
+              data-active={tab === id}
+              onClick={() => setTab(id)}
+            >
+              {tab === id && (
+                <motion.span
+                  layoutId="fin-tab"
+                  transition={{ type: "spring", stiffness: 500, damping: 38 }}
+                  className={s.tabPill}
                 />
-                Income
-              </label>
-            </div>
-            <div className="mt-5 flex gap-2">
-              {editingTxId != null ? (
+              )}
+              <Icon size={14} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+      </header>
+
+      <AnimatePresence mode="wait" initial={false}>
+        {tab === "overview" && (
+          <motion.div
+            key="overview"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: "easeOut" }}
+            className="space-y-6"
+          >
+            {/* KPI strip */}
+            <section className={s.kpiGrid}>
+              <div className={`panel ${s.kpiCard}`}>
+                <span className={s.kpiLabel}>Net balance</span>
+                <span className={s.kpiValue}>
+                  {formatMoney(accountSummary.netBalance)}
+                </span>
+                <span className={s.kpiSub}>
+                  Across {accountSummary.items.length} tracked account
+                  {accountSummary.items.length === 1 ? "" : "s"}
+                </span>
+              </div>
+              <div className={`panel ${s.kpiCard}`}>
+                <span className={s.kpiLabel}>Cash & banking</span>
+                <span className={s.kpiValue}>
+                  {formatMoney(accountSummary.cashTotal)}
+                </span>
+                <span className={s.kpiSub}>Checking & savings</span>
+              </div>
+              <div className={`panel ${s.kpiCard}`}>
+                <span className={s.kpiLabel}>Cards & debt</span>
+                <span className={s.kpiValue}>
+                  {formatMoney(accountSummary.debtTotal)}
+                </span>
+                <span className={s.kpiSub}>
+                  {appleState.configured
+                    ? `Includes Apple Card (${formatMoney(appleState.currentBalance)})`
+                    : "Credit & loans"}
+                </span>
+              </div>
+              <div className={`panel ${s.kpiCard}`}>
+                <span className={s.kpiLabel}>{rangeDays}d Net cashflow</span>
+                <span
+                  className={`${s.kpiValue} ${
+                    cashflow.netCashflow >= 0
+                      ? "text-emerald-400"
+                      : "text-rose-400"
+                  }`}
+                >
+                  {cashflow.netCashflow >= 0 ? "+" : ""}
+                  {formatMoney(cashflow.netCashflow)}
+                </span>
+                <span className={s.kpiSub}>
+                  +{formatMoney(cashflow.totalIncome)} in · -
+                  {formatMoney(cashflow.totalSpending)} out
+                </span>
+              </div>
+            </section>
+
+            {/* Charts */}
+            <section className={s.chartsGrid}>
+              <div className={`panel ${s.panelCard}`}>
+                <div className={s.panelHead}>
+                  <div>
+                    <h2 className={s.panelTitle}>Income vs. spending</h2>
+                    <div className="mt-1 flex items-center gap-4 text-xs text-muted">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                        Income ({formatMoney(cashflow.totalIncome)})
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full bg-ink" />
+                        Spending ({formatMoney(cashflow.totalSpending)})
+                      </span>
+                    </div>
+                  </div>
+                  <div className={s.rangeGroup} role="group" aria-label="Timeframe">
+                    {([14, 30, 90] as const).map((daysCount) => (
+                      <button
+                        key={daysCount}
+                        type="button"
+                        className={s.rangeBtn}
+                        data-active={rangeDays === daysCount}
+                        onClick={() => setRangeDays(daysCount)}
+                      >
+                        {daysCount}D
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <CashflowChart
+                  series={cashflow.series}
+                  rangeLabel={`${rangeDays} days`}
+                />
+              </div>
+
+              <div className={`panel ${s.panelCard}`}>
+                <div className={s.panelHead}>
+                  <h2 className={s.panelTitle}>Spending breakdown</h2>
+                  <span className="text-xs text-muted">Last {rangeDays}d</span>
+                </div>
+                <SpendingDonut
+                  slices={breakdown}
+                  total={cashflow.totalSpending}
+                />
+              </div>
+            </section>
+
+            {/* Accounts grid */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className={s.panelTitle}>Account balances</h2>
                 <button
                   type="button"
-                  onClick={() => deleteTransaction(editingTxId)}
-                  className="rounded-full border border-line px-4 py-2.5 text-sm text-red-400 hover:bg-red-400/10"
+                  className="hb-secondary"
+                  onClick={() => setTab("connections")}
                 >
-                  Delete
+                  Manage connections
                 </button>
-              ) : null}
-              <button
-                type="submit"
-                className="flex-1 rounded-full bg-mint py-2.5 text-sm font-semibold text-paper"
-              >
-                Save
-              </button>
-            </div>
-          </form>
-        </div>
-      ) : null}
+              </div>
+              {accountSummary.items.length === 0 ? (
+                <div className="panel flex flex-wrap items-center justify-between gap-4 p-6">
+                  <div>
+                    <h3 className="font-semibold">No accounts connected yet</h3>
+                    <p className="mt-1 text-sm text-muted">
+                      Connect a bank via Plaid or add your Apple Card balance &
+                      CSV in Connections & CSV.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="hb-primary"
+                    onClick={() => setTab("connections")}
+                  >
+                    Connect accounts
+                  </button>
+                </div>
+              ) : (
+                <div className={s.accountsGrid}>
+                  {accountSummary.items.map((acc) => (
+                    <article key={acc.id} className={`panel ${s.accCard}`}>
+                      <div className={s.accTop}>
+                        <span className={s.accBadge}>
+                          {acc.isAppleCard
+                            ? "Apple Card"
+                            : acc.kind === "bank"
+                              ? "Cash"
+                              : acc.kind}
+                        </span>
+                        {acc.mask && (
+                          <span className="text-xs text-muted tabular-nums">
+                            ••{acc.mask}
+                          </span>
+                        )}
+                      </div>
+                      <div>
+                        <div className={s.accName}>{acc.name}</div>
+                        <div className={s.accInst}>
+                          {acc.isAppleCard
+                            ? `Truth ${appleState.truthDate.slice(5).replace("-", "/")}: ${formatMoney(appleState.truthBalance)}`
+                            : acc.institution}
+                        </div>
+                      </div>
+                      <div className={s.accBal}>
+                        {acc.balance === null ? (
+                          "—"
+                        ) : (
+                          <>
+                            {acc.kind !== "bank" ? (
+                              <span className="text-sm font-normal text-muted">
+                                Owed{" "}
+                              </span>
+                            ) : null}
+                            {formatMoney(acc.balance)}
+                          </>
+                        )}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+          </motion.div>
+        )}
 
-      {showRulePopup ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <button
-            type="button"
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-            aria-label="Close"
-            onClick={cancelRuleEdit}
-          />
-          <form
-            onSubmit={saveRuleEdit}
-            className="relative z-10 w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-xl"
+        {tab === "statements" && (
+          <motion.div
+            key="statements"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: "easeOut" }}
+            className="space-y-6"
           >
-            <div className="flex items-start justify-between gap-2">
-              <h2 className="font-display text-xl font-bold">Add recurring</h2>
+            {/* Recurring & Upcoming Projections */}
+            <section className={`panel ${s.panelCard}`}>
+              <div className={s.panelHead}>
+                <div>
+                  <h2 className={s.panelTitle}>
+                    Upcoming recurring & projected balance
+                  </h2>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Forward forecast from your live net balance (
+                    {formatMoney(accountSummary.netBalance)}) → 30-day projected:{" "}
+                    <span className="font-medium text-ink">
+                      {formatMoney(horizon30Balance)}
+                    </span>
+                    . Does not alter reported balances.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(["all", "income", "expense"] as const).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      className={s.filterPill}
+                      data-active={flowFilter === f}
+                      onClick={() => setFlowFilter(f)}
+                    >
+                      {f === "all" ? "All" : f === "income" ? "Income" : "Charges"}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="hb-primary"
+                    onClick={() => setRuleDraft(emptyRuleDraft(today))}
+                  >
+                    <Plus size={15} />
+                    Add recurring
+                  </button>
+                </div>
+              </div>
+
+              <div className="max-h-80 overflow-y-auto pr-1">
+                {upcoming.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-muted">
+                    No upcoming scheduled income or charges. Click Add recurring
+                    to project future cashflow.
+                  </p>
+                ) : (
+                  <div className={s.ledgerList}>
+                    {upcoming.map((ev) => (
+                      <div key={ev.key} className={s.ledgerRow}>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate font-medium">
+                              {ev.name}
+                            </span>
+                            {ev.counterparty && (
+                              <span className={s.sourceChip}>
+                                {ev.counterparty}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 text-xs text-muted tabular-nums">
+                            {ev.date} · Projected balance after:{" "}
+                            <span className="font-medium text-ink/90">
+                              {formatMoney(ev.balance_after ?? 0)}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-3">
+                          <span
+                            className={`font-semibold tabular-nums ${
+                              ev.is_income ? "text-emerald-400" : "text-ink"
+                            }`}
+                          >
+                            {ev.is_income ? "+" : "-"}
+                            {formatMoney(ev.amount)}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Skip ${ev.name} on ${ev.date}`}
+                            className="text-muted transition hover:text-red-400"
+                            onClick={() => void skipOccurrence(ev)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {activeRules.length > 0 && (
+                <div className="border-t border-line pt-3">
+                  <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
+                    Active recurring schedules ({activeRules.length})
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {activeRules.map((r) => (
+                      <div
+                        key={r.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-line bg-paper/55 px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-medium">{r.name}</div>
+                          <div className="text-muted">
+                            Every {r.interval_every} {r.interval_unit} ·{" "}
+                            {r.is_income ? "+" : "-"}
+                            {formatMoney(Number(r.amount))}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button
+                            type="button"
+                            aria-label={`Edit ${r.name}`}
+                            className="text-muted hover:text-ink"
+                            onClick={() => openEditRule(r)}
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete ${r.name}`}
+                            className="text-muted hover:text-red-400"
+                            onClick={() => void deleteRule(r.id)}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Statements Ledger */}
+            <section className={`panel ${s.panelCard}`}>
+              <div className={s.panelHead}>
+                <div>
+                  <h2 className={s.panelTitle}>
+                    Statements & transactions ({filteredStatements.length})
+                  </h2>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Combined Plaid feed and stored Apple Card CSV rows
+                  </p>
+                </div>
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
+                  <input
+                    type="checkbox"
+                    checked={includePayments}
+                    onChange={(e) => setIncludePayments(e.target.checked)}
+                  />
+                  Show card payments & transfers
+                </label>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-[12rem] flex-1">
+                  <Search
+                    size={14}
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+                  />
+                  <input
+                    type="search"
+                    placeholder="Search merchant or category..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full rounded-xl border border-line bg-paper/70 py-2 pl-8 pr-3 text-sm"
+                  />
+                </div>
+                <select
+                  aria-label="Filter by account"
+                  value={accountFilter}
+                  onChange={(e) => setAccountFilter(e.target.value)}
+                  className="rounded-xl border border-line bg-paper/70 px-3 py-2 text-sm"
+                >
+                  <option value="all">All accounts</option>
+                  {statementAccounts.map((acc) => (
+                    <option key={acc} value={acc}>
+                      {acc}
+                    </option>
+                  ))}
+                </select>
+                {(["all", "spending", "income"] as const).map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    className={s.filterPill}
+                    data-active={stmtFlowFilter === kind}
+                    onClick={() => setStmtFlowFilter(kind)}
+                  >
+                    {kind === "all"
+                      ? "All"
+                      : kind === "spending"
+                        ? "Spending"
+                        : "Income & Credits"}
+                  </button>
+                ))}
+              </div>
+
+              {filteredStatements.length === 0 ? (
+                <p className="py-8 text-center text-xs text-muted">
+                  No matching transactions. Connect a bank or import an Apple Card
+                  CSV in Connections & CSV.
+                </p>
+              ) : (
+                <div className="max-h-[30rem] overflow-y-auto pr-1">
+                  <div className={s.ledgerList}>
+                    {filteredStatements.map((item: LedgerEntry) => (
+                      <div key={item.id} className={s.ledgerRow}>
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <span
+                            className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border border-line ${
+                              item.isIncome
+                                ? "text-emerald-400"
+                                : "text-ink/80"
+                            }`}
+                          >
+                            {item.isIncome ? (
+                              <ArrowDownRight size={14} />
+                            ) : (
+                              <ArrowUpRight size={14} />
+                            )}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="truncate font-medium">
+                                {item.name}
+                              </span>
+                              {item.pending && (
+                                <span className={s.sourceChip}>Pending</span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                              <span className="tabular-nums">{item.date}</span>
+                              <span>·</span>
+                              <span>{item.account}</span>
+                              <span>·</span>
+                              <span>{item.category}</span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span
+                            className={`font-semibold tabular-nums ${
+                              item.isIncome ? "text-emerald-400" : "text-ink"
+                            }`}
+                          >
+                            {item.isIncome ? "+" : "-"}
+                            {formatMoney(item.amount)}
+                          </span>
+                          {item.source === "apple" && item.dbId != null && (
+                            <button
+                              type="button"
+                              aria-label={`Delete ${item.name}`}
+                              className="text-muted transition hover:text-red-400"
+                              onClick={() => void deleteAppleTx(item.dbId!)}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+          </motion.div>
+        )}
+
+        {tab === "connections" && (
+          <motion.div
+            key="connections"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: "easeOut" }}
+            className="space-y-6"
+          >
+            {userId && (
+              <BankConnections
+                key={userId}
+                owner={userId}
+                onOAuthResume={handleOAuthResume}
+              />
+            )}
+
+            {/* Apple Card Date-of-Truth + CSV stored in Supabase */}
+            <section className="panel space-y-5 p-5 text-sm tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="flex items-center gap-2 text-base font-semibold">
+                    <CreditCard size={17} />
+                    Apple Card & Wallet CSV
+                  </h2>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Set your Date of Truth balance (default 12/17) and store Apple
+                    Card CSV transactions in Supabase. Only transactions after the
+                    Date of Truth adjust the reported balance.
+                  </p>
+                </div>
+                {appleTxs.length > 0 && (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 rounded-full border border-line px-3 py-1 text-xs text-muted transition hover:border-red-400/40 hover:text-red-300"
+                    onClick={() => void clearAppleCsv()}
+                  >
+                    <Trash2 size={12} />
+                    Clear stored ({appleTxs.length})
+                  </button>
+                )}
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                {/* Date of Truth balance form */}
+                <form
+                  onSubmit={saveAppleTruth}
+                  className="space-y-3 rounded-xl border border-line bg-paper/55 p-4"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold">Date of Truth Balance</span>
+                    <span className="text-xs text-muted">
+                      Live:{" "}
+                      <strong className="text-ink">
+                        {formatMoney(appleState.currentBalance)}
+                      </strong>
+                    </span>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="block text-xs text-muted">
+                      Date of Truth
+                      <input
+                        type="date"
+                        required
+                        value={truthDateInput}
+                        onChange={(e) => setTruthDateDraft(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink"
+                      />
+                    </label>
+                    <label className="block text-xs text-muted">
+                      Balance on truth date ($)
+                      <input
+                        type="number"
+                        step="0.01"
+                        required
+                        placeholder="0.00"
+                        value={truthBalanceInput}
+                        onChange={(e) => setTruthBalanceDraft(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink"
+                      />
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted">
+                    <span>
+                      {appleState.postTruthCount} txn
+                      {appleState.postTruthCount === 1 ? "" : "s"} after{" "}
+                      {appleState.truthDate}:{" "}
+                      {appleState.postTruthDelta >= 0 ? "+" : ""}
+                      {formatMoney(appleState.postTruthDelta)}
+                    </span>
+                    <button
+                      type="submit"
+                      className="hb-primary"
+                      disabled={savingTruth}
+                    >
+                      {savingTruth ? "Saving…" : "Save balance"}
+                    </button>
+                  </div>
+                </form>
+
+                {/* CSV Uploader */}
+                <div className="space-y-3 rounded-xl border border-line bg-paper/55 p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold">
+                      Import Apple Card Statement (CSV)
+                    </span>
+                    <span className="text-xs text-muted">
+                      {appleTxs.length} stored in Supabase
+                    </span>
+                  </div>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    hidden
+                    accept=".csv,text/csv"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (file) void handleCsvFile(file);
+                    }}
+                  />
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    data-drag={dragOverCsv}
+                    className={s.dropZone}
+                    onClick={() => fileInputRef.current?.click()}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragOverCsv(true);
+                    }}
+                    onDragLeave={() => setDragOverCsv(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDragOverCsv(false);
+                      const file = e.dataTransfer.files?.[0];
+                      if (file) void handleCsvFile(file);
+                    }}
+                  >
+                    <FileUp size={18} className="mx-auto mb-1.5 text-muted" />
+                    <div className="text-xs font-medium">
+                      Click or drop an Apple Wallet CSV export
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-muted">
+                      Duplicates already in Supabase are skipped automatically
+                    </div>
+                  </div>
+
+                  {csvPreview && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface p-3 text-xs">
+                      <div>
+                        <div className="font-medium">{csvPreview.fileName}</div>
+                        <div className="text-muted">
+                          {csvPreview.parsed.length} rows parsed ·{" "}
+                          <strong className="text-ink">
+                            {csvPreview.toInsert.length} new
+                          </strong>{" "}
+                          to store
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          className="hb-secondary"
+                          onClick={() => setCsvPreview(null)}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          className="hb-primary"
+                          disabled={importingCsv}
+                          onClick={() => void confirmImportCsv()}
+                        >
+                          {importingCsv
+                            ? "Importing…"
+                            : csvPreview.toInsert.length > 0
+                              ? `Import ${csvPreview.toInsert.length}`
+                              : "Done"}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {ruleDraft && (
+        <Modal
+          title={
+            ruleDraft.id != null
+              ? "Edit recurring item"
+              : "Add recurring charge / income"
+          }
+          close={() => setRuleDraft(null)}
+        >
+          <form className="hb-form" onSubmit={saveRule}>
+            <div className="hb-choice" role="group" aria-label="Cashflow type">
               <button
                 type="button"
-                onClick={cancelRuleEdit}
-                className="rounded-full p-1 text-muted hover:text-ink"
+                aria-pressed={!ruleDraft.is_income}
+                onClick={() =>
+                  setRuleDraft({ ...ruleDraft, is_income: false })
+                }
               >
-                <X className="h-5 w-5" />
+                Charge / Expense
+              </button>
+              <button
+                type="button"
+                aria-pressed={ruleDraft.is_income}
+                onClick={() => setRuleDraft({ ...ruleDraft, is_income: true })}
+              >
+                Income
               </button>
             </div>
-            <div className="mt-4 grid gap-2">
+            <label>
+              Name
               <input
-                autoFocus
-                placeholder="Name"
+                data-focus
                 required
+                maxLength={120}
+                placeholder="Rent, Paycheck, iCloud+"
                 value={ruleDraft.name}
                 onChange={(e) =>
                   setRuleDraft({ ...ruleDraft, name: e.target.value })
                 }
-                className={inputClass}
               />
-              <input
-                placeholder="Amount"
-                type="number"
-                step="0.01"
-                required
-                value={ruleDraft.amount}
-                onChange={(e) =>
-                  setRuleDraft({ ...ruleDraft, amount: e.target.value })
-                }
-                className={inputClass}
-              />
-              <input
-                placeholder="From / to"
-                value={ruleDraft.counterparty}
-                onChange={(e) =>
-                  setRuleDraft({ ...ruleDraft, counterparty: e.target.value })
-                }
-                className={inputClass}
-              />
-              <input
-                placeholder="Category (optional)"
-                value={ruleDraft.category}
-                onChange={(e) =>
-                  setRuleDraft({ ...ruleDraft, category: e.target.value })
-                }
-                className={inputClass}
-              />
-              <div className="grid grid-cols-[1fr_1.2fr] gap-2">
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label>
+                Amount ($)
+                <input
+                  required
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  placeholder="0.00"
+                  value={ruleDraft.amount}
+                  onChange={(e) =>
+                    setRuleDraft({ ...ruleDraft, amount: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Counterparty
+                <input
+                  maxLength={120}
+                  placeholder="Optional merchant/employer"
+                  value={ruleDraft.counterparty}
+                  onChange={(e) =>
+                    setRuleDraft({
+                      ...ruleDraft,
+                      counterparty: e.target.value,
+                    })
+                  }
+                />
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <label>
+                Every
                 <input
                   type="number"
                   min={1}
-                  placeholder="Every"
+                  required
                   value={ruleDraft.every}
                   onChange={(e) =>
                     setRuleDraft({ ...ruleDraft, every: e.target.value })
                   }
-                  className={inputClass}
                 />
+              </label>
+              <label>
+                Unit
                 <select
                   value={ruleDraft.unit}
                   onChange={(e) =>
@@ -1381,845 +1599,47 @@ export default function FinancesPage() {
                       unit: e.target.value as RecurringRule["interval_unit"],
                     })
                   }
-                  className={inputClass}
                 >
                   <option value="days">days</option>
                   <option value="weeks">weeks</option>
                   <option value="months">months</option>
                   <option value="years">years</option>
                 </select>
-              </div>
-              <label className="grid gap-1 text-sm text-muted">
-                <span>From</span>
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <label>
+                Starts
                 <input
                   type="date"
+                  required
                   value={ruleDraft.start_date}
                   onChange={(e) =>
                     setRuleDraft({ ...ruleDraft, start_date: e.target.value })
                   }
-                  className={inputClass}
                 />
               </label>
-              <label className="grid gap-1 text-sm text-muted">
-                <span>Until (optional)</span>
+              <label>
+                Ends (optional)
                 <input
                   type="date"
                   value={ruleDraft.end_date}
                   onChange={(e) =>
                     setRuleDraft({ ...ruleDraft, end_date: e.target.value })
                   }
-                  className={inputClass}
                 />
               </label>
-              <select
-                value={ruleDraft.from_account_id}
-                onChange={(e) =>
-                  setRuleDraft({
-                    ...ruleDraft,
-                    from_account_id: e.target.value,
-                  })
-                }
-                className={inputClass}
-              >
-                <option value="">From account (optional)</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={ruleDraft.to_account_id}
-                onChange={(e) =>
-                  setRuleDraft({
-                    ...ruleDraft,
-                    to_account_id: e.target.value,
-                  })
-                }
-                className={inputClass}
-              >
-                <option value="">To account (optional)</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
             </div>
-            <div className="mt-5">
-              <button
-                type="submit"
-                className="w-full rounded-full bg-mint py-2.5 text-sm font-semibold text-paper"
-              >
-                Save
-              </button>
-            </div>
+            <button
+              type="submit"
+              className="hb-primary"
+              disabled={savingRule || !ruleDraft.name.trim()}
+            >
+              {savingRule ? "Saving…" : "Save recurring"}
+            </button>
           </form>
-        </div>
-      ) : null}
-
-      {occurrenceDraft ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <button
-            type="button"
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-            aria-label="Close"
-            onClick={() => setOccurrenceDraft(null)}
-          />
-          <form
-            onSubmit={saveOccurrenceEdit}
-            className="relative z-10 w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-xl"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="font-display text-xl font-bold">
-                  Edit this occurrence
-                </h2>
-                <p className="mt-1 text-sm text-muted">
-                  Detaches from the rule — later rule edits won&apos;t change it.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setOccurrenceDraft(null)}
-                className="rounded-full p-1 text-muted hover:text-ink"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="mt-4 grid gap-2">
-              <input
-                type="date"
-                required
-                value={occurrenceDraft.date}
-                onChange={(e) =>
-                  setOccurrenceDraft({
-                    ...occurrenceDraft,
-                    date: e.target.value,
-                  })
-                }
-                className={inputClass}
-              />
-              <input
-                placeholder="Name"
-                value={occurrenceDraft.name}
-                onChange={(e) =>
-                  setOccurrenceDraft({
-                    ...occurrenceDraft,
-                    name: e.target.value,
-                  })
-                }
-                className={inputClass}
-              />
-              <input
-                placeholder="Amount"
-                type="number"
-                step="0.01"
-                required
-                value={occurrenceDraft.amount}
-                onChange={(e) =>
-                  setOccurrenceDraft({
-                    ...occurrenceDraft,
-                    amount: e.target.value,
-                  })
-                }
-                className={inputClass}
-              />
-              <input
-                placeholder="From / to"
-                value={occurrenceDraft.counterparty}
-                onChange={(e) =>
-                  setOccurrenceDraft({
-                    ...occurrenceDraft,
-                    counterparty: e.target.value,
-                  })
-                }
-                className={inputClass}
-              />
-              <select
-                value={occurrenceDraft.account_id}
-                onChange={(e) =>
-                  setOccurrenceDraft({
-                    ...occurrenceDraft,
-                    account_id: e.target.value,
-                  })
-                }
-                className={inputClass}
-              >
-                <option value="">Account (optional)</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={occurrenceDraft.is_income}
-                  onChange={(e) =>
-                    setOccurrenceDraft({
-                      ...occurrenceDraft,
-                      is_income: e.target.checked,
-                    })
-                  }
-                />
-                Income
-              </label>
-            </div>
-            <div className="mt-5 flex gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  deleteOccurrence({
-                    key: "",
-                    date: occurrenceDraft.original_date,
-                    name: occurrenceDraft.name,
-                    amount: Number(occurrenceDraft.amount) || 0,
-                    is_income: occurrenceDraft.is_income,
-                    counterparty: occurrenceDraft.counterparty,
-                    source: "recurring",
-                    rule_id: occurrenceDraft.rule_id,
-                    tx_id: occurrenceDraft.tx_id,
-                  })
-                }
-                className="rounded-full border border-line px-4 py-2.5 text-sm text-red-400 hover:bg-red-400/10"
-              >
-                Skip this date
-              </button>
-              <button
-                type="submit"
-                className="flex-1 rounded-full bg-mint py-2.5 text-sm font-semibold text-paper"
-              >
-                Save
-              </button>
-            </div>
-          </form>
-        </div>
-      ) : null}
-
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <header className="hb-title mb-5">
-          <h1>Finances</h1>
-          {!needsOnboard && <button className="hb-secondary" onClick={() => setShowDaily(true)}><Plus size={16} /> Add expenses</button>}
-        </header>
-        {userId && <BankConnections key={userId} owner={userId} />}
-        {syncing ? (
-          <div className="mb-3 text-xs text-muted">Syncing…</div>
-        ) : null}
-        {err ? (
-          <div className="mb-4 rounded-xl border border-amber-200/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
-            {err}
-          </div>
-        ) : null}
-
-        {needsOnboard ? (
-          <form onSubmit={finishOnboard} className="mx-auto max-w-xl space-y-6">
-            <h2 className="text-xl font-semibold">Set up manual tracking</h2>
-            <p className="text-muted">
-              Step {onboardStep + 1} of 4 — accounts and recurring cashflow.
-            </p>
-
-            {onboardStep === 0 ? (
-              <section className="space-y-3">
-                <h2 className="font-semibold">Bank accounts</h2>
-                {onboard.bankAccounts.map((b, i) => (
-                  <div key={i} className="flex gap-2">
-                    <input
-                      placeholder="Name"
-                      value={b.name}
-                      onChange={(e) => {
-                        const next = [...onboard.bankAccounts];
-                        next[i] = { ...b, name: e.target.value };
-                        setOnboard({ ...onboard, bankAccounts: next });
-                      }}
-                      className={`flex-1 ${inputClass}`}
-                    />
-                    <input
-                      placeholder="Balance"
-                      type="number"
-                      value={b.balance}
-                      onChange={(e) => {
-                        const next = [...onboard.bankAccounts];
-                        next[i] = { ...b, balance: e.target.value };
-                        setOnboard({ ...onboard, bankAccounts: next });
-                      }}
-                      className={`w-28 ${inputClass}`}
-                    />
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  className="text-sm text-mint"
-                  onClick={() =>
-                    setOnboard({
-                      ...onboard,
-                      bankAccounts: [
-                        ...onboard.bankAccounts,
-                        { name: "", balance: "0" },
-                      ],
-                    })
-                  }
-                >
-                  + Add bank
-                </button>
-              </section>
-            ) : null}
-
-            {onboardStep === 1 ? (
-              <section className="space-y-3">
-                <h2 className="font-semibold">Debt accounts</h2>
-                {onboard.debtAccounts.map((b, i) => (
-                  <div key={i} className="flex gap-2">
-                    <input
-                      placeholder="Name"
-                      value={b.name}
-                      onChange={(e) => {
-                        const next = [...onboard.debtAccounts];
-                        next[i] = { ...b, name: e.target.value };
-                        setOnboard({ ...onboard, debtAccounts: next });
-                      }}
-                      className={`flex-1 ${inputClass}`}
-                    />
-                    <input
-                      placeholder="Balance"
-                      type="number"
-                      value={b.balance}
-                      onChange={(e) => {
-                        const next = [...onboard.debtAccounts];
-                        next[i] = { ...b, balance: e.target.value };
-                        setOnboard({ ...onboard, debtAccounts: next });
-                      }}
-                      className={`w-28 ${inputClass}`}
-                    />
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  className="text-sm text-mint"
-                  onClick={() =>
-                    setOnboard({
-                      ...onboard,
-                      debtAccounts: [
-                        ...onboard.debtAccounts,
-                        { name: "", balance: "0" },
-                      ],
-                    })
-                  }
-                >
-                  + Add debt
-                </button>
-              </section>
-            ) : null}
-
-            {onboardStep === 2 ? (
-              <section className="space-y-3">
-                <h2 className="font-semibold">Recurring expenses / income</h2>
-                {onboard.recurring.map((r, i) => (
-                  <div key={i} className="space-y-2 rounded-xl border border-line p-3">
-                    <input
-                      placeholder="Name"
-                      value={r.name}
-                      onChange={(e) => {
-                        const next = [...onboard.recurring];
-                        next[i] = { ...r, name: e.target.value };
-                        setOnboard({ ...onboard, recurring: next });
-                      }}
-                      className={inputClass}
-                    />
-                    <div className="flex flex-wrap gap-2">
-                      <input
-                        placeholder="Amount"
-                        type="number"
-                        value={r.amount}
-                        onChange={(e) => {
-                          const next = [...onboard.recurring];
-                          next[i] = { ...r, amount: e.target.value };
-                          setOnboard({ ...onboard, recurring: next });
-                        }}
-                        className={`w-28 ${inputClass}`}
-                      />
-                      <input
-                        placeholder="Every"
-                        type="number"
-                        value={r.every}
-                        onChange={(e) => {
-                          const next = [...onboard.recurring];
-                          next[i] = { ...r, every: e.target.value };
-                          setOnboard({ ...onboard, recurring: next });
-                        }}
-                        className={`w-20 ${inputClass}`}
-                      />
-                      <select
-                        value={r.unit}
-                        onChange={(e) => {
-                          const next = [...onboard.recurring];
-                          next[i] = {
-                            ...r,
-                            unit: e.target.value as RecurringRule["interval_unit"],
-                          };
-                          setOnboard({ ...onboard, recurring: next });
-                        }}
-                        className={inputClass}
-                      >
-                        <option value="days">days</option>
-                        <option value="weeks">weeks</option>
-                        <option value="months">months</option>
-                        <option value="years">years</option>
-                      </select>
-                      <input
-                        placeholder="Source / destination"
-                        value={r.counterparty}
-                        onChange={(e) => {
-                          const next = [...onboard.recurring];
-                          next[i] = { ...r, counterparty: e.target.value };
-                          setOnboard({ ...onboard, recurring: next });
-                        }}
-                        className={`min-w-[10rem] flex-1 ${inputClass}`}
-                      />
-                      <label className="flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={r.isIncome}
-                          onChange={(e) => {
-                            const next = [...onboard.recurring];
-                            next[i] = { ...r, isIncome: e.target.checked };
-                            setOnboard({ ...onboard, recurring: next });
-                          }}
-                        />
-                        Income
-                      </label>
-                    </div>
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  className="text-sm text-mint"
-                  onClick={() =>
-                    setOnboard({
-                      ...onboard,
-                      recurring: [
-                        ...onboard.recurring,
-                        {
-                          name: "",
-                          amount: "",
-                          every: "1",
-                          unit: "months",
-                          counterparty: "",
-                          isIncome: false,
-                        },
-                      ],
-                    })
-                  }
-                >
-                  + Add recurring
-                </button>
-              </section>
-            ) : null}
-
-            {onboardStep === 3 ? (
-              <section className="space-y-3">
-                <h2 className="font-semibold">Subscriptions</h2>
-                {onboard.subscriptions.map((s, i) => (
-                  <div key={i} className="flex flex-wrap gap-2">
-                    <input
-                      placeholder="Name"
-                      value={s.name}
-                      onChange={(e) => {
-                        const next = [...onboard.subscriptions];
-                        next[i] = { ...s, name: e.target.value };
-                        setOnboard({ ...onboard, subscriptions: next });
-                      }}
-                      className={`min-w-[8rem] flex-1 ${inputClass}`}
-                    />
-                    <input
-                      placeholder="Amount"
-                      type="number"
-                      value={s.amount}
-                      onChange={(e) => {
-                        const next = [...onboard.subscriptions];
-                        next[i] = { ...s, amount: e.target.value };
-                        setOnboard({ ...onboard, subscriptions: next });
-                      }}
-                      className={`w-28 ${inputClass}`}
-                    />
-                    <input
-                      placeholder="Provider"
-                      value={s.counterparty}
-                      onChange={(e) => {
-                        const next = [...onboard.subscriptions];
-                        next[i] = { ...s, counterparty: e.target.value };
-                        setOnboard({ ...onboard, subscriptions: next });
-                      }}
-                      className={`min-w-[8rem] flex-1 ${inputClass}`}
-                    />
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  className="text-sm text-mint"
-                  onClick={() =>
-                    setOnboard({
-                      ...onboard,
-                      subscriptions: [
-                        ...onboard.subscriptions,
-                        { name: "", amount: "", counterparty: "" },
-                      ],
-                    })
-                  }
-                >
-                  + Add subscription
-                </button>
-              </section>
-            ) : null}
-
-            <div className="flex justify-between pt-4">
-              <button
-                type="button"
-                disabled={onboardStep === 0}
-                onClick={() => setOnboardStep((s) => s - 1)}
-                className="rounded-full border border-line px-4 py-2 text-sm disabled:opacity-40"
-              >
-                Back
-              </button>
-              {onboardStep < 3 ? (
-                <button
-                  type="button"
-                  onClick={() => setOnboardStep((s) => s + 1)}
-                  className="rounded-full bg-ink px-4 py-2 text-sm font-semibold text-paper"
-                >
-                  Next
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  className="rounded-full bg-mint px-4 py-2 text-sm font-semibold text-paper"
-                >
-                  Finish setup
-                </button>
-              )}
-            </div>
-          </form>
-        ) : (
-          <div className="space-y-10">
-            {/* Accounts */}
-            <section>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-lg font-semibold">Accounts</h2>
-                <button
-                  type="button"
-                  aria-label="Add account"
-                  onClick={startAddAccount}
-                  className="rounded-full border border-line p-1.5 text-mint hover:bg-mint/10"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {accounts.map((a) =>
-                  editingAccountId === a.id ? (
-                    <div key={a.id}>{renderAccountEditor()}</div>
-                  ) : (
-                    <button
-                      type="button"
-                      key={a.id}
-                      onClick={() => startEditAccount(a)}
-                      className="flex min-h-[7.5rem] flex-col rounded-2xl border border-line bg-surface p-4 text-left transition hover:border-mint/40"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="text-xs uppercase tracking-wide text-muted">
-                          {a.account_type}
-                        </div>
-                        <Pencil className="h-3.5 w-3.5 text-muted" />
-                      </div>
-                      <div className="mt-1 font-semibold">{a.name}</div>
-                      <div className="mt-auto pt-2 font-display text-2xl text-mint">
-                        {formatMoney(balanceByAccount.get(a.id) ?? 0)}
-                      </div>
-                    </button>
-                  )
-                )}
-                {addingAccount ? renderAccountEditor() : null}
-                {accounts.length > 0 || addingAccount ? (
-                  <div className="flex min-h-[7.5rem] flex-col rounded-2xl border border-line bg-surface p-4">
-                    <div className="text-xs uppercase tracking-wide text-muted">
-                      Total
-                    </div>
-                    <div className="mt-1 font-semibold">All accounts</div>
-                    <div className="mt-auto pt-2 font-display text-2xl text-mint">
-                      {formatMoney(netWorth)}
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted">No accounts yet.</p>
-                )}
-              </div>
-            </section>
-
-            {/* Upcoming */}
-            <section>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-display text-lg font-semibold">
-                  Upcoming
-                </h2>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowIncome((v) => !v)}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                      showIncome
-                        ? "bg-mint/35 text-mint ring-1 ring-mint/60"
-                        : "border border-line text-muted"
-                    }`}
-                  >
-                    Income
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowExpense((v) => !v)}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                      showExpense
-                        ? "bg-mint/35 text-mint ring-1 ring-mint/60"
-                        : "border border-line text-muted"
-                    }`}
-                  >
-                    Expense
-                  </button>
-                  <button
-                    type="button"
-                    onClick={openNewTransaction}
-                    className="inline-flex items-center gap-1 rounded-full bg-mint px-3 py-1.5 text-xs font-semibold text-paper"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Transaction
-                  </button>
-                </div>
-              </div>
-              <div
-                className="mt-3 overflow-y-auto rounded-2xl border border-line bg-surface"
-                style={{ maxHeight: "calc(5 * 4.25rem)" }}
-              >
-                <ul className="divide-y divide-line">
-                  {upcoming.length === 0 ? (
-                    <li className="px-4 py-6 text-sm text-muted">
-                      No upcoming events
-                      {!showIncome && !showExpense
-                        ? " — turn on Income or Expense."
-                        : "."}
-                    </li>
-                  ) : (
-                    upcoming.map((ev) => {
-                      const oneOffTx =
-                        ev.source === "transaction" && ev.tx_id != null
-                          ? txs.find((t) => t.id === ev.tx_id)
-                          : undefined;
-                      return (
-                        <li
-                          key={ev.key}
-                          className="flex min-h-[4.25rem] items-center justify-between gap-3 px-4 py-2 text-sm"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate font-medium">{ev.name}</div>
-                            <div className="truncate text-muted">
-                              {ev.date}
-                              {ev.counterparty ? ` · ${ev.counterparty}` : ""}
-                              {ev.source === "recurring" ? " · recurring" : ""}
-                              {ev.amount_overridden ? " · edited" : ""}
-                            </div>
-                            {ev.balance_after != null ? (
-                              <div className="mt-0.5 text-xs text-mint/90">
-                                then {formatMoney(ev.balance_after)}
-                              </div>
-                            ) : null}
-                          </div>
-                          <div className="flex shrink-0 items-center gap-2">
-                            <div className="font-medium text-ink/90">
-                              {ev.is_transfer
-                                ? ""
-                                : ev.is_income
-                                  ? "+"
-                                  : "-"}
-                              {formatMoney(ev.amount)}
-                            </div>
-                            {ev.source === "recurring" && ev.rule_id != null ? (
-                              <>
-                                <button
-                                  type="button"
-                                  aria-label={`Edit occurrence ${ev.name}`}
-                                  onClick={() => openOccurrenceEdit(ev)}
-                                  className="text-muted hover:text-ink"
-                                >
-                                  <Pencil className="h-4 w-4" />
-                                </button>
-                                <button
-                                  type="button"
-                                  aria-label={`Skip occurrence ${ev.name}`}
-                                  onClick={() => deleteOccurrence(ev)}
-                                  className="text-muted hover:text-red-400"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
-                              </>
-                            ) : null}
-                            {oneOffTx ? (
-                              <>
-                                <button
-                                  type="button"
-                                  aria-label={`Edit ${ev.name}`}
-                                  onClick={() => openEditTransaction(oneOffTx)}
-                                  className="text-muted hover:text-ink"
-                                >
-                                  <Pencil className="h-4 w-4" />
-                                </button>
-                                <button
-                                  type="button"
-                                  aria-label={`Delete ${ev.name}`}
-                                  onClick={() => deleteTransaction(oneOffTx.id)}
-                                  className="text-muted hover:text-red-400"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
-                              </>
-                            ) : null}
-                          </div>
-                        </li>
-                      );
-                    })
-                  )}
-                </ul>
-              </div>
-            </section>
-
-            {/* Recurring */}
-            <section>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-lg font-semibold">Recurring</h2>
-                <button
-                  type="button"
-                  aria-label="Add recurring rule"
-                  onClick={startAddRule}
-                  className="rounded-full border border-line p-1.5 text-mint hover:bg-mint/10"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-              </div>
-              <ul className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface">
-                {activeRules.map((r) => {
-                  const { fromId, toId } = ruleAccounts(r);
-                  const fromName = accountLabel(fromId);
-                  const toName = accountLabel(toId);
-                  return editingRuleId === r.id ? (
-                    <Fragment key={r.id}>{renderRuleEditor()}</Fragment>
-                  ) : (
-                    <li
-                      key={r.id}
-                      className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => startEditRule(r)}
-                        className="min-w-0 flex-1 text-left"
-                      >
-                        <div className="font-medium">{r.name}</div>
-                        <div className="text-muted">
-                          every {r.interval_every} {r.interval_unit}
-                          {r.category ? ` · ${r.category}` : ""}
-                          {r.start_date ? ` · from ${r.start_date}` : ""}
-                          {r.end_date ? ` · until ${r.end_date}` : ""}
-                          {fromName ? ` · from ${fromName}` : ""}
-                          {toName ? ` · to ${toName}` : ""}
-                        </div>
-                      </button>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <div className="w-[5.5rem] text-right font-medium text-ink/90">
-                          {ruleAmountPrefix(r)}
-                          {formatMoney(Number(r.amount))}
-                        </div>
-                        <button
-                          type="button"
-                          aria-label={`Edit ${r.name}`}
-                          onClick={() => startEditRule(r)}
-                          className="text-muted hover:text-ink"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Delete ${r.name}`}
-                          onClick={() => deleteRule(r.id)}
-                          className="text-muted hover:text-red-400"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-                {activeRules.length === 0 ? (
-                  <li className="px-4 py-6 text-sm text-muted">
-                    No active recurring rules.
-                  </li>
-                ) : null}
-              </ul>
-            </section>
-
-            {/* Recent */}
-            <section>
-              <h2 className="font-display text-lg font-semibold">
-                Recent transactions
-              </h2>
-              <ul className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface">
-                {recentPast.map((tx) => (
-                  <li
-                    key={tx.id}
-                    className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => openEditTransaction(tx)}
-                      className="min-w-0 flex-1 text-left"
-                    >
-                      <div className="font-medium">{tx.name}</div>
-                      <div className="text-muted">
-                        {tx.date}
-                        {tx.counterparty ? ` · ${tx.counterparty}` : ""}
-                        {tx.recurring_rule_id ? " · recurring" : ""}
-                      </div>
-                    </button>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <div className="font-medium text-ink/90">
-                        {tx.is_income ? "+" : "-"}
-                        {formatMoney(Number(tx.amount))}
-                      </div>
-                      <button
-                        type="button"
-                        aria-label={`Edit ${tx.name}`}
-                        onClick={() => openEditTransaction(tx)}
-                        className="text-muted hover:text-ink"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Delete ${tx.name}`}
-                        onClick={() => deleteTransaction(tx.id)}
-                        className="text-muted hover:text-red-400"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </li>
-                ))}
-                {recentPast.length === 0 ? (
-                  <li className="px-4 py-6 text-sm text-muted">
-                    No past transactions yet.
-                  </li>
-                ) : null}
-              </ul>
-            </section>
-          </div>
-        )}
-      </main>
-    </div>
+        </Modal>
+      )}
+    </main>
   );
 }

@@ -37,6 +37,7 @@ function servingSummary({ food, portion, quantity }: Serving) {
     " kcal"
   );
 }
+
 export function FoodPicker({
   foods,
   recent,
@@ -57,10 +58,12 @@ export function FoodPicker({
   const [brandsOnly, setBrandsOnly] = useState(false);
   const text = query.trim().toLowerCase();
   const [debounced, setDebounced] = useState("");
+
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(text), 220);
     return () => clearTimeout(timer);
   }, [text]);
+
   const ready = text.length >= 3 && debounced === text;
   const brands = useQuery({
     queryKey: ["health-food-search", text],
@@ -70,6 +73,7 @@ export function FoodPicker({
     retry: false,
     queryFn: ({ signal }) => lookupBrands({ query: text }, signal),
   });
+
   const generic = useMemo(
     () => (brandsOnly ? [] : searchFoods(index, text)),
     [index, text, brandsOnly],
@@ -78,10 +82,12 @@ export function FoodPicker({
     text.length >= 3 && !brands.data && (!ready || brands.isPending);
   const products = brands.data ?? [];
   const results = [...generic.slice(0, 3), ...products, ...generic.slice(3)];
+
   function select(food: Food) {
     add({ food, portion: portionsFor(food)[0], quantity: "1" });
     setQuery("");
   }
+
   return (
     <div className={s.search}>
       <label>
@@ -102,22 +108,24 @@ export function FoodPicker({
           }}
         />
       </label>
-      {text.length >= 2 ? (
-        <>
-          <div className={s.sources}>
-            {["All foods", "Branded"].map((label, i) => (
-              <button
-                key={label}
-                type="button"
-                aria-pressed={brandsOnly === Boolean(i)}
-                onClick={() => setBrandsOnly(Boolean(i))}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {results.length > 0 && (
-            <div className={s.results} aria-label="Food matches">
+
+      <div className={s.sources}>
+        {["All foods", "Branded"].map((label, i) => (
+          <button
+            key={label}
+            type="button"
+            aria-pressed={brandsOnly === Boolean(i)}
+            onClick={() => setBrandsOnly(Boolean(i))}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className={s.fixedResults} aria-label="Food matches">
+        {text.length >= 2 ? (
+          results.length > 0 ? (
+            <div className={s.results}>
               {results.map((f) => (
                 <button key={f.id} type="button" onClick={() => select(f)}>
                   <span>
@@ -135,32 +143,38 @@ export function FoodPicker({
                 </button>
               ))}
             </div>
-          )}
-          {pending || loading ? (
-            <Skeleton className="mt-2 h-10" />
+          ) : pending || loading ? (
+            <div className={s.fixedEmpty}>
+              <Skeleton className="h-12 w-full" />
+            </div>
           ) : text.length < 3 && brandsOnly ? (
-            <p>Enter at least three characters for branded foods.</p>
+            <div className={s.fixedEmpty}>
+              Enter at least 3 characters for branded foods.
+            </div>
           ) : brands.isError && ready ? (
-            <p>
-              Product search is unavailable.{" "}
-              <button type="button" onClick={() => brands.refetch()}>
-                Retry
-              </button>
-            </p>
+            <div className={s.fixedEmpty}>
+              <span>
+                Product search unavailable.{" "}
+                <button
+                  type="button"
+                  className="underline"
+                  onClick={() => brands.refetch()}
+                >
+                  Retry
+                </button>
+              </span>
+            </div>
           ) : (
-            !results.length && (
-              <p>No matches. Try another name or enter the food below.</p>
-            )
-          )}
-        </>
-      ) : (
-        !text &&
-        recent.length > 0 && (
-          <section className={s.recent}>
-            <h3>Recently logged</h3>
+            <div className={s.fixedEmpty}>
+              No matches. Try another search or switch to Manual entry.
+            </div>
+          )
+        ) : recent.length > 0 ? (
+          <>
+            <div className={s.fixedHeader}>Recently added</div>
             <div className={s.results}>
               {recent.map((r) => (
-                <button type="button" key={r.key} onClick={() => reuse(r)}>
+                <button key={r.key} type="button" onClick={() => reuse(r)}>
                   <span>
                     {r.name}
                     <small>
@@ -175,9 +189,14 @@ export function FoodPicker({
                 </button>
               ))}
             </div>
-          </section>
-        )
-      )}
+          </>
+        ) : (
+          <div className={s.fixedEmpty}>
+            Type to search foods, or switch to Manual entry.
+          </div>
+        )}
+      </div>
+
       {failed && (
         <p>
           Some food details are unavailable. You can still enter foods manually.

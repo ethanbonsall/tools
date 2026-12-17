@@ -5,7 +5,6 @@ import type {
   RecurringRule,
   Transaction,
 } from "@/lib/finance";
-import { materializeRecurring, toISODate } from "@/lib/finance";
 
 export type FinanceSnapshot = {
   userId: string;
@@ -51,7 +50,7 @@ export async function fetchFinanceSnapshot(
       .select("*")
       .eq("user_id", userId)
       .order("date", { ascending: false })
-      .limit(200),
+      .limit(2000),
   ]);
 
   if (p.error) throw p.error;
@@ -73,7 +72,6 @@ export async function fetchFinanceSnapshot(
 }
 
 export async function syncFinanceFromServer(userId: string) {
-  await materializeRecurring(userId, toISODate());
   return fetchFinanceSnapshot(userId);
 }
 

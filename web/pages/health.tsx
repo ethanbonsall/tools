@@ -1,4 +1,13 @@
-import { displayFood, recentMeals } from "@/lib/foods";
+import {
+  brandId,
+  itemDisplayName,
+  itemMacros,
+  itemSubtitle,
+  parseMealItems,
+  recentMeals,
+  type Food,
+} from "@/lib/foods";
+import { lookupBrands } from "@/components/health/FoodPicker";
 import { supabase } from "@/lib/supabaseClient";
 import Head from "next/head";
 import dynamic from "next/dynamic";
@@ -189,15 +198,6 @@ export default function HealthPage() {
     await refreshHealth();
   }
 
-  if (health.isLoadingError)
-    return (
-      <main className="hb-page">
-        <button className="hb-secondary" onClick={() => health.refetch()}>
-          Retry loading health
-        </button>
-      </main>
-    );
-  if (health.isPending) return <SectionSkeleton label="Health" />;
   const changes = pending.filter((c) => c.date === date).map((c) => c.entry);
   const current = dayView(
     date,
@@ -207,6 +207,49 @@ export default function HealthPage() {
     changes,
   );
   const { day, food, activity } = current;
+  const mealTextByType = new Map(
+    food.map((m) => [m.meal_type, foodText(m, mealItems)]),
+  );
+  const allFoodLines = [...mealTextByType.values()].flatMap((t) =>
+    t ? t.split("\n") : [],
+  );
+  const hasServingLines = allFoodLines.some((line) => line.includes(" × "));
+  const catalogQuery = useQuery({
+    queryKey: ["food-catalog", "fndds-2024"],
+    enabled: hasServingLines,
+    queryFn: async ({ signal }) => {
+      const r = await fetch("/foods-fndds-2024.json", { signal });
+      if (!r.ok) throw Error("Food catalog unavailable");
+      return (await r.json()) as Food[];
+    },
+    staleTime: Infinity,
+  });
+  const brandIds = [
+    ...new Set(allFoodLines.map(brandId).filter((id): id is number => !!id)),
+  ]
+    .slice(0, 100)
+    .sort((a, b) => a - b);
+  const brandQuery = useQuery({
+    queryKey: ["health-food-products", brandIds],
+    enabled: brandIds.length > 0,
+    queryFn: ({ signal }) => lookupBrands({ ids: brandIds }, signal),
+    staleTime: Infinity,
+    retry: 1,
+  });
+  const knownFoods: Food[] = [
+    ...(catalogQuery.data ?? []),
+    ...(brandQuery.data ?? []),
+  ];
+
+  if (health.isLoadingError)
+    return (
+      <main className="hb-page">
+        <button className="hb-secondary" onClick={() => health.refetch()}>
+          Retry loading health
+        </button>
+      </main>
+    );
+  if (health.isPending) return <SectionSkeleton label="Health" />;
   const energy = logOverallEnergy(day),
     mood = logOverallMood(day);
   const tiles = [
@@ -346,21 +389,92 @@ export default function HealthPage() {
               {types.map((type) => {
                 const m = food.find((meal) => meal.meal_type === type);
                 const Icon = mealIcons[type];
-                const text = m && displayFood(foodText(m, mealItems));
+                const rawText = m ? (mealTextByType.get(type) ?? "") : "";
+                const items = m
+                  ? parseMealItems({ ...m, description: rawText }, knownFoods)
+                  : [];
+                if (!m || (!items.length && m.calories == null)) {
+                  return (
+                    <button
+                      className={s.row}
+                      key={type}
+                      onClick={() => edit({ kind: "Food", type, itemIndex: null })}
+                    >
+                      <Icon />
+                      <span>{mealNames[type]}</span>
+                      <Plus />
+                    </button>
+                  );
+                }
                 return (
-                  <button
-                    className={s.row}
-                    key={type}
-                    onClick={() => edit({ kind: "Food", type })}
-                  >
-                    <Icon />
-                    <span>
-                      {mealNames[type]}
-                      {text && <small>{text.split("\n").join(", ")}</small>}
-                    </span>
-                    {m?.calories != null && <small>{m.calories} kcal</small>}
-                    {m ? <ChevronRight /> : <Plus />}
-                  </button>
+                  <div className={s.mealGroup} key={type}>
+                    <div className={s.mealHeader}>
+                      <Icon />
+                      <span className={s.mealHeaderName}>{mealNames[type]}</span>
+                      {m.calories != null && (
+                        <span className={s.mealHeaderKcal}>
+                          {m.calories} kcal
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        className={s.mealAddBtn}
+                        aria-label={"Add to " + mealNames[type]}
+                        onClick={() =>
+                          edit({ kind: "Food", type, itemIndex: null })
+                        }
+                      >
+                        <Plus size={15} />
+                      </button>
+                    </div>
+                    <div className={s.mealItemList}>
+                      {items.length > 0 ? (
+                        items.map((item, idx) => {
+                          const kcal = itemMacros(item)[0];
+                          return (
+                            <button
+                              type="button"
+                              key={item.id}
+                              className={s.mealItemBtn}
+                              onClick={() =>
+                                edit({ kind: "Food", type, itemIndex: idx })
+                              }
+                            >
+                              <span className={s.mealItemInfo}>
+                                <span className={s.mealItemName}>
+                                  {itemDisplayName(item)}
+                                </span>
+                                <span className={s.mealItemSub}>
+                                  {itemSubtitle(item)}
+                                </span>
+                              </span>
+                              {kcal != null && (
+                                <span className={s.mealItemKcal}>
+                                  {kcal} kcal
+                                </span>
+                              )}
+                              <ChevronRight size={15} />
+                            </button>
+                          );
+                        })
+                      ) : (
+                        <button
+                          type="button"
+                          className={s.mealItemBtn}
+                          onClick={() =>
+                            edit({ kind: "Food", type, itemIndex: null })
+                          }
+                        >
+                          <span className={s.mealItemInfo}>
+                            <span className={s.mealItemName}>
+                              Logged totals
+                            </span>
+                          </span>
+                          <ChevronRight size={15} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 );
               })}
               {food.some(

@@ -119,6 +119,91 @@
 .row span + svg {
   margin-left: auto;
 }
+.mealGroup {
+  border-top: 1px solid var(--border);
+}
+.mealHeader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 12px 0 6px;
+}
+.mealHeader > svg:first-child {
+  flex: none;
+  color: var(--quiet);
+}
+.mealHeaderName {
+  font-size: 14.5px;
+  font-weight: 560;
+}
+.mealHeaderKcal {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.mealAddBtn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  color: hsl(var(--ink));
+  flex: none;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.mealAddBtn:hover {
+  background: hsl(var(--ink) / 0.08);
+  border-color: hsl(var(--ink) / 0.32);
+}
+.mealItemList {
+  padding-bottom: 8px;
+}
+.mealItemBtn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 6px 9px 28px;
+  border-radius: 10px;
+  text-align: left;
+  transition: background-color 120ms ease;
+}
+.mealItemBtn:hover {
+  background: hsl(var(--ink) / 0.05);
+}
+.mealItemInfo {
+  flex: 1;
+  min-width: 0;
+}
+.mealItemName {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mealItemSub {
+  display: block;
+  font-size: 11.5px;
+  color: var(--quiet);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mealItemKcal {
+  font-size: 12px;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.mealItemBtn svg {
+  flex: none;
+  color: var(--quiet);
+}
 button.row:hover svg,
 button.row:hover {
   color: var(--accent-color);
@@ -344,8 +429,9 @@ button.row:hover {
 }
 .sources {
   display: flex;
+  align-items: center;
   gap: 16px;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 .sources button,
 .recent h3 {
@@ -358,11 +444,90 @@ button.row:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.recent h3 {
-  margin-top: 18px;
+.modeSwitch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: hsl(var(--paper) / 0.55);
 }
-.recent .results {
-  max-height: 166px;
+.modeSwitch button {
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--quiet);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.form .modeSwitch button[aria-pressed="true"] {
+  background: hsl(var(--ink));
+  color: hsl(var(--paper));
+}
+.fixedResults {
+  height: 214px;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: hsl(var(--paper) / 0.4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+}
+.fixedResults > .results {
+  margin-top: 0;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+.fixedHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 7px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--quiet);
+  background: hsl(var(--surface) / 0.95);
+  border-bottom: 1px solid var(--border);
+}
+.fixedEmpty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--quiet);
+}
+.manualBox {
+  display: grid;
+  gap: 12px;
+}
+.manualAddRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.queuedSection {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.queuedHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--quiet);
 }
 .results span {
   min-width: 0;

@@ -48,6 +48,8 @@ export function appleStatement(input: string): BankTransaction[] {
       ].join("-");
       if (new Date(date).toISOString().slice(0, 10) !== date)
         throw Error("Invalid date");
+      const category = get("category");
+      const kind = get("type");
       return {
         date,
         name,
@@ -55,6 +57,8 @@ export function appleStatement(input: string): BankTransaction[] {
         currency: "USD",
         pending: false,
         account: "Apple Card",
+        ...(category ? { category } : {}),
+        ...(kind ? { kind } : {}),
       };
     })
     .sort((a, b) => b.date.localeCompare(a.date));
