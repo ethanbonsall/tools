@@ -55,14 +55,15 @@ export function useCareer() {
   const profileKey = ["career", userId, "profile"];
   const appsKey = ["career", userId, "applications"];
 
-  const resumeAI = useQuery({
+  const resumeAI = useQuery<"posting" | "off" | "profile">({
     queryKey: ["career", userId, "resume-ai"],
     enabled: !!userId,
     staleTime: 5 * 60_000,
     queryFn: async () => {
       const res = await careerRequest("tailor", {action:"availability"});
       if(!res.ok)throw Error("Could not check résumé generation settings");
-      return (await res.json()).enabled === true;
+      const {mode}=await res.json();
+      return mode==="profile"?"profile":mode==="posting"?"posting":"off";
     },
   });
 
@@ -325,9 +326,9 @@ export function useCareer() {
     job: { company: string; role: string; description: string },
     profile: CareerProfile,
     version: number,
-    useAI = false,
+    aiMode: "off"|"posting"|"profile" = "off",
   ): Promise<{ snapshot: ResumeSnapshot; aiUsed: boolean }> {
-    const resp = await careerRequest("tailor", { job, profile, version, useAI });
+    const resp = await careerRequest("tailor", { job, profile, version, aiMode });
     if (!resp.ok) throw new Error("Tailoring failed");
     return (await resp.json()) as { snapshot: ResumeSnapshot; aiUsed: boolean };
   }
@@ -368,7 +369,7 @@ export function useCareer() {
 
   return {
     userId,
-    aiEnabled: resumeAI.data === true,
+    aiMode: resumeAI.data ?? "off",
     loading: authLoading || profileQuery.isPending || appsQuery.isPending,
     isError: profileQuery.isLoadingError || appsQuery.isLoadingError,
     refetch: () => {

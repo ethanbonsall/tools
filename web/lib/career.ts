@@ -138,7 +138,7 @@ export type TailoredProject = {
 export type ResumeSnapshot = {
   version: number;
   generatedAt: string;
-  mode: "deterministic" | "gemini";
+  mode: "deterministic" | "gemini" | "posting";
   targetRole: string;
   targetCompany: string;
   summary: string;
@@ -500,19 +500,21 @@ function formatDates(start: string, end: string, current: boolean) {
 export function buildTailoredResume(
   job: { company: string; role: string; description?: string },
   profile: CareerProfile,
-  options?: { maxRoles?: number; maxProjects?: number; maxBullets?: number; version?: number },
+  options?: { priorities?:string[]; maxRoles?: number; maxProjects?: number; maxBullets?: number; version?: number },
 ): ResumeSnapshot {
   const maxRoles = options?.maxRoles ?? 4;
   const maxProjects = options?.maxProjects ?? 2;
   const maxBullets = options?.maxBullets ?? 4;
   const jdKeywords = extractKeywords(`${job.role} ${job.description ?? ""}`, 35);
   const jdSet = new Set(jdKeywords);
+  const priorities = new Set((options?.priorities ?? []).flatMap(tokenize));
 
   const scoreText = (text: string) => {
     const tokens = tokenize(text);
     let hits = 0;
     for (const t of tokens) {
       if (jdSet.has(t)) hits++;
+      if (priorities.has(t)) hits+=3;
     }
     return hits;
   };

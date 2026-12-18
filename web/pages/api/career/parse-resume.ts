@@ -1,4 +1,4 @@
-import { resumeKey } from "@/lib/resumeAi";
+import { resumeKey, resumeMode } from "@/lib/resumeAi";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { parseResumeText, type ParsedResume } from "@/lib/career";
 import { extractPdfText } from "@/lib/pdfText";
@@ -113,7 +113,7 @@ export default async function handler(
   }
 
   const apiKey = resumeKey(user.id);
-  if (apiKey) {
+  if (apiKey && resumeMode(user.id)==="profile") {
     try {
       const prompt = [
         "Extract structured career profile data from this resume.",

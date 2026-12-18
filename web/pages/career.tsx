@@ -83,7 +83,7 @@ export default function CareerPage() {
     discoverJobs,
     tailorResume,
     parseResume,
-    aiEnabled,
+    aiMode,
   } = useCareer();
 
   const [tab, setTab] = useState<CareerTab>("pipeline");
@@ -300,7 +300,7 @@ export default function CareerPage() {
 
       {importingResume && (
         <ResumeImportModal
-          aiEnabled={aiEnabled}
+          aiEnabled={aiMode==="profile"}
           profile={profile}
           saving={saveProfile.isPending}
           onClose={() => setImportingResume(false)}
@@ -315,7 +315,7 @@ export default function CareerPage() {
       <AnimatePresence>
         {selected && (
           <ApplicationDrawer
-            aiEnabled={aiEnabled}
+            aiMode={aiMode}
             key={selected.id}
             app={selected}
             profile={profile}

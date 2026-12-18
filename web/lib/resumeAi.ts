@@ -31,3 +31,9 @@ export function tailoringFacts(profile: CareerProfile) {
     })),
   };
 }
+
+export type ResumeMode = "off" | "posting" | "profile";
+export function resumeMode(owner: string): ResumeMode {
+  if (!resumeKey(owner)) return "off";
+  return process.env.GEMINI_RESUME_MODE === "profile" ? "profile" : "posting";
+}

@@ -22,7 +22,7 @@ export function ApplicationDrawer({
   onSave,
   onDelete,
   onTailor,
-  aiEnabled,
+  aiMode,
 }: {
   app: CareerApplication;
   profile: CareerProfile;
@@ -30,12 +30,12 @@ export function ApplicationDrawer({
   onClose: () => void;
   onSave: (next: CareerApplication) => Promise<void>;
   onDelete: (id: number) => Promise<void>;
-  aiEnabled: boolean;
+  aiMode: "off" | "posting" | "profile";
   onTailor: (
     job: { company: string; role: string; description: string },
     profile: CareerProfile,
     version: number,
-    useAI: boolean,
+    aiMode: "off" | "posting" | "profile",
   ) => Promise<{ snapshot: ResumeSnapshot; aiUsed: boolean }>;
 }) {
   const [draft, setDraft] = useState<CareerApplication>(app);
@@ -57,9 +57,12 @@ export function ApplicationDrawer({
         },
         profile,
         nextVersion,
-        useAI && aiEnabled,
+        useAI ? aiMode : "off",
       );
-      if(useAI && !aiUsed) toast.error("Gemini was unavailable. Used your saved experience instead.");
+      if (useAI && !aiUsed)
+        toast.error(
+          "Gemini could not produce a verified draft. Used your saved experience instead.",
+        );
       const fit = scoreJobFit(
         {
           company: draft.company,
@@ -236,11 +239,23 @@ export function ApplicationDrawer({
             </div>
           </div>
 
-          {aiEnabled && (
+          {aiMode !== "off" && (
             <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" checked={useAI} disabled={tailoring} onChange={e=>setUseAI(e.target.checked)}/>
-              <span>Use Gemini for this draft
-                <small className="block text-muted">Sends the job description, summary, roles, tools and bullet points to Google. Review for private details first.</small>
+              <input
+                type="checkbox"
+                checked={useAI}
+                disabled={tailoring}
+                onChange={(e) => setUseAI(e.target.checked)}
+              />
+              <span>
+                {aiMode === "posting"
+                  ? "Analyze public job description with Gemini"
+                  : "Use Gemini for this draft"}
+                <small className="block text-muted">
+                  {aiMode === "posting"
+                    ? "I confirm this posting is public and contains no personal or confidential details. Only the job description goes to Google."
+                    : "Sends the job description, summary, roles, tools and bullet points to Google. Review for private details first."}
+                </small>
               </span>
             </label>
           )}
@@ -277,9 +292,11 @@ export function ApplicationDrawer({
                 />
               </label>
               <p className={s.note}>
-                {snapshot.mode === "gemini"
-                  ? "AI draft · Check every tool, result and number before applying."
-                  : "Selected from your saved experience."}
+                {snapshot.mode === "posting"
+                  ? "Gemini ranked job requirements. Homebase selected your original bullets."
+                  : snapshot.mode === "gemini"
+                    ? "AI draft · Check every tool, result and number before applying."
+                    : "Selected from your saved experience."}
               </p>
               <h5>Selected Experience</h5>
               {snapshot.experiences.map((exp, expIdx) => (
