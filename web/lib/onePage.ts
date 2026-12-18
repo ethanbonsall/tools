@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { CareerProfile, ResumeSnapshot } from "./career";
 
+const embedded = [process.env.RESUME_REGULAR, process.env.RESUME_BOLD];
 const fonts = [400, 700].map((weight) =>
   path.join(
     process.cwd(),
@@ -44,11 +45,14 @@ export async function onePage(profile: CareerProfile, source: ResumeSnapshot) {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const [normal, bold] = await Promise.all(
-    fonts.map(async (file) =>
-      doc.embedFont(await readFile(file), {
-        subset: true,
-        features: { liga: false, clig: false, kern: false },
-      }),
+    fonts.map(async (file, i) =>
+      doc.embedFont(
+        embedded[i] ? Buffer.from(embedded[i], "base64") : await readFile(file),
+        {
+          subset: true,
+          features: { liga: false, clig: false, kern: false },
+        },
+      ),
     ),
   );
   const supported = new Set(normal.getCharacterSet());

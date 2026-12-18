@@ -121,5 +121,6 @@ export async function dailyResumes(input: ResumeRequest) {
       continue;
     }
   }
+  if (jobs.length && !drafts.length) throw Error("No printable drafts");
   return { drafts };
 }

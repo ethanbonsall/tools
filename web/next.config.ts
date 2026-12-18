@@ -1,11 +1,15 @@
 import type { NextConfig } from "next";
 import path from "path";
+import { readFileSync } from "node:fs";
+
+// Bundle the public font files at build time, independent of the function's working directory.
+const garamond = (weight: number) => readFileSync(path.join(__dirname,
+  "node_modules/@fontsource/eb-garamond/files", "eb-garamond-latin-" + weight + "-normal.woff"
+)).toString("base64");
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  outputFileTracingIncludes: {
-    "/api/career/*": ["./node_modules/@fontsource/eb-garamond/files/eb-garamond-latin-{400,700}-normal.woff"],
-  },
+  env: { RESUME_REGULAR: garamond(400), RESUME_BOLD: garamond(700) },
   devIndicators: false,
   poweredByHeader: false,
   turbopack: { root: path.join(__dirname) },

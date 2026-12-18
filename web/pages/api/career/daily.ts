@@ -55,7 +55,8 @@ export default async function daily(req: NextApiRequest, res: NextApiResponse) {
     const input: DiscoveryInput | ResumeRequest | null = await exchange(ticket, null);
     if (!input) return res.status(403).end();
     if ("kind" in input) {
-      const saved = await exchange(ticket, await dailyResumes(input));
+      const result = await dailyResumes(input);
+      const saved = await exchange(ticket, result);
       return res.status(saved === true ? 204 : 409).end();
     }
     const since = Date.parse(input.started) - DAY;
