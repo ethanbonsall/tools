@@ -26,3 +26,10 @@ test("newsletter script sends only deduplicated job fields and skips unrelated m
  assert.equal(requests.length,1);
  assert.deepEqual(requests[0].jobs,[{id,company:"Example",role:"Software Developer"}]);
 });
+test("Gmail may return null before the first newsletter arrives",async()=>{
+ const source=await readFile("public/jobs/SweList.gs","utf8");
+ runInNewContext(source+";syncSweList();",{
+   PropertiesService:{getUserProperties:()=>({getProperty:()=>"fixture"})},
+   Gmail:{Users:{Messages:{list:()=>null}}}
+ });
+});

@@ -7,7 +7,7 @@ function syncSweList() {
     q: "from:noreply@swelist.com newer_than:7d",
     maxResults: 15,
     fields: "messages/id"
-  }).messages || [];
+  })?.messages || [];
   for (const m of messages) {
     const flag = "swe_" + m.id;
     if (props.getProperty(flag) === "done") continue;
