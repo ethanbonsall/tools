@@ -1,3 +1,5 @@
+import { fillAnswers, isScreening, screening, invalidNumber } from "@/lib/screening";
+import { ScreeningFields } from "./ScreeningFields";
 import { toast } from "sonner";
 import { useState } from "react";
 import { ArrowUpRight, Download, Sparkles } from "lucide-react";
@@ -44,6 +46,10 @@ export function ApplicationDrawer({
   const [showDiff, setShowDiff] = useState(false);
 
   const snapshot = draft.resume_snapshot;
+  const answers = draft.qa_answers ?? [];
+  const invalid = screening.some(field =>
+    invalidNumber(field, answers.find(q => q.id === field.id)?.answer ?? ""));
+  const review = !draft.id && !!draft.external_job_id;
 
   const [exporting, setExporting] = useState(false);
   async function exportPdf() {
@@ -110,7 +116,7 @@ export function ApplicationDrawer({
   return (
     <Modal
       title={
-        draft.id > 0 ? `${draft.role} · ${draft.company}` : "New application"
+        review ? "Review application" : draft.id > 0 ? `${draft.role} · ${draft.company}` : "New application"
       }
       drawer
       close={onClose}
@@ -129,6 +135,7 @@ export function ApplicationDrawer({
       }
     >
       <div className={s.drawerBody}>
+        {review && <small className={s.note}>Review the résumé and answers below. Marking this draft ready only updates your private pipeline. Submit through the employer’s site.</small>}
         <div className={s.formGrid}>
           <label className={s.field}>
             Company
@@ -391,19 +398,51 @@ export function ApplicationDrawer({
 
         <section className={s.drawerSection}>
           <div className={s.sectionTitleRow}>
-            <strong>Cover Letter & Q&A</strong>
+            <strong>Screening answers</strong>
             {profile.qa_defaults.length > 0 && (
               <button
                 type="button"
                 className="hb-secondary"
                 onClick={() =>
-                  setDraft({ ...draft, qa_answers: [...profile.qa_defaults] })
+                  setDraft({ ...draft, qa_answers: fillAnswers(answers, profile.qa_defaults) })
                 }
               >
-                Pre-fill Q&A
+                Fill unanswered
               </button>
             )}
           </div>
+          <ScreeningFields items={answers} onChange={qa_answers => setDraft({ ...draft, qa_answers })} />
+          {answers.some(item => item.id.startsWith("employer-")) && <strong>Questions from the posting</strong>}
+          {answers.map((answer, index) => {
+            if (isScreening(answer)) return null;
+            const update = (value: string) => {
+              const next = answers.slice();
+              next[index] = { ...answer, answer: value };
+              setDraft({ ...draft, qa_answers: next });
+            };
+            const label = answer.question + (answer.required ? " (required)" : "");
+            if (answer.choices && answer.multiple) {
+              const chosen = answer.answer.split("\n").filter(Boolean);
+              return <fieldset className={s.subCard} key={answer.id}>
+                <legend>{label}</legend>
+                {answer.choices.map(choice => <label className={s.checkboxRow} key={choice}>
+                  <input type="checkbox" checked={chosen.includes(choice)} onChange={e =>
+                    update((e.target.checked ? [...chosen, choice] : chosen.filter(c => c !== choice)).join("\n"))
+                  } />{choice}
+                </label>)}
+              </fieldset>;
+            }
+            return <label key={answer.id} className={s.field}>
+              {label}
+              {answer.choices ? <select value={answer.answer} onChange={e => update(e.target.value)}>
+                <option value="">Unanswered</option>
+                {answer.choices.map(choice => <option key={choice}>{choice}</option>)}
+              </select> : <textarea rows={3} value={answer.answer} onChange={e => update(e.target.value)} />}
+            </label>;
+          })}
+          {review && <small className={s.note}>Check the employer’s form for additional questions, disclosures and signatures before submitting.</small>}
+        </section>
+        <section className={s.drawerSection}>
           <label className={s.field}>
             Cover letter (optional)
             <textarea
@@ -444,25 +483,25 @@ export function ApplicationDrawer({
               <button
                 type="button"
                 className="hb-secondary"
-                disabled={saving || !draft.company.trim() || !draft.role.trim()}
+                disabled={invalid || saving || !draft.company.trim() || !draft.role.trim()}
                 onClick={async () => {
                   await onSave(transitionStatus(draft, "Ready"));
                   onClose();
                 }}
               >
-                Approve & Queue
+                Mark ready
               </button>
             )}
             <button
               type="button"
               className="hb-primary"
-              disabled={saving || !draft.company.trim() || !draft.role.trim()}
+              disabled={invalid || saving || !draft.company.trim() || !draft.role.trim()}
               onClick={async () => {
                 await onSave(draft);
                 onClose();
               }}
             >
-              {saving ? "Saving…" : "Save application"}
+              {saving ? "Saving…" : review ? "Save draft" : "Save application"}
             </button>
           </div>
         </footer>

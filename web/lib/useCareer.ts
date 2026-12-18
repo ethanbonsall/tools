@@ -30,7 +30,7 @@ function isMissingTable(error: { code?: string; message?: string } | null) {
 }
 
 export async function careerRequest(
-  action: "discover" | "tailor" | "parse-resume" | "pdf",
+  action: "discover" | "tailor" | "parse-resume" | "pdf" | "questions",
   payload: object,
 ) {
   const post = () =>

@@ -1,3 +1,4 @@
+import { fillAnswers } from "@/lib/screening";
 import Head from "next/head";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useState } from "react";
@@ -23,7 +24,9 @@ import type {
   DiscoveredJob,
   ResumeSnapshot,
 } from "@/lib/career";
-import { useCareer } from "@/lib/useCareer";
+import { boardEndpoint, mergeQuestions } from "@/lib/employerQuestions";
+import { toast } from "sonner";
+import { careerRequest, useCareer } from "@/lib/useCareer";
 import s from "@/styles/career.module.css";
 
 type CareerTab = "gmail" | "pipeline" | "discover" | "analytics" | "bank";
@@ -117,11 +120,22 @@ export default function CareerPage() {
           profile,
           1,
         );
+    let answers = fillAnswers([], profile.qa_defaults);
+    if (boardEndpoint(job.url)) {
+      try {
+        const form = await careerRequest("questions", { url: job.url });
+        if (!form.ok) throw Error();
+        answers = mergeQuestions(answers, await form.json(), profile.links);
+      } catch {
+        toast.error("Couldn’t load employer questions. Check the original posting.");
+      }
+    }
     const now = new Date().toISOString();
-    await saveApp.mutateAsync({
+    setSelected({
+      ...emptyDraft(profile.user_id),
       company: job.company,
       role: job.role,
-      status: "Ready",
+      status: "Saved",
       source: job.source,
       external_job_id: job.externalId,
       job_url: job.url,
@@ -136,11 +150,10 @@ export default function CareerPage() {
       last_activity_at: now,
       stage_history: [
         { stage: "Saved", at: now },
-        { stage: "Ready", at: now },
       ],
       resume_snapshot: snapshot,
       cover_letter: "",
-      qa_answers: [...profile.qa_defaults],
+      qa_answers: answers,
       notes: "",
     });
   }

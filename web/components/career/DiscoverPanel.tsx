@@ -154,6 +154,7 @@ export function DiscoverPanel({
         ? onQueueJob({ ...job, description: draft.description }, draft.snapshot)
         : onQueueJob(job);
     },
+    onError: () => toast.error("Couldn’t prepare the application draft."),
   });
   const download = useMutation({
     gcTime: 0,
@@ -547,10 +548,10 @@ export function DiscoverPanel({
                       {saved
                         ? "In pipeline"
                         : queuingId === job.externalId
-                          ? "Tailoring…"
+                          ? "Preparing…"
                           : draft
-                            ? "Queue draft"
-                            : "Tailor & Queue"}
+                            ? "Review draft"
+                            : "Tailor & review"}
                     </button>
                   </div>
                 </article>

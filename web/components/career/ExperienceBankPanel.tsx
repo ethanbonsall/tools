@@ -1,3 +1,5 @@
+import { ScreeningFields } from "./ScreeningFields";
+import { isScreening, screening, invalidNumber } from "@/lib/screening";
 import { useState } from "react";
 import { FileUp, Plus, Save, Trash2 } from "lucide-react";
 import type { CareerProfile } from "@/lib/career";
@@ -25,7 +27,10 @@ export function ExperienceBankPanel({
 }) {
   const [draft, setDraft] = useState<CareerProfile>(initial);
   const t = draft.targeting;
+  const invalid = screening.some(field =>
+    invalidNumber(field, draft.qa_defaults.find(q => q.id === field.id)?.answer ?? ""));
   function save() {
+    if (invalid) return;
     onSave({
       ...draft,
       targeting: {
@@ -69,7 +74,7 @@ export function ExperienceBankPanel({
             <button
               type="button"
               className="hb-primary"
-              disabled={saving}
+              disabled={saving || invalid}
               onClick={save}
             >
               <Save size={15} />
@@ -192,6 +197,84 @@ export function ExperienceBankPanel({
       </section>
 
       <section className={"panel " + s.bankSection}>
+        <div className={s.sectionTitleRow}>
+          <h3>Screening questions</h3>
+          <span className={s.note}>Review required</span>
+        </div>
+        <small className={s.note}>
+          Discover copies these answers into your draft for review. Nothing is submitted automatically.
+          Set your private salary minimum and exclusions under Search &amp; Targeting.
+        </small>
+        <ScreeningFields items={draft.qa_defaults} onChange={qa_defaults => setDraft({...draft, qa_defaults})} />
+        {draft.qa_defaults.map((qa, idx) => !isScreening(qa) && (
+          <div key={qa.id} className={s.subCard}>
+            <div className={s.sectionTitleRow}>
+              <strong>{qa.question || `Question ${idx + 1}`}</strong>
+              <button
+                type="button"
+                aria-label="Delete Q&A"
+                onClick={() =>
+                  setDraft({
+                    ...draft,
+                    qa_defaults: draft.qa_defaults.filter(
+                      (q) => q.id !== qa.id,
+                    ),
+                  })
+                }
+              >
+                <Trash2 size={15} />
+              </button>
+            </div>
+            <label className={s.field}>
+              Question
+              <input
+                placeholder="Additional screening question"
+                value={qa.question}
+                onChange={(e) => {
+                  const next = draft.qa_defaults.slice();
+                  next[idx] = { ...qa, question: e.target.value };
+                  setDraft({ ...draft, qa_defaults: next });
+                }}
+              />
+            </label>
+            <label className={s.field}>
+              Default answer
+              <textarea
+                rows={2}
+                value={qa.answer}
+                onChange={(e) => {
+                  const next = draft.qa_defaults.slice();
+                  next[idx] = { ...qa, answer: e.target.value };
+                  setDraft({ ...draft, qa_defaults: next });
+                }}
+              />
+            </label>
+          </div>
+        ))}
+        <div className={s.sectionTitleRow}>
+            <button
+              type="button"
+              className="hb-secondary"
+              onClick={() =>
+                setDraft({
+                  ...draft,
+                  qa_defaults: [
+                    ...draft.qa_defaults,
+                    { id: crypto.randomUUID(), question: "", answer: "" },
+                  ],
+                })
+              }
+            >
+              <Plus size={14} />
+              Add custom question
+            </button>
+            <button type="button" className="hb-primary" disabled={saving || invalid} onClick={save}>
+              {saving ? "Saving…" : "Save Experience Bank"}
+            </button>
+        </div>
+      </section>
+
+      <section className={"panel " + s.bankSection}>
         <h3>Search & Targeting Criteria</h3>
         <div className={s.formGrid}>
           <label className={s.field}>
@@ -281,8 +364,9 @@ export function ExperienceBankPanel({
             />
           </label>
           <label className={s.field}>
-            Excluded keywords (comma-separated)
+            Excluded industries or keywords (comma-separated)
             <input
+              placeholder="Matched against titles and descriptions"
               value={t.excludedKeywords.join(",")}
               onChange={(e) =>
                 updateTargeting({ excludedKeywords: csvToList(e.target.value) })
@@ -616,7 +700,7 @@ export function ExperienceBankPanel({
 
       <section className={"panel " + s.bankSection}>
         <div className={s.sectionTitleRow}>
-          <h3>Education & Default Q&A</h3>
+          <h3>Education</h3>
           <div style={{ display: "flex", gap: 8 }}>
             <button
               type="button"
@@ -641,22 +725,6 @@ export function ExperienceBankPanel({
             >
               <Plus size={14} />
               Add education
-            </button>
-            <button
-              type="button"
-              className="hb-secondary"
-              onClick={() =>
-                setDraft({
-                  ...draft,
-                  qa_defaults: [
-                    ...draft.qa_defaults,
-                    { id: crypto.randomUUID(), question: "", answer: "" },
-                  ],
-                })
-              }
-            >
-              <Plus size={14} />
-              Add Q&A default
             </button>
           </div>
         </div>
@@ -728,56 +796,11 @@ export function ExperienceBankPanel({
             </div>
           </div>
         ))}
-        {draft.qa_defaults.map((qa, idx) => (
-          <div key={qa.id} className={s.subCard}>
-            <div className={s.sectionTitleRow}>
-              <strong>{qa.question || `Question ${idx + 1}`}</strong>
-              <button
-                type="button"
-                aria-label="Delete Q&A"
-                onClick={() =>
-                  setDraft({
-                    ...draft,
-                    qa_defaults: draft.qa_defaults.filter(
-                      (q) => q.id !== qa.id,
-                    ),
-                  })
-                }
-              >
-                <Trash2 size={15} />
-              </button>
-            </div>
-            <label className={s.field}>
-              Question
-              <input
-                placeholder="Work authorization / Sponsorship?"
-                value={qa.question}
-                onChange={(e) => {
-                  const next = draft.qa_defaults.slice();
-                  next[idx] = { ...qa, question: e.target.value };
-                  setDraft({ ...draft, qa_defaults: next });
-                }}
-              />
-            </label>
-            <label className={s.field}>
-              Default answer
-              <textarea
-                rows={2}
-                value={qa.answer}
-                onChange={(e) => {
-                  const next = draft.qa_defaults.slice();
-                  next[idx] = { ...qa, answer: e.target.value };
-                  setDraft({ ...draft, qa_defaults: next });
-                }}
-              />
-            </label>
-          </div>
-        ))}
         <div style={{ display: "flex", justifyContent: "flex-end" }}>
           <button
             type="button"
             className="hb-primary"
-            disabled={saving}
+            disabled={saving || invalid}
             onClick={save}
           >
             <Save size={15} />

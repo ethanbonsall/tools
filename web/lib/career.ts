@@ -71,6 +71,9 @@ export type QaItem = {
   id: string;
   question: string;
   answer: string;
+  choices?: string[];
+  multiple?: boolean;
+  required?: boolean;
 };
 
 export type BoardSource = {
