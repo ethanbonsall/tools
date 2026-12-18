@@ -14,6 +14,7 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
   // Simulate the pre-repository tables and Supabase's verified JWT subject.
   await db.exec(`
     create role anon;
+    create role service_role;
     create role authenticated;
     create schema auth;
     grant usage on schema auth to anon, authenticated;
@@ -299,7 +300,7 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     await db.exec("reset role");
   });
   await t.test("daily discovery is owner-only, tickets expire and successful runs cannot replay",async()=>{
-    const key="a".repeat(72);
+    let key="a".repeat(72);
     await db.exec(`reset role;
       insert into career_discovery(user_id) values('${first}');
       insert into career_private.discovery_requests(user_id,digest,issued_at)
@@ -311,6 +312,16 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     await assert.rejects(rows("select * from career_shortlists"),{code:"42501"});
     await db.exec("reset role;update career_private.discovery_requests set issued_at=now();set role anon");
     assert.equal(await exchange("null","b".repeat(72)),null);
+    await db.exec("reset role;update career_private.discovery_requests set dispatch_digest=digest,digest=null;set role anon");
+    assert.equal(await exchange(),null);
+    const authorize=()=> rows(`select authorize_discovery_dispatch('${key}') ticket`);
+    await assert.rejects(authorize(),{code:"42501"});
+    await db.exec("set role service_role");
+    const [{ticket}]=await authorize();
+    assert.equal((await authorize())[0].ticket,null);
+    await db.exec("set role anon");
+    assert.equal(await exchange(),null);
+    key=ticket;
     const save=`'{"jobs":[],"errors":[],"sources":2}'`;
     assert.equal(await exchange(save),null);
     const context=await exchange();
