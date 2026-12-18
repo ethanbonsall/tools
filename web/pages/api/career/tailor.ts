@@ -1,3 +1,4 @@
+import { resumeKey, tailoringFacts } from "@/lib/resumeAi";
 import type { NextApiRequest, NextApiResponse } from "next";
 import {
   buildTailoredResume,
@@ -13,6 +14,9 @@ export default async function handler(
   const user = await requireApiSession(req, res);
   if (!user) return;
 
+  if (req.body?.action === "availability") {
+    return res.json({enabled: Boolean(resumeKey(user.id))});
+  }
   const { job, profile: rawProfile, version } = req.body ?? {};
   if (!job || typeof job.role !== "string" || typeof job.company !== "string") {
     return res.status(400).json({ error: "Missing job details" });
@@ -29,8 +33,8 @@ export default async function handler(
     { version: typeof version === "number" ? version : 1 },
   );
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
+  const apiKey = resumeKey(user.id);
+  if (!apiKey || req.body.useAI !== true) {
     return res.json({ snapshot: baseline, aiUsed: false });
   }
 
@@ -46,13 +50,10 @@ export default async function handler(
       "Return ONLY JSON matching: { summary: string, experiences: [{ sourceId: string, bullets: string[] }], projects: [{ sourceId: string, bullets: string[] }] }.",
       `Target Role: ${job.role} at ${job.company}`,
       `Job Description:\n${String(job.description ?? "").slice(0, 6000)}`,
-      `Master Experience Bank:\n${JSON.stringify({
-        summary: profile.summary,
-        experiences: profile.experiences,
-        projects: profile.projects,
-      })}`,
+      `Master Experience Bank:\n${JSON.stringify(tailoringFacts(profile))}`,
     ].join("\n\n");
 
+    if (prompt.length > 45000) return res.json({snapshot:baseline,aiUsed:false});
     const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
     const aiResp = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
@@ -64,7 +65,7 @@ export default async function handler(
         },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: "application/json" },
+          generationConfig: { responseMimeType: "application/json", maxOutputTokens: 3200 },
         }),
         signal: AbortSignal.timeout(15000),
       },

@@ -1,3 +1,4 @@
+import { resumeKey } from "@/lib/resumeAi";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { parseResumeText, type ParsedResume } from "@/lib/career";
 import { extractPdfText } from "@/lib/pdfText";
@@ -111,7 +112,7 @@ export default async function handler(
     return res.status(400).json({ error: "Provide resume text or a PDF file." });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = resumeKey(user.id);
   if (apiKey) {
     try {
       const prompt = [

@@ -14,11 +14,13 @@ export function ResumeImportModal({
   saving,
   onClose,
   onParse,
+  aiEnabled,
   onApply,
 }: {
   profile: CareerProfile;
   saving: boolean;
   onClose: () => void;
+  aiEnabled: boolean;
   onParse: (input: {
     text?: string;
     pdfBase64?: string;
@@ -139,7 +141,7 @@ export function ResumeImportModal({
           />
         </label>
 
-        <label className="flex items-center gap-2 text-sm">
+        {aiEnabled && <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
             checked={useAI}
@@ -149,8 +151,8 @@ export function ResumeImportModal({
               setParsed(null);
             }}
           />
-          Send text to Gemini for parsing if configured
-        </label>
+          Send résumé text, including contact details, to Gemini for parsing
+        </label>}
         {error && (
           <p
             className={s.note}

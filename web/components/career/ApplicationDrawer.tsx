@@ -22,6 +22,7 @@ export function ApplicationDrawer({
   onSave,
   onDelete,
   onTailor,
+  aiEnabled,
 }: {
   app: CareerApplication;
   profile: CareerProfile;
@@ -29,14 +30,17 @@ export function ApplicationDrawer({
   onClose: () => void;
   onSave: (next: CareerApplication) => Promise<void>;
   onDelete: (id: number) => Promise<void>;
+  aiEnabled: boolean;
   onTailor: (
     job: { company: string; role: string; description: string },
     profile: CareerProfile,
     version: number,
+    useAI: boolean,
   ) => Promise<{ snapshot: ResumeSnapshot; aiUsed: boolean }>;
 }) {
   const [draft, setDraft] = useState<CareerApplication>(app);
   const [tailoring, setTailoring] = useState(false);
+  const [useAI, setUseAI] = useState(false);
   const [showDiff, setShowDiff] = useState(false);
 
   const snapshot = draft.resume_snapshot;
@@ -45,7 +49,7 @@ export function ApplicationDrawer({
     setTailoring(true);
     try {
       const nextVersion = (snapshot?.version ?? 0) + 1;
-      const { snapshot: tailored } = await onTailor(
+      const { snapshot: tailored, aiUsed } = await onTailor(
         {
           company: draft.company,
           role: draft.role,
@@ -53,7 +57,9 @@ export function ApplicationDrawer({
         },
         profile,
         nextVersion,
+        useAI && aiEnabled,
       );
+      if(useAI && !aiUsed) toast.error("Gemini was unavailable. Used your saved experience instead.");
       const fit = scoreJobFit(
         {
           company: draft.company,
@@ -230,6 +236,14 @@ export function ApplicationDrawer({
             </div>
           </div>
 
+          {aiEnabled && (
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" checked={useAI} disabled={tailoring} onChange={e=>setUseAI(e.target.checked)}/>
+              <span>Use Gemini for this draft
+                <small className="block text-muted">Sends the job description, summary, roles, tools and bullet points to Google. Review for private details first.</small>
+              </span>
+            </label>
+          )}
           {snapshot && showDiff && (
             <div className={s.diffBox}>
               <div>
