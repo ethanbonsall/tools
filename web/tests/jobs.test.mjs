@@ -88,3 +88,60 @@ test("Only labeled messages are exported, without snippets, once after successfu
   assert.deepEqual(pushes.at(-1), []);
   assert.equal(reads, 2);
 });
+
+test("Gmail throttling checkpoints completed reads before resuming", () => {
+  const saved = { key: "test" };
+  const sent = [];
+  let paused = false;
+  const ctx = vm.createContext({
+    LockService: {
+      getUserLock: () => ({ tryLock: () => true, releaseLock() {} }),
+    },
+    PropertiesService: {
+      getUserProperties: () => ({
+        getProperty: (k) => saved[k],
+        getProperties: () => saved,
+        setProperties: (d) => Object.assign(saved, d),
+      }),
+    },
+    UrlFetchApp: {
+      fetch: (_, req) => {
+        for (const item of JSON.parse(req.payload).events ?? [])
+          sent.push(item.id);
+        return { getResponseCode: () => 200 };
+      },
+    },
+    Utilities: {
+      sleep: (ms) => {
+        assert.equal(ms, 61000);
+        assert.equal(saved.seen_a, "1");
+        assert.equal(saved.seen_b, undefined);
+        paused = true;
+      },
+    },
+    Gmail: {
+      Users: {
+        Labels: { list: () => ({ labels: [{ name: "Jobs", id: "j" }] }) },
+        Messages: {
+          list: () => ({ messages: [{ id: "b" }, { id: "a" }] }),
+          get: (_, id) => {
+            if (id === "b" && !paused) throw Error("Quota exceeded");
+            return {
+              id,
+              threadId: id,
+              internalDate: "1234",
+              labelIds: ["j"],
+              payload: {
+                headers: [{ name: "subject", value: "Application received" }],
+              },
+            };
+          },
+        },
+      },
+    },
+  });
+  vm.runInContext(source, ctx);
+  ctx.syncJobs();
+  ctx.syncJobs();
+  assert.deepEqual(sent, ["a", "b"]);
+});

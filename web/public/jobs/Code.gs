@@ -83,13 +83,31 @@ function syncJobs() {
       token = result.nextPageToken;
     } while (token);
     const batch = unseen.reverse().slice(0, 200);
-    const events = [],
+    let events = [], done = {}, pauses = 0;
+    function flush() {
+      events.sort((a, b) => a.at.localeCompare(b.at));
+      if (!push(events)) return false;
+      if (Object.keys(done).length) props.setProperties(done);
+      events = [];
       done = {};
+      return true;
+    }
     for (const m of batch) {
-      const msg = Gmail.Users.Messages.get("me", m.id, {
-        format: "full",
-        fields: "id,threadId,labelIds,internalDate,snippet,payload/headers",
-      });
+      if (Object.keys(done).length >= 30 && !flush()) return;
+      let msg;
+      while (!msg) {
+        try {
+          msg = Gmail.Users.Messages.get("me", m.id, {
+            format: "full",
+            fields: "id,threadId,labelIds,internalDate,snippet,payload/headers",
+          });
+        } catch (error) {
+          if (!/quota exceeded|rate limit/i.test(String(error))) throw error;
+          if (!flush() || ++pauses > 3) return;
+          Utilities.sleep(61000);
+          if (!push(null)) return;
+        }
+      }
       done["seen_" + m.id] = "1";
       if (
         !msg.labelIds.includes(label) ||
@@ -112,8 +130,7 @@ function syncJobs() {
           at: new Date(Number(msg.internalDate)).toISOString(),
         });
     }
-    events.sort((a, b) => a.at.localeCompare(b.at));
-    if (push(events) && batch.length) props.setProperties(done);
+    flush();
   } finally {
     lock.releaseLock();
   }
