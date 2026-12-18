@@ -18,6 +18,7 @@ export function Modal({
   children,
   sheet = false,
   drawer = false,
+  wide = false,
   actions,
 }: {
   title: string;
@@ -25,6 +26,7 @@ export function Modal({
   children: ReactNode;
   sheet?: boolean;
   drawer?: boolean;
+  wide?: boolean;
   actions?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -101,7 +103,13 @@ export function Modal({
     <dialog
       ref={ref}
       className={
-        drawer ? "hb-modal hb-drawer" : sheet ? "hb-modal hb-sheet" : "hb-modal"
+        drawer
+          ? "hb-modal hb-drawer"
+          : sheet
+            ? "hb-modal hb-sheet"
+            : wide
+              ? "hb-modal hb-modal-wide"
+              : "hb-modal"
       }
       aria-label={title}
       data-closing={closing || undefined}
@@ -138,7 +146,12 @@ export function Modal({
         <header>
           <h2>{title}</h2>
           {actions}
-          <button className="hb-icon" onClick={close} aria-label="Close">
+          <button
+            className="hb-icon"
+            onClick={close}
+            aria-label="Close"
+            data-tip="Close"
+          >
             <X />
           </button>
         </header>

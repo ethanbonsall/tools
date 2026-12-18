@@ -230,8 +230,8 @@ export function DiscoverPanel({
               {config.data.enabled ? "Every morning at 7 AM Eastern" : "Paused"}{" "}
               · Last 24 hours
             </small>
-            <label className={s.field}>
-              <span>
+            <div className={s.checkboxBlock}>
+              <label className={s.checkboxRow}>
                 <input
                   type="checkbox"
                   checked={config.data.daily_resumes}
@@ -239,14 +239,11 @@ export function DiscoverPanel({
                   onChange={(e) =>
                     settings.mutate({ daily_resumes: e.target.checked })
                   }
-                />{" "}
-                Prepare one-page résumés
-              </span>
-              <small className={s.note}>
-                Up to 10 each morning. Gemini sees public postings only. Drafts
-                expire with the shortlist after 31 days.
-              </small>
-            </label>
+                />
+                <span>Prepare one-page résumés</span>
+              </label>
+              <small className={s.note}>Up to 10 each morning.</small>
+            </div>
             <label className={s.field}>
               Search area
               <select

@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   eventColumnBox,
+  expandRecurringEvents,
+  formatMonthlyWeekdayLabel,
+  formatRecurrenceSummary,
   formatShortTime,
   layoutAllDayWeek,
   layoutDayEvents,
@@ -166,4 +169,87 @@ test("parseFlexibleTime parses exact arbitrary minutes and formats", () => {
   assert.equal(parseFlexibleTime("12:00 am", true), "24:00");
   assert.equal(parseFlexibleTime("12:00 am", false), "00:00");
   assert.equal(parseFlexibleTime("not a time"), null);
+});
+
+test("recurring events encode, expand across weeks/months/years, and respect until and exdates", () => {
+  const standup = readCalendarEvent(
+    writeCalendarEvent({
+      id: 77,
+      title: "Standup",
+      day: "2026-12-07", // Monday
+      endDay: "2026-12-07",
+      startTime: "09:30",
+      endTime: "10:00",
+      allDay: false,
+      location: "Zoom",
+      color: "sage",
+      notes: "",
+      recurrence: {
+        freq: "weekly",
+        interval: 1,
+        weekdays: [1, 3, 5], // Mon, Wed, Fri
+        until: "2026-12-23",
+        exdates: ["2026-12-16"],
+      },
+    }),
+  );
+  assert.equal(standup.recurrence?.freq, "weekly");
+  assert.deepEqual(standup.recurrence?.weekdays, [1, 3, 5]);
+  assert.equal(formatRecurrenceSummary(standup.recurrence), "Weekly (Mon, Wed, Fri)");
+
+  const week = weekDays("2026-12-17"); // 2026-12-13 .. 2026-12-19
+  const occs = expandRecurringEvents([standup], week[0], week[6]);
+  assert.deepEqual(
+    occs.map((o) => o.day),
+    ["2026-12-14", "2026-12-18"], // Skips 2026-12-16 via exdates
+  );
+
+  const monthEnd = {
+    id: 78,
+    title: "Rent",
+    day: "2026-01-31",
+    endDay: "2026-01-31",
+    startTime: "00:00",
+    endTime: "24:00",
+    allDay: true,
+    location: "",
+    color: "amber",
+    notes: "",
+    recurrence: { freq: "monthly" },
+  };
+  const marOccs = expandRecurringEvents([monthEnd], "2026-02-01", "2026-03-31");
+  assert.deepEqual(
+    marOccs.map((o) => o.day),
+    ["2026-02-28", "2026-03-31"],
+  );
+
+  // Ends after N occurrences & monthly on nth weekday (3rd Friday)
+  assert.equal(formatMonthlyWeekdayLabel("2026-12-18"), "Monthly on the third Friday");
+  const thirdFri = readCalendarEvent(
+    writeCalendarEvent({
+      id: 79,
+      title: "Team Sync",
+      day: "2026-12-18",
+      startTime: "10:00",
+      endTime: "11:00",
+      allDay: false,
+      location: "",
+      color: "indigo",
+      notes: "",
+      recurrence: { freq: "monthly", monthBy: "weekday", count: 3 },
+    }),
+  );
+  assert.deepEqual(
+    expandRecurringEvents([thirdFri], "2026-12-01", "2027-06-30").map((o) => o.day),
+    ["2026-12-18", "2027-01-15", "2027-02-19"],
+  );
+
+  const limitedWeekly = {
+    ...standup,
+    recurrence: { freq: "weekly", weekdays: [1, 3, 5], count: 4 },
+  };
+  assert.deepEqual(
+    expandRecurringEvents([limitedWeekly], "2026-12-01", "2026-12-31").map((o) => o.day),
+    ["2026-12-07", "2026-12-09", "2026-12-11", "2026-12-14"],
+  );
 });

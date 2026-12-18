@@ -197,11 +197,6 @@ export function ManualAccount({
             {formatMoney(balance)}
           </div>
         )}
-        <p className="text-xs text-muted">
-          Balance only. Update this when your statement changes. For loans,
-          subtract only the principal paid. This won’t record spending or move
-          money.
-        </p>
         <div className="flex items-center justify-between gap-2">
           {initial ? (
             <button

@@ -1,0 +1,194 @@
+import { Brand } from "@/components/homebase/Brand";
+import Head from "next/head";
+import Link from "next/link";
+import { useRouter } from "next/router";
+import { FormEvent, useEffect, useState } from "react";
+import { request } from "@/lib/supabaseClient";
+
+type RecoveryTokens = {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+};
+
+export default function ResetPasswordPage() {
+  const router = useRouter();
+  const [tokens, setTokens] = useState<RecoveryTokens | null>(null);
+  const [tokenHash, setTokenHash] = useState<string>("");
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const accessToken = hashParams.get("access_token");
+    const refreshToken = hashParams.get("refresh_token") ?? "";
+    const expiresIn = Number(hashParams.get("expires_in") ?? "3600");
+    if (accessToken) {
+      queueMicrotask(() =>
+        setTokens({ accessToken, refreshToken, expiresIn: expiresIn || 3600 }),
+      );
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      return;
+    }
+    const queryParams = new URLSearchParams(window.location.search);
+    const th = queryParams.get("token_hash");
+    if (th) {
+      queueMicrotask(() => setTokenHash(th));
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (password.length < 6) {
+      setError("Password must be at least 6 characters.");
+      return;
+    }
+    if (password !== confirm) {
+      setError("Passwords do not match.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = tokens
+        ? {
+            action: "reset_password",
+            password,
+            accessToken: tokens.accessToken,
+            refreshToken: tokens.refreshToken,
+            expiresIn: tokens.expiresIn,
+          }
+        : tokenHash
+          ? { action: "reset_password", password, tokenHash }
+          : { action: "reset_password", password, email: email.trim(), code: code.trim() };
+
+      const res = await request(payload);
+      const body = await res.json().catch(() => ({}));
+      setSaving(false);
+      if (!res.ok) {
+        setError(body.error || "Could not reset password. Request a new reset link.");
+        return;
+      }
+      setDone(true);
+      if (body.user) {
+        window.dispatchEvent(new Event("hb-login"));
+        window.setTimeout(() => void router.replace("/app"), 900);
+      }
+    } catch {
+      setSaving(false);
+      setError("Could not reset password. Please try again.");
+    }
+  }
+
+  const hasLinkToken = Boolean(tokens || tokenHash);
+
+  return (
+    <div className="paper-atmosphere flex min-h-screen flex-col">
+      <Head>
+        <title>Set new password · Homebase</title>
+      </Head>
+      <header className="mx-auto flex w-full max-w-md items-center justify-between px-6 py-5">
+        <Link href="/" className="font-display text-sm font-semibold text-ink">
+          <Brand />
+        </Link>
+        <Link href="/login" className="text-sm text-mint hover:underline">
+          Log in
+        </Link>
+      </header>
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-6 pb-16">
+        <h1 className="font-display text-3xl font-bold text-ink">Set a new password</h1>
+        <p className="mt-2 text-sm text-muted">
+          {hasLinkToken
+            ? "Choose a new password for your account."
+            : "Enter the email and recovery code you received, plus your new password."}
+        </p>
+
+        {done ? (
+          <div className="mt-8 space-y-4">
+            <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-ink">
+              Password updated. Taking you back to Homebase…
+            </p>
+            <Link
+              href="/login"
+              className="block w-full rounded-full bg-ink py-3 text-center text-sm font-semibold text-paper"
+            >
+              Continue
+            </Link>
+          </div>
+        ) : (
+          <form onSubmit={onSubmit} className="mt-8 space-y-4">
+            {!hasLinkToken && (
+              <>
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-ink">Email</label>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
+                    autoComplete="email"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-ink">Recovery code</label>
+                  <input
+                    type="text"
+                    required
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
+                    autoComplete="one-time-code"
+                  />
+                </div>
+              </>
+            )}
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-ink">New password</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
+                autoComplete="new-password"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-ink">Confirm new password</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+                className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
+                autoComplete="new-password"
+              />
+            </div>
+            {error && (
+              <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                {error}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={saving}
+              className="w-full rounded-full bg-ink py-3 text-sm font-semibold text-paper transition hover:bg-ink/90 disabled:opacity-60"
+            >
+              {saving ? "Updating…" : "Update password"}
+            </button>
+          </form>
+        )}
+      </main>
+    </div>
+  );
+}

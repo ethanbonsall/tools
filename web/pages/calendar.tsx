@@ -10,12 +10,16 @@ import {
 } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
   Plus,
+  Repeat,
+  SlidersHorizontal,
   Trash2,
+  X,
 } from "lucide-react";
 import { Modal } from "@/components/homebase/Modal";
 import { Skeleton } from "@/components/tools/Skeleton";
@@ -28,8 +32,11 @@ import {
   diffDaysISO,
   effectiveEndDay,
   eventColumnBox,
+  expandRecurringEvents,
   formatDurationCompact,
   formatHourLabel,
+  formatMonthlyWeekdayLabel,
+  formatRecurrenceSummary,
   formatShortTime,
   formatWeekHeading,
   layoutAllDayWeek,
@@ -44,6 +51,7 @@ import {
   writeCalendarEvent,
   type CalendarColor,
   type CalendarEvent,
+  type CalendarRecurrence,
 } from "@/lib/calendar";
 import { useEntries } from "@/lib/entries";
 import { useToday } from "@/lib/useToday";
@@ -56,6 +64,61 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const COLOR_HEX: Record<CalendarColor, string> = Object.fromEntries(
   CALENDAR_COLORS.map((c) => [c.id, c.hex]),
 ) as Record<CalendarColor, string>;
+
+const WEEKDAY_PILLS = [
+  { day: 0, short: "S", label: "Sunday" },
+  { day: 1, short: "M", label: "Monday" },
+  { day: 2, short: "T", label: "Tuesday" },
+  { day: 3, short: "W", label: "Wednesday" },
+  { day: 4, short: "T", label: "Thursday" },
+  { day: 5, short: "F", label: "Friday" },
+  { day: 6, short: "S", label: "Saturday" },
+] as const;
+
+type RepeatPreset =
+  | "none"
+  | "daily"
+  | "weekly"
+  | "monthly-day"
+  | "monthly-weekday"
+  | "yearly"
+  | "weekdays"
+  | "custom";
+
+function recurrencePreset(rec?: CalendarRecurrence | null): RepeatPreset {
+  if (!rec) return "none";
+  if ((rec.interval ?? 1) > 1 || rec.until || rec.count) return "custom";
+  if (rec.freq === "daily") return "daily";
+  if (rec.freq === "yearly") return "yearly";
+  if (rec.freq === "monthly") {
+    return rec.monthBy === "weekday" ? "monthly-weekday" : "monthly-day";
+  }
+  const wds = rec.weekdays ?? [];
+  if (wds.length === 5 && [1, 2, 3, 4, 5].every((d) => wds.includes(d))) {
+    return "weekdays";
+  }
+  if (wds.length <= 1) return "weekly";
+  return "custom";
+}
+
+function defaultWeekday(day: string): number {
+  return new Date(day + "T12:00:00Z").getUTCDay();
+}
+
+function formatMonthDayLabel(day: string): string {
+  return new Date(day + "T12:00:00Z").toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function formatWeekdayFull(day: string): string {
+  return new Date(day + "T12:00:00Z").toLocaleDateString("en-US", {
+    weekday: "long",
+    timeZone: "UTC",
+  });
+}
 
 function emptyEvent(
   day: string,
@@ -331,6 +394,13 @@ export default function CalendarPage() {
     dir: 0,
   });
   const [draft, setDraft] = useState<CalendarEvent | null>(null);
+  const [editingSeries, setEditingSeries] = useState<{
+    master: CalendarEvent;
+    occDay: string;
+  } | null>(null);
+  const [moreOptions, setMoreOptions] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<"save" | "delete" | null>(null);
+  const [customRecurrence, setCustomRecurrence] = useState<CalendarRecurrence | null>(null);
   const [pendingSaves, setPendingSaves] = useState<Record<number, CalendarEvent>>(
     {},
   );
@@ -385,10 +455,18 @@ export default function CalendarPage() {
     [items, pendingSaves],
   );
 
+  const weekEvents = useMemo(
+    () =>
+      days.length
+        ? expandRecurringEvents(events, days[0], days[days.length - 1])
+        : events,
+    [days, events],
+  );
+
   const effectiveEvents = useMemo(() => {
-    if (!draggingEvent) return events;
-    return events.map((ev) =>
-      ev.id === draggingEvent.event.id
+    if (!draggingEvent) return weekEvents;
+    return weekEvents.map((ev) =>
+      ev.id === draggingEvent.event.id && ev.day === draggingEvent.origDay
         ? {
             ...ev,
             day: draggingEvent.curDay,
@@ -398,7 +476,67 @@ export default function CalendarPage() {
           }
         : ev,
     );
-  }, [draggingEvent, events]);
+  }, [draggingEvent, weekEvents]);
+
+  const openEditor = useCallback(
+    (ev: CalendarEvent) => {
+      const master = events.find((item) => item.id === ev.id) ?? ev;
+      setDraft({ ...ev });
+      setEditingSeries(master.recurrence ? { master, occDay: ev.day } : null);
+      setMoreOptions(false);
+      setConfirmAction(null);
+      setCustomRecurrence(null);
+    },
+    [events],
+  );
+
+  const persistEvent = useCallback(
+    (nextEv: CalendarEvent) => {
+      if (nextEv.id > 0) {
+        setPendingSaves((prev) => ({ ...prev, [nextEv.id]: nextEv }));
+      }
+      save.mutate(
+        { item: writeCalendarEvent(nextEv) },
+        {
+          onSettled: () => {
+            if (nextEv.id > 0) {
+              setPendingSaves((prev) => {
+                if (!(nextEv.id in prev)) return prev;
+                const copy = { ...prev };
+                delete copy[nextEv.id];
+                return copy;
+              });
+            }
+          },
+        },
+      );
+    },
+    [save],
+  );
+
+  const skipAndMaybeDetach = useCallback(
+    (master: CalendarEvent, occDay: string, detached?: CalendarEvent) => {
+      if (!master.recurrence) return;
+      const exdates = Array.from(
+        new Set([...(master.recurrence.exdates ?? []), occDay]),
+      ).sort();
+      persistEvent({
+        ...master,
+        recurrence: { ...master.recurrence, exdates },
+      });
+      if (detached) {
+        save.mutate({
+          item: writeCalendarEvent({
+            ...detached,
+            id: -Date.now(),
+            recurrence: null,
+            seriesDay: undefined,
+          }),
+        });
+      }
+    },
+    [persistEvent, save],
+  );
 
   const allDayLayout = useMemo(
     () => layoutAllDayWeek(effectiveEvents, days),
@@ -665,9 +803,15 @@ export default function CalendarPage() {
         if (c.kind === "allday") {
           const day = c.originDay <= c.curDay ? c.originDay : c.curDay;
           const endDay = c.originDay <= c.curDay ? c.curDay : c.originDay;
+          setEditingSeries(null);
+          setMoreOptions(false);
+          setConfirmAction(null);
           setDraft(emptyEvent(day, "00:00", "24:00", endDay, true));
         } else {
           const box = resolveTimedCreation(c);
+          setEditingSeries(null);
+          setMoreOptions(false);
+          setConfirmAction(null);
           setDraft(
             emptyEvent(
               box.day,
@@ -687,7 +831,7 @@ export default function CalendarPage() {
 
       if (!d.moved) {
         setDraggingEvent(null);
-        setDraft(d.event);
+        openEditor(d.event);
         return;
       }
 
@@ -703,21 +847,15 @@ export default function CalendarPage() {
           : minutesToTime(d.curEndMin),
       };
 
-      setPendingSaves((prev) => ({ ...prev, [updated.id]: updated }));
       setDraggingEvent(null);
-      save.mutate(
-        { item: writeCalendarEvent(updated) },
-        {
-          onSettled: () => {
-            setPendingSaves((prev) => {
-              if (!(updated.id in prev)) return prev;
-              const next = { ...prev };
-              delete next[updated.id];
-              return next;
-            });
-          },
-        },
-      );
+      if (d.event.recurrence) {
+        const master = events.find((item) => item.id === d.event.id);
+        if (master?.recurrence) {
+          skipAndMaybeDetach(master, d.origDay, updated);
+          return;
+        }
+      }
+      persistEvent(updated);
     };
 
     const onCancel = () => {
@@ -738,7 +876,7 @@ export default function CalendarPage() {
       window.removeEventListener("pointerup", finishDrag);
       window.removeEventListener("pointercancel", onCancel);
     };
-  }, [applyDragPointer, gutterWidth, isDraggingAny, save]);
+  }, [applyDragPointer, events, gutterWidth, isDraggingAny, openEditor, persistEvent, save, skipAndMaybeDetach]);
 
   function startTimedCreate(day: string, e: ReactPointerEvent<HTMLDivElement>) {
     if (e.button !== 0 || e.target !== e.currentTarget) return;
@@ -808,34 +946,71 @@ export default function CalendarPage() {
     setDraggingEvent(next);
   }
 
-  function submitDraft(e: FormEvent) {
-    e.preventDefault();
+  function saveDraftAll() {
     if (!draft?.title.trim()) return;
+    if (editingSeries) {
+      const { master, occDay } = editingSeries;
+      const dayShift = diffDaysISO(occDay, draft.day);
+      const spanDays = Math.max(0, diffDaysISO(draft.day, effectiveEndDay(draft)));
+      const nextMasterDay = addDaysISO(master.day, dayShift);
+      const nextExdates =
+        dayShift === 0
+          ? master.recurrence?.exdates
+          : master.recurrence?.exdates?.map((d) => addDaysISO(d, dayShift));
+      const updatedMaster: CalendarEvent = {
+        ...draft,
+        id: master.id,
+        day: nextMasterDay,
+        endDay: addDaysISO(nextMasterDay, spanDays),
+        recurrence: draft.recurrence
+          ? {
+              ...draft.recurrence,
+              ...(nextExdates?.length ? { exdates: nextExdates } : {}),
+            }
+          : null,
+        seriesDay: undefined,
+      };
+      setDraft(null);
+      setEditingSeries(null);
+      persistEvent(updatedMaster);
+      return;
+    }
     const savedDraft: CalendarEvent = {
       ...draft,
       endDay: effectiveEndDay(draft),
     };
-    if (savedDraft.id > 0) {
-      setPendingSaves((prev) => ({ ...prev, [savedDraft.id]: savedDraft }));
-    }
     setDraft(null);
-    save.mutate(
-      { item: writeCalendarEvent(savedDraft) },
-      {
-        onSettled: () => {
-          if (savedDraft.id > 0) {
-            setPendingSaves((prev) => {
-              if (!(savedDraft.id in prev)) return prev;
-              const next = { ...prev };
-              delete next[savedDraft.id];
-              return next;
-            });
-          }
-        },
-        onError: () => {
-          setDraft(savedDraft);
-        },
-      },
+    setEditingSeries(null);
+    persistEvent(savedDraft);
+  }
+
+  function submitDraft(e: FormEvent) {
+    e.preventDefault();
+    if (!draft?.title.trim()) return;
+    if (editingSeries) {
+      setConfirmAction("save");
+      return;
+    }
+    saveDraftAll();
+  }
+
+  function closeEditor() {
+    setDraft(null);
+    setEditingSeries(null);
+    setMoreOptions(false);
+    setConfirmAction(null);
+    setCustomRecurrence(null);
+  }
+
+  function openCustomModal(target: CalendarEvent) {
+    setCustomRecurrence(
+      target.recurrence
+        ? { ...target.recurrence }
+        : {
+            freq: "weekly",
+            interval: 1,
+            weekdays: [defaultWeekday(target.day)],
+          },
     );
   }
 
@@ -925,7 +1100,12 @@ export default function CalendarPage() {
         <button
           type="button"
           className="hb-primary"
-          onClick={() => setDraft(emptyEvent(today))}
+          onClick={() => {
+            setEditingSeries(null);
+            setMoreOptions(false);
+            setConfirmAction(null);
+            setDraft(emptyEvent(today));
+          }}
         >
           <Plus size={16} />
           New event
@@ -991,7 +1171,7 @@ export default function CalendarPage() {
                   <div className={s.allDaySpans}>
                     {allDayLayout.spans.map((span) => (
                       <button
-                        key={span.event.id}
+                        key={`${span.event.id}-${span.event.day}-${span.startCol}`}
                         type="button"
                         className={s.allDayChip}
                         data-cont-left={span.continuesLeft}
@@ -1012,10 +1192,13 @@ export default function CalendarPage() {
                         onKeyDown={(e) => {
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
-                            setDraft(span.event);
+                            openEditor(span.event);
                           }
                         }}
                       >
+                        {span.event.recurrence && (
+                          <Repeat size={10} className={s.repeatChipIcon} aria-hidden="true" />
+                        )}
                         {span.event.title}
                       </button>
                     ))}
@@ -1156,7 +1339,7 @@ export default function CalendarPage() {
                               : `Starts ${formatShortTime(ev.startTime)}`;
                           return (
                             <div
-                              key={`${ev.id}-${day}`}
+                              key={`${ev.id}-${ev.day}-${day}`}
                               role="button"
                               tabIndex={0}
                               data-dragging={isDrag}
@@ -1177,7 +1360,7 @@ export default function CalendarPage() {
                               onKeyDown={(e) => {
                                 if (e.key === "Enter" || e.key === " ") {
                                   e.preventDefault();
-                                  setDraft(ev);
+                                  openEditor(ev);
                                 }
                               }}
                             >
@@ -1185,6 +1368,13 @@ export default function CalendarPage() {
                                 {segmentRole === "end" && height >= 20
                                   ? `${ev.title} (until ${formatShortTime(ev.endTime)})`
                                   : ev.title}
+                                {ev.recurrence && (
+                                  <Repeat
+                                    size={10}
+                                    className={s.repeatInlineIcon}
+                                    aria-label={formatRecurrenceSummary(ev.recurrence)}
+                                  />
+                                )}
                               </span>
                               {showTime && (
                                 <span className={s.eventTime}>
@@ -1216,9 +1406,173 @@ export default function CalendarPage() {
       {draft && (
         <Modal
           title={draft.id > 0 ? "Edit event" : "New event"}
-          close={() => setDraft(null)}
+          wide={moreOptions}
+          close={closeEditor}
+          actions={
+            <div className={s.modalHeaderActions}>
+              {draft.id > 0 && (
+                <div className={s.deleteControl}>
+                  <div
+                    className={s.deletePill}
+                    data-armed={confirmAction === "delete" || undefined}
+                  >
+                    <AnimatePresence initial={false}>
+                      {confirmAction === "delete" && (
+                        <motion.div
+                          key="delete-lead"
+                          className={s.deletePillLead}
+                          initial={{ width: 0, opacity: 0 }}
+                          animate={{ width: "auto", opacity: 1 }}
+                          exit={{ width: 0, opacity: 0 }}
+                          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                        >
+                          <div className={s.deletePillLeadInner}>
+                            <span className={s.deletePrompt}>Delete?</span>
+                            {editingSeries ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className={s.slideBtn}
+                                  data-tip="Only this event"
+                                  disabled={save.isPending}
+                                  onClick={() => {
+                                    const { master, occDay } = editingSeries;
+                                    closeEditor();
+                                    skipAndMaybeDetach(master, occDay);
+                                  }}
+                                >
+                                  This
+                                </button>
+                                <button
+                                  type="button"
+                                  className={s.slideDangerBtn}
+                                  data-tip="All events in series"
+                                  disabled={save.isPending}
+                                  onClick={() => {
+                                    const { master } = editingSeries;
+                                    save.mutate(
+                                      { item: writeCalendarEvent(master), remove: true },
+                                      { onSuccess: closeEditor },
+                                    );
+                                  }}
+                                >
+                                  All
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                className={s.pillCheckBtn}
+                                aria-label="Confirm delete"
+                                data-tip="Confirm delete"
+                                disabled={save.isPending}
+                                onClick={() => {
+                                  save.mutate(
+                                    { item: writeCalendarEvent(draft), remove: true },
+                                    { onSuccess: closeEditor },
+                                  );
+                                }}
+                              >
+                                <Check size={12} />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className={s.pillCancelBtn}
+                              aria-label="Cancel delete"
+                              data-tip="Cancel"
+                              onClick={() => setConfirmAction(null)}
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                    <button
+                      type="button"
+                      className={s.deleteTrigger}
+                      aria-label={confirmAction === "delete" ? "Cancel delete" : "Delete event"}
+                      data-tip={confirmAction === "delete" ? "Cancel delete" : "Delete event"}
+                      disabled={save.isPending}
+                      onClick={() =>
+                        setConfirmAction((prev) => (prev === "delete" ? null : "delete"))
+                      }
+                    >
+                      <Trash2 />
+                    </button>
+                  </div>
+                </div>
+              )}
+              <button
+                type="submit"
+                form="calendar-event-form"
+                className={`hb-icon ${s.modalSaveBtn}`}
+                aria-label="Save event"
+                data-tip="Save event"
+                disabled={save.isPending || !draft.title.trim()}
+              >
+                <Check />
+              </button>
+            </div>
+          }
         >
-          <form className="hb-form" onSubmit={submitDraft}>
+          <form id="calendar-event-form" className="hb-form" onSubmit={submitDraft}>
+            <AnimatePresence initial={false}>
+              {confirmAction === "save" && editingSeries && (
+                <motion.div
+                  key="save-series-confirm"
+                  className={s.confirmBar}
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.14, ease: "easeOut" }}
+                >
+                  <span>Save changes to:</span>
+                  <div className={s.confirmBtns}>
+                    <button
+                      type="button"
+                      className="hb-secondary"
+                      disabled={save.isPending}
+                      onClick={() => {
+                        const detached: CalendarEvent = {
+                          ...draft,
+                          endDay: effectiveEndDay(draft),
+                          recurrence: null,
+                        };
+                        closeEditor();
+                        skipAndMaybeDetach(
+                          editingSeries.master,
+                          editingSeries.occDay,
+                          detached,
+                        );
+                      }}
+                    >
+                      This event
+                    </button>
+                    <button
+                      type="button"
+                      className="hb-primary"
+                      disabled={save.isPending}
+                      onClick={() => {
+                        setConfirmAction(null);
+                        saveDraftAll();
+                      }}
+                    >
+                      All events
+                    </button>
+                    <button
+                      type="button"
+                      className="hb-secondary"
+                      onClick={() => setConfirmAction(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
             <label>
               Title
               <input
@@ -1230,180 +1584,533 @@ export default function CalendarPage() {
                 onChange={(e) => setDraft({ ...draft, title: e.target.value })}
               />
             </label>
-            <div className={s.formRow}>
-              <label>
-                Start date
-                <input
-                  required
-                  type="date"
-                  value={draft.day}
-                  onChange={(e) => {
-                    const nextDay = e.target.value;
-                    const curEnd = effectiveEndDay(draft);
-                    setDraft({
-                      ...draft,
-                      day: nextDay,
-                      endDay: curEnd < nextDay ? nextDay : curEnd,
-                    });
-                  }}
-                />
-              </label>
-              <label>
-                End date
-                <input
-                  required
-                  type="date"
-                  min={draft.day}
-                  value={draftEndDay}
-                  onChange={(e) => {
-                    const nextEndRaw = e.target.value;
-                    const nextEnd = nextEndRaw < draft.day ? draft.day : nextEndRaw;
-                    const fixedEndTime =
-                      nextEnd === draft.day &&
-                      timeToMinutes(draft.endTime) <= draftStartMin
-                        ? addMinutesToTime(draft.startTime, 60)
-                        : draft.endTime;
-                    setDraft({
-                      ...draft,
-                      endDay: nextEnd,
-                      endTime: fixedEndTime,
-                    });
-                  }}
-                />
-              </label>
-            </div>
-            <div>
-              <div
-                className={s.checkRow}
-                onClick={() => setDraft({ ...draft, allDay: !draft.allDay })}
-              >
-                <span>All-day event</span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={draft.allDay}
-                  aria-label="All-day event"
-                  className={s.allDaySwitch}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setDraft({ ...draft, allDay: !draft.allDay });
-                  }}
-                >
-                  <motion.span
-                    className={s.allDayThumb}
-                    animate={{ x: draft.allDay ? 17 : 0 }}
-                    transition={{ type: "spring", stiffness: 520, damping: 32 }}
-                  />
-                </button>
-              </div>
-              <AnimatePresence initial={false}>
-                {!draft.allDay && (
-                  <motion.div
-                    key="timed-row"
-                    initial={{ opacity: 0, height: 0, overflow: "hidden" }}
-                    animate={{
-                      opacity: 1,
-                      height: "auto",
-                      transitionEnd: { overflow: "visible" },
-                    }}
-                    exit={{ opacity: 0, height: 0, overflow: "hidden" }}
-                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            <div className={moreOptions ? s.expandedGrid : s.compactStack}>
+              <div className={s.modalCol}>
+                <div className={s.formRow}>
+                  <label>
+                    Start date
+                    <input
+                      required
+                      type="date"
+                      value={draft.day}
+                      onChange={(e) => {
+                        const nextDay = e.target.value;
+                        const curEnd = effectiveEndDay(draft);
+                        setDraft({
+                          ...draft,
+                          day: nextDay,
+                          endDay: curEnd < nextDay ? nextDay : curEnd,
+                        });
+                      }}
+                    />
+                  </label>
+                  <label>
+                    End date
+                    <input
+                      required
+                      type="date"
+                      min={draft.day}
+                      value={draftEndDay}
+                      onChange={(e) => {
+                        const nextEndRaw = e.target.value;
+                        const nextEnd = nextEndRaw < draft.day ? draft.day : nextEndRaw;
+                        const fixedEndTime =
+                          nextEnd === draft.day &&
+                          timeToMinutes(draft.endTime) <= draftStartMin
+                            ? addMinutesToTime(draft.startTime, 60)
+                            : draft.endTime;
+                        setDraft({
+                          ...draft,
+                          endDay: nextEnd,
+                          endTime: fixedEndTime,
+                        });
+                      }}
+                    />
+                  </label>
+                </div>
+
+                {moreOptions && (
+                  <div
+                    className={s.checkRow}
+                    onClick={() => setDraft({ ...draft, allDay: !draft.allDay })}
                   >
-                    <div className={s.formRow} style={{ paddingTop: 14 }}>
-                      <TimeSelect
-                        label="Start time"
-                        value={draft.startTime}
-                        maxMinutes={23 * 60 + 59}
-                        onChange={(nextStart) => {
-                          const nextEnd =
-                            draftSameDay &&
-                            timeToMinutes(draft.endTime) <=
-                              timeToMinutes(nextStart)
-                              ? addMinutesToTime(nextStart, 60)
-                              : draft.endTime;
-                          setDraft({
-                            ...draft,
-                            startTime: nextStart,
-                            endTime: nextEnd,
+                    <span>All-day event</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={draft.allDay}
+                      aria-label="All-day event"
+                      className={s.allDaySwitch}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDraft({ ...draft, allDay: !draft.allDay });
+                      }}
+                    >
+                      <motion.span
+                        className={s.allDayThumb}
+                        animate={{ x: draft.allDay ? 17 : 0 }}
+                        transition={{ type: "spring", stiffness: 520, damping: 32 }}
+                      />
+                    </button>
+                  </div>
+                )}
+
+                <AnimatePresence initial={false}>
+                  {!draft.allDay && (
+                    <motion.div
+                      key="timed-row"
+                      initial={{ opacity: 0, height: 0, overflow: "hidden" }}
+                      animate={{
+                        opacity: 1,
+                        height: "auto",
+                        transitionEnd: { overflow: "visible" },
+                      }}
+                      exit={{ opacity: 0, height: 0, overflow: "hidden" }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                    >
+                      <div className={s.formRow}>
+                        <TimeSelect
+                          label="Start time"
+                          value={draft.startTime}
+                          maxMinutes={23 * 60 + 59}
+                          onChange={(nextStart) => {
+                            const nextEnd =
+                              draftSameDay &&
+                              timeToMinutes(draft.endTime) <=
+                                timeToMinutes(nextStart)
+                                ? addMinutesToTime(nextStart, 60)
+                                : draft.endTime;
+                            setDraft({
+                              ...draft,
+                              startTime: nextStart,
+                              endTime: nextEnd,
+                            });
+                          }}
+                        />
+                        <TimeSelect
+                          label="End time"
+                          value={draft.endTime}
+                          minMinutes={draftSameDay ? draftStartMin + 1 : 0}
+                          maxMinutes={24 * 60}
+                          allowMidnight24
+                          durationFromMin={
+                            draftSameDay ? draftStartMin : undefined
+                          }
+                          onChange={(nextEnd) =>
+                            setDraft({ ...draft, endTime: nextEnd })
+                          }
+                        />
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {moreOptions && (
+                  <div className={s.repeatBlock}>
+                    <label>
+                      Repeat
+                      <select
+                        value={
+                          recurrencePreset(draft.recurrence) === "custom"
+                            ? "custom-active"
+                            : recurrencePreset(draft.recurrence)
+                        }
+                        onChange={(e) => {
+                          const preset = e.target.value as RepeatPreset | "custom-active";
+                          if (preset === "none") {
+                            setDraft({ ...draft, recurrence: null });
+                            return;
+                          }
+                          const ex = draft.recurrence?.exdates;
+                          if (preset === "daily") {
+                            setDraft({
+                              ...draft,
+                              recurrence: { freq: "daily", ...(ex ? { exdates: ex } : {}) },
+                            });
+                          } else if (preset === "weekly") {
+                            setDraft({
+                              ...draft,
+                              recurrence: {
+                                freq: "weekly",
+                                weekdays: [defaultWeekday(draft.day)],
+                                ...(ex ? { exdates: ex } : {}),
+                              },
+                            });
+                          } else if (preset === "weekdays") {
+                            setDraft({
+                              ...draft,
+                              recurrence: {
+                                freq: "weekly",
+                                weekdays: [1, 2, 3, 4, 5],
+                                ...(ex ? { exdates: ex } : {}),
+                              },
+                            });
+                          } else if (preset === "monthly-day") {
+                            setDraft({
+                              ...draft,
+                              recurrence: {
+                                freq: "monthly",
+                                monthBy: "day",
+                                ...(ex ? { exdates: ex } : {}),
+                              },
+                            });
+                          } else if (preset === "monthly-weekday") {
+                            setDraft({
+                              ...draft,
+                              recurrence: {
+                                freq: "monthly",
+                                monthBy: "weekday",
+                                ...(ex ? { exdates: ex } : {}),
+                              },
+                            });
+                          } else if (preset === "yearly") {
+                            setDraft({
+                              ...draft,
+                              recurrence: { freq: "yearly", ...(ex ? { exdates: ex } : {}) },
+                            });
+                          } else if (preset === "custom") {
+                            openCustomModal(draft);
+                          }
+                        }}
+                      >
+                        <option value="none">Does not repeat</option>
+                        <option value="daily">Daily</option>
+                        <option value="weekly">
+                          Weekly on {formatWeekdayFull(draft.day)}
+                        </option>
+                        <option value="monthly-day">
+                          Monthly on day {Number(draft.day.slice(8, 10))}
+                        </option>
+                        <option value="monthly-weekday">
+                          {formatMonthlyWeekdayLabel(draft.day)}
+                        </option>
+                        <option value="yearly">
+                          Annually on {formatMonthDayLabel(draft.day)}
+                        </option>
+                        <option value="weekdays">
+                          Every weekday (Monday to Friday)
+                        </option>
+                        {recurrencePreset(draft.recurrence) === "custom" && draft.recurrence && (
+                          <option value="custom-active">
+                            {formatRecurrenceSummary(draft.recurrence)}
+                          </option>
+                        )}
+                        <option value="custom">Custom…</option>
+                      </select>
+                    </label>
+                    {draft.recurrence && (
+                      <button
+                        type="button"
+                        className={s.customizeLink}
+                        onClick={() => openCustomModal(draft)}
+                      >
+                        <Repeat size={13} />
+                        <span>
+                          {formatRecurrenceSummary(draft.recurrence)}
+                          {draft.recurrence.until
+                            ? ` · until ${draft.recurrence.until}`
+                            : draft.recurrence.count
+                              ? ` · ${draft.recurrence.count} times`
+                              : ""}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className={s.colorRow} role="group" aria-label="Event color">
+                  {CALENDAR_COLORS.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className={s.colorDot}
+                      style={{ backgroundColor: c.hex }}
+                      aria-label={c.label}
+                      aria-pressed={draft.color === c.id}
+                      onClick={() => setDraft({ ...draft, color: c.id })}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className={s.modalCol}>
+                <label>
+                  Location
+                  <input
+                    maxLength={240}
+                    placeholder="Optional location or link"
+                    value={draft.location}
+                    onChange={(e) =>
+                      setDraft({ ...draft, location: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Notes
+                  <textarea
+                    rows={moreOptions ? 7 : 2}
+                    maxLength={20000}
+                    value={draft.notes}
+                    onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className={`hb-secondary ${s.moreOptionsBtn}`}
+              aria-expanded={moreOptions}
+              onClick={() => setMoreOptions((v) => !v)}
+            >
+              <SlidersHorizontal size={15} />
+              <span>
+                {moreOptions
+                  ? "Less options"
+                  : draft.allDay || draft.recurrence
+                    ? `More options · ${[
+                        draft.allDay ? "All-day" : "",
+                        draft.recurrence ? formatRecurrenceSummary(draft.recurrence) : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}`
+                    : "More options"}
+              </span>
+            </button>
+          </form>
+        </Modal>
+      )}
+
+      {draft && customRecurrence && (
+        <Modal
+          title="Custom recurrence"
+          close={() => setCustomRecurrence(null)}
+        >
+          <div className="hb-form">
+            <div className={s.repeatEveryRow}>
+              <span className={s.repeatInlineLabel}>Repeat every</span>
+              <input
+                type="number"
+                min={1}
+                max={99}
+                aria-label="Repeat interval"
+                className={s.intervalInput}
+                value={customRecurrence.interval ?? 1}
+                onChange={(e) => {
+                  const n = clamp(Number(e.target.value) || 1, 1, 99);
+                  setCustomRecurrence({ ...customRecurrence, interval: n });
+                }}
+              />
+              <select
+                aria-label="Repeat unit"
+                className={s.unitSelect}
+                value={customRecurrence.freq}
+                onChange={(e) => {
+                  const freq = e.target.value as CalendarRecurrence["freq"];
+                  setCustomRecurrence({
+                    ...customRecurrence,
+                    freq,
+                    weekdays:
+                      freq === "weekly"
+                        ? customRecurrence.weekdays?.length
+                          ? customRecurrence.weekdays
+                          : [defaultWeekday(draft.day)]
+                        : undefined,
+                    monthBy: freq === "monthly" ? customRecurrence.monthBy ?? "day" : undefined,
+                  });
+                }}
+              >
+                {(["daily", "weekly", "monthly", "yearly"] as const).map((unit) => {
+                  const plural = (customRecurrence.interval ?? 1) > 1;
+                  const label =
+                    unit === "daily"
+                      ? plural ? "days" : "day"
+                      : unit === "weekly"
+                        ? plural ? "weeks" : "week"
+                        : unit === "monthly"
+                          ? plural ? "months" : "month"
+                          : plural ? "years" : "year";
+                  return (
+                    <option key={unit} value={unit}>
+                      {label}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            {customRecurrence.freq === "weekly" && (
+              <div>
+                <span className={s.repeatSubLabel}>Repeat on</span>
+                <div
+                  className={s.weekdayRow}
+                  role="group"
+                  aria-label="Repeat on weekdays"
+                >
+                  {WEEKDAY_PILLS.map((wd) => {
+                    const selected = (
+                      customRecurrence.weekdays?.length
+                        ? customRecurrence.weekdays
+                        : [defaultWeekday(draft.day)]
+                    ).includes(wd.day);
+                    return (
+                      <button
+                        key={wd.day}
+                        type="button"
+                        aria-label={wd.label}
+                        aria-pressed={selected}
+                        className={s.weekdayBtn}
+                        onClick={() => {
+                          const cur = customRecurrence.weekdays?.length
+                            ? customRecurrence.weekdays
+                            : [defaultWeekday(draft.day)];
+                          const next = selected
+                            ? cur.filter((d) => d !== wd.day)
+                            : [...cur, wd.day].sort((a, b) => a - b);
+                          if (!next.length) return;
+                          setCustomRecurrence({
+                            ...customRecurrence,
+                            weekdays: next,
                           });
                         }}
-                      />
-                      <TimeSelect
-                        label="End time"
-                        value={draft.endTime}
-                        minMinutes={draftSameDay ? draftStartMin + 1 : 0}
-                        maxMinutes={24 * 60}
-                        allowMidnight24
-                        durationFromMin={
-                          draftSameDay ? draftStartMin : undefined
-                        }
-                        onChange={(nextEnd) =>
-                          setDraft({ ...draft, endTime: nextEnd })
-                        }
-                      />
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-            <div className={s.colorRow} role="group" aria-label="Event color">
-              {CALENDAR_COLORS.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={s.colorDot}
-                  style={{ backgroundColor: c.hex }}
-                  aria-label={c.label}
-                  aria-pressed={draft.color === c.id}
-                  onClick={() => setDraft({ ...draft, color: c.id })}
+                      >
+                        {wd.short}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {customRecurrence.freq === "monthly" && (
+              <div className={s.endsGroup} role="radiogroup" aria-label="Monthly pattern">
+                <span className={s.repeatSubLabel}>Monthly pattern</span>
+                <label className={s.radioOption}>
+                  <input
+                    type="radio"
+                    name="customMonthBy"
+                    checked={(customRecurrence.monthBy ?? "day") === "day"}
+                    onChange={() =>
+                      setCustomRecurrence({ ...customRecurrence, monthBy: "day" })
+                    }
+                  />
+                  <span>Monthly on day {Number(draft.day.slice(8, 10))}</span>
+                </label>
+                <label className={s.radioOption}>
+                  <input
+                    type="radio"
+                    name="customMonthBy"
+                    checked={customRecurrence.monthBy === "weekday"}
+                    onChange={() =>
+                      setCustomRecurrence({ ...customRecurrence, monthBy: "weekday" })
+                    }
+                  />
+                  <span>{formatMonthlyWeekdayLabel(draft.day)}</span>
+                </label>
+              </div>
+            )}
+
+            <div className={s.endsGroup} role="radiogroup" aria-label="Ends">
+              <span className={s.repeatSubLabel}>Ends</span>
+              <label className={s.radioOption}>
+                <input
+                  type="radio"
+                  name="customRepeatEnds"
+                  checked={!customRecurrence.until && !customRecurrence.count}
+                  onChange={() =>
+                    setCustomRecurrence({
+                      ...customRecurrence,
+                      until: undefined,
+                      count: undefined,
+                    })
+                  }
                 />
-              ))}
+                <span>Never</span>
+              </label>
+              <label className={s.radioOption}>
+                <input
+                  type="radio"
+                  name="customRepeatEnds"
+                  checked={Boolean(customRecurrence.until)}
+                  onChange={() =>
+                    setCustomRecurrence({
+                      ...customRecurrence,
+                      until: customRecurrence.until ?? addDaysISO(draft.day, 30),
+                      count: undefined,
+                    })
+                  }
+                />
+                <span>On</span>
+                <input
+                  type="date"
+                  aria-label="End date"
+                  min={draft.day}
+                  disabled={!customRecurrence.until}
+                  className={s.endsInlineInput}
+                  value={customRecurrence.until ?? addDaysISO(draft.day, 30)}
+                  onChange={(e) =>
+                    setCustomRecurrence({
+                      ...customRecurrence,
+                      until: e.target.value || draft.day,
+                      count: undefined,
+                    })
+                  }
+                />
+              </label>
+              <label className={s.radioOption}>
+                <input
+                  type="radio"
+                  name="customRepeatEnds"
+                  checked={Boolean(customRecurrence.count)}
+                  onChange={() =>
+                    setCustomRecurrence({
+                      ...customRecurrence,
+                      count: customRecurrence.count ?? 10,
+                      until: undefined,
+                    })
+                  }
+                />
+                <span>After</span>
+                <input
+                  type="number"
+                  aria-label="Number of occurrences"
+                  min={1}
+                  max={999}
+                  disabled={!customRecurrence.count}
+                  className={s.countInput}
+                  value={customRecurrence.count ?? 10}
+                  onChange={(e) =>
+                    setCustomRecurrence({
+                      ...customRecurrence,
+                      count: clamp(Number(e.target.value) || 1, 1, 999),
+                      until: undefined,
+                    })
+                  }
+                />
+                <span>occurrences</span>
+              </label>
             </div>
-            <label>
-              Location
-              <input
-                maxLength={240}
-                placeholder="Optional location or link"
-                value={draft.location}
-                onChange={(e) =>
-                  setDraft({ ...draft, location: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              Notes
-              <textarea
-                rows={3}
-                maxLength={20000}
-                value={draft.notes}
-                onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
-              />
-            </label>
-            <button
-              className="hb-primary"
-              disabled={save.isPending || !draft.title.trim()}
-            >
-              Save event
-            </button>
-            {draft.id > 0 && (
+
+            <footer className={s.customFooter}>
               <button
                 type="button"
                 className="hb-secondary"
-                disabled={save.isPending}
+                onClick={() => setCustomRecurrence(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="hb-primary"
                 onClick={() => {
-                  if (confirm("Delete this event?")) {
-                    save.mutate(
-                      { item: writeCalendarEvent(draft), remove: true },
-                      { onSuccess: () => setDraft(null) },
-                    );
-                  }
+                  setDraft({ ...draft, recurrence: customRecurrence });
+                  setCustomRecurrence(null);
                 }}
               >
-                <Trash2 size={16} />
-                Delete event
+                Done
               </button>
-            )}
-          </form>
+            </footer>
+          </div>
         </Modal>
       )}
     </main>

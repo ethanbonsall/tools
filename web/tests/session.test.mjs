@@ -101,3 +101,44 @@ test("the browser query builder sends only same-origin requests with no tokens",
   assert.equal(requests[1].data.method, "POST");
   changeAccount(null);
 });
+
+test("username update, password change, recovery, and reset never expose tokens", async t => {
+  const seenCalls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    seenCalls.push({ url: String(url), method: options.method, body: options.body ? JSON.parse(options.body) : null });
+    if (String(url).endsWith("/user") && options.method === "GET") return Response.json(user);
+    if (String(url).endsWith("/user") && options.method === "PUT") {
+      return Response.json({ ...user, user_metadata: seenCalls.at(-1).body?.data ?? {} });
+    }
+    if (String(url).includes("token?grant_type=password")) {
+      if (seenCalls.at(-1).body?.password === "wrong-pass") {
+        return Response.json({ error: "invalid_grant" }, { status: 400 });
+      }
+      return Response.json(session);
+    }
+    if (String(url).includes("recover")) return Response.json({});
+    if (String(url).endsWith("/verify")) return Response.json(session);
+    return Response.json({});
+  });
+
+  const upd = await run({ action: "update_profile", username: "ethan" }, cookies);
+  assert.equal(upd.code, 200);
+  assert.deepEqual(upd.value, { user: { id: user.id, email: user.email, username: "ethan" } });
+
+  const badPw = await run({ action: "change_password", currentPassword: "wrong-pass", newPassword: "new-password-1" }, cookies);
+  assert.equal(badPw.code, 400);
+
+  const okPw = await run({ action: "change_password", currentPassword: "old-password", newPassword: "new-password-1" }, cookies);
+  assert.equal(okPw.code, 200);
+  assert.deepEqual(okPw.value, { ok: true });
+
+  const rec = await run({ action: "recover", email: user.email });
+  assert.equal(rec.code, 200);
+  assert.deepEqual(rec.value, { sent: true });
+
+  const reset = await run({ action: "reset_password", tokenHash: "hash-123", password: "reset-password-2" });
+  assert.equal(reset.code, 200);
+  assert.equal(reset.value.user.id, user.id);
+  assert.equal(reset.value.access_token, undefined);
+  assert.ok(reset.headers["Set-Cookie"].some((c) => c.includes("__Host-hb-access=")));
+});

@@ -380,4 +380,31 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     assert.deepEqual((await exchange()).jobs,[]);
     await db.exec("reset role");
   });
+
+  await t.test("suggestions can be submitted by any member and read/deleted only by admin", async () => {
+    const admin = "7717bda8-8ec1-4e9a-b60d-d44b11780730";
+    await db.exec(`reset role; insert into auth.users values ('${admin}')`);
+    await db.exec("set role anon");
+    await assert.rejects(rows("select * from suggestions"), { code: "42501" });
+    await assert.rejects(
+      rows(`insert into suggestions(user_id, description) values ('${first}', 'anon try')`),
+      { code: "42501" },
+    );
+
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${first}'`);
+    await rows(`insert into suggestions(user_id, description) values ('${first}', 'Add keyboard shortcuts')`);
+    await assert.rejects(
+      rows(`insert into suggestions(user_id, description) values ('${second}', 'Spoofed user')`),
+      { code: "42501" },
+    );
+    assert.deepEqual(await rows("select * from suggestions"), []);
+    assert.deepEqual(await rows("delete from suggestions returning id"), []);
+
+    await db.exec(`set request.jwt.claim.sub = '${admin}'`);
+    const all = await rows("select user_id, description from suggestions");
+    assert.deepEqual(all, [{ user_id: first, description: "Add keyboard shortcuts" }]);
+    const removed = await rows("delete from suggestions returning description");
+    assert.deepEqual(removed, [{ description: "Add keyboard shortcuts" }]);
+    await db.exec("reset role");
+  });
 });

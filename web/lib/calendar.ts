@@ -10,6 +10,18 @@ export const CALENDAR_COLORS = [
 
 export type CalendarColor = (typeof CALENDAR_COLORS)[number]["id"];
 
+export type CalendarRecurrenceFreq = "daily" | "weekly" | "monthly" | "yearly";
+
+export type CalendarRecurrence = {
+  freq: CalendarRecurrenceFreq;
+  interval?: number;
+  weekdays?: number[];
+  monthBy?: "day" | "weekday";
+  until?: string;
+  count?: number;
+  exdates?: string[];
+};
+
 export type CalendarEvent = {
   id: number;
   title: string;
@@ -21,6 +33,8 @@ export type CalendarEvent = {
   location: string;
   color: CalendarColor;
   notes: string;
+  recurrence?: CalendarRecurrence | null;
+  seriesDay?: string;
 };
 
 export type PositionedEvent = {
@@ -181,6 +195,286 @@ export function formatWeekHeading(days: string[]): string {
   return `${first.toLocaleDateString("en-US", { month: "short", year: "numeric" })} – ${last.toLocaleDateString("en-US", { month: "short", year: "numeric" })}`;
 }
 
+const RECURRENCE_FREQS = new Set<CalendarRecurrenceFreq>([
+  "daily",
+  "weekly",
+  "monthly",
+  "yearly",
+]);
+
+function isIsoDate(val: unknown): val is string {
+  return typeof val === "string" && /^\d{4}-\d{2}-\d{2}$/.test(val);
+}
+
+export function normalizeRecurrence(
+  raw: unknown,
+  startDay: string,
+): CalendarRecurrence | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (!RECURRENCE_FREQS.has(r.freq as CalendarRecurrenceFreq)) return null;
+  const freq = r.freq as CalendarRecurrenceFreq;
+  const interval =
+    typeof r.interval === "number" && Number.isFinite(r.interval)
+      ? clamp(Math.floor(r.interval), 1, 99)
+      : 1;
+  const weekdays =
+    freq === "weekly" && Array.isArray(r.weekdays)
+      ? Array.from(
+          new Set(
+            r.weekdays.filter(
+              (d): d is number => typeof d === "number" && Number.isInteger(d) && d >= 0 && d <= 6,
+            ),
+          ),
+        ).sort((a, b) => a - b)
+      : undefined;
+  const monthBy =
+    freq === "monthly" && r.monthBy === "weekday" ? "weekday" : undefined;
+  const count =
+    typeof r.count === "number" && Number.isFinite(r.count) && r.count >= 1
+      ? clamp(Math.floor(r.count), 1, 999)
+      : undefined;
+  const until =
+    !count && isIsoDate(r.until) && r.until >= startDay ? r.until : undefined;
+  const exdates = Array.isArray(r.exdates)
+    ? Array.from(new Set(r.exdates.filter(isIsoDate))).sort()
+    : undefined;
+  return {
+    freq,
+    ...(interval > 1 ? { interval } : {}),
+    ...(weekdays && weekdays.length > 0 ? { weekdays } : {}),
+    ...(monthBy ? { monthBy } : {}),
+    ...(until ? { until } : {}),
+    ...(count ? { count } : {}),
+    ...(exdates && exdates.length > 0 ? { exdates } : {}),
+  };
+}
+
+function dayOfWeekUTC(day: string): number {
+  return new Date(day + "T12:00:00Z").getUTCDay();
+}
+
+function daysInMonthUTC(year: number, month1to12: number): number {
+  return new Date(Date.UTC(year, month1to12, 0)).getUTCDate();
+}
+
+function formatYMD(year: number, month1to12: number, day: number): string {
+  return `${String(year).padStart(4, "0")}-${String(month1to12).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function monthlyWeekdayOrdinal(day: string): { weekday: number; nth: number } {
+  const [, , d] = day.split("-").map(Number);
+  const [y, m] = day.split("-").map(Number);
+  const weekday = dayOfWeekUTC(day);
+  const dim = daysInMonthUTC(y, m);
+  const rawNth = Math.ceil(d / 7);
+  const isLast = d + 7 > dim && rawNth >= 5;
+  return { weekday, nth: isLast ? -1 : rawNth };
+}
+
+function resolveNthWeekdayDom(
+  year: number,
+  month1to12: number,
+  weekday: number,
+  nth: number,
+): number | null {
+  const dim = daysInMonthUTC(year, month1to12);
+  if (nth === -1) {
+    const lastWd = new Date(Date.UTC(year, month1to12 - 1, dim)).getUTCDay();
+    return dim - ((lastWd - weekday + 7) % 7);
+  }
+  const firstWd = new Date(Date.UTC(year, month1to12 - 1, 1)).getUTCDay();
+  const dom = 1 + ((weekday - firstWd + 7) % 7) + (nth - 1) * 7;
+  return dom <= dim ? dom : null;
+}
+
+const LONG_WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
+
+const ORDINAL_LABELS: Record<number, string> = {
+  1: "first",
+  2: "second",
+  3: "third",
+  4: "fourth",
+  [-1]: "last",
+};
+
+export function formatMonthlyWeekdayLabel(day: string): string {
+  const { weekday, nth } = monthlyWeekdayOrdinal(day);
+  return `Monthly on the ${ORDINAL_LABELS[nth] ?? `${nth}th`} ${LONG_WEEKDAYS[weekday]}`;
+}
+
+export function expandRecurringEvents(
+  events: readonly CalendarEvent[],
+  rangeStart: string,
+  rangeEnd: string,
+): CalendarEvent[] {
+  const out: CalendarEvent[] = [];
+
+  for (const ev of events) {
+    if (!ev.recurrence) {
+      out.push(ev);
+      continue;
+    }
+
+    const rec = ev.recurrence;
+    const spanDays = Math.max(0, diffDaysISO(ev.day, effectiveEndDay(ev)));
+    const minOccStart = addDaysISO(rangeStart, -spanDays);
+    const maxOccStart = rec.until && rec.until < rangeEnd ? rec.until : rangeEnd;
+    if (maxOccStart < ev.day || maxOccStart < minOccStart) continue;
+
+    const ex = rec.exdates ? new Set(rec.exdates) : null;
+    const step = Math.max(1, rec.interval ?? 1);
+    const maxCount = rec.count;
+    const occDays: string[] = [];
+
+    if (rec.freq === "daily") {
+      const startK = Math.max(0, Math.ceil(diffDaysISO(ev.day, minOccStart) / step));
+      for (let k = startK; ; k++) {
+        if (maxCount !== undefined && k >= maxCount) break;
+        const occ = addDaysISO(ev.day, k * step);
+        if (occ > maxOccStart) break;
+        occDays.push(occ);
+      }
+    } else if (rec.freq === "weekly") {
+      const anchorSun = startOfWeekSunday(ev.day);
+      const targets =
+        rec.weekdays && rec.weekdays.length > 0 ? rec.weekdays : [dayOfWeekUTC(ev.day)];
+      if (maxCount !== undefined) {
+        let generated = 0;
+        for (let w = 0; generated < maxCount; w += step) {
+          const weekSun = addDaysISO(anchorSun, w * 7);
+          if (weekSun > maxOccStart) break;
+          for (const wd of targets) {
+            const occ = addDaysISO(weekSun, wd);
+            if (occ < ev.day) continue;
+            if (generated >= maxCount || occ > maxOccStart) {
+              generated = maxCount;
+              break;
+            }
+            generated++;
+            if (occ >= minOccStart) occDays.push(occ);
+          }
+        }
+      } else {
+        const minWeek = Math.max(
+          0,
+          Math.floor(diffDaysISO(anchorSun, minOccStart) / (7 * step)) * step,
+        );
+        for (let w = minWeek; ; w += step) {
+          const weekSun = addDaysISO(anchorSun, w * 7);
+          if (weekSun > maxOccStart) break;
+          for (const wd of targets) {
+            const occ = addDaysISO(weekSun, wd);
+            if (occ < ev.day || occ < minOccStart) continue;
+            if (occ > maxOccStart) continue;
+            occDays.push(occ);
+          }
+        }
+      }
+    } else if (rec.freq === "monthly") {
+      const [baseY, baseM, baseD] = ev.day.split("-").map(Number);
+      const useWeekday = rec.monthBy === "weekday";
+      const { weekday, nth } = monthlyWeekdayOrdinal(ev.day);
+      if (maxCount !== undefined) {
+        let generated = 0;
+        for (let k = 0; generated < maxCount && k < 5000; k++) {
+          const totalM = baseM - 1 + k * step;
+          const y = baseY + Math.floor(totalM / 12);
+          const m = (totalM % 12) + 1;
+          const dom = useWeekday
+            ? resolveNthWeekdayDom(y, m, weekday, nth)
+            : Math.min(baseD, daysInMonthUTC(y, m));
+          if (dom === null) continue;
+          const occ = formatYMD(y, m, dom);
+          if (occ < ev.day) continue;
+          if (occ > maxOccStart) break;
+          generated++;
+          if (occ >= minOccStart) occDays.push(occ);
+        }
+      } else {
+        const [minY, minM] = minOccStart.split("-").map(Number);
+        const monthsSince = Math.max(0, (minY - baseY) * 12 + (minM - baseM));
+        const startK = Math.max(0, Math.floor(monthsSince / step));
+        for (let k = startK; ; k++) {
+          const totalM = baseM - 1 + k * step;
+          const y = baseY + Math.floor(totalM / 12);
+          const m = (totalM % 12) + 1;
+          const dom = useWeekday
+            ? resolveNthWeekdayDom(y, m, weekday, nth)
+            : Math.min(baseD, daysInMonthUTC(y, m));
+          if (dom === null) continue;
+          const occ = formatYMD(y, m, dom);
+          if (occ > maxOccStart) break;
+          if (occ >= ev.day && occ >= minOccStart) occDays.push(occ);
+        }
+      }
+    } else if (rec.freq === "yearly") {
+      const [baseY, baseM, baseD] = ev.day.split("-").map(Number);
+      const minY = Number(minOccStart.slice(0, 4));
+      const startK =
+        maxCount !== undefined
+          ? 0
+          : Math.max(0, Math.floor((minY - baseY) / step));
+      for (let k = startK; ; k++) {
+        if (maxCount !== undefined && k >= maxCount) break;
+        const y = baseY + k * step;
+        const dom = Math.min(baseD, daysInMonthUTC(y, baseM));
+        const occ = formatYMD(y, baseM, dom);
+        if (occ > maxOccStart) break;
+        if (occ >= ev.day && occ >= minOccStart) occDays.push(occ);
+      }
+    }
+
+    for (const occDay of occDays) {
+      if (ex?.has(occDay)) continue;
+      out.push({
+        ...ev,
+        day: occDay,
+        endDay: addDaysISO(occDay, spanDays),
+        seriesDay: ev.day,
+      });
+    }
+  }
+
+  return out;
+}
+
+const SHORT_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+export function formatRecurrenceSummary(
+  recurrence?: CalendarRecurrence | null,
+): string {
+  if (!recurrence) return "Does not repeat";
+  const interval = Math.max(1, recurrence.interval ?? 1);
+  if (recurrence.freq === "daily") {
+    return interval === 1 ? "Daily" : `Every ${interval} days`;
+  }
+  if (recurrence.freq === "weekly") {
+    const base =
+      interval === 1
+        ? "Weekly"
+        : interval === 2
+          ? "Every 2 weeks"
+          : `Every ${interval} weeks`;
+    if (recurrence.weekdays && recurrence.weekdays.length > 0) {
+      return `${base} (${recurrence.weekdays.map((d) => SHORT_WEEKDAYS[d]).join(", ")})`;
+    }
+    return base;
+  }
+  if (recurrence.freq === "monthly") {
+    return interval === 1 ? "Monthly" : `Every ${interval} months`;
+  }
+  return interval === 1 ? "Yearly" : `Every ${interval} years`;
+}
+
 export function readCalendarEvent(entry: Entry): CalendarEvent {
   const startTime = (entry.starts_at ?? "09:00").slice(0, 5);
   const fallbackEnd = addMinutesToTime(startTime, 60);
@@ -195,6 +489,7 @@ export function readCalendarEvent(entry: Entry): CalendarEvent {
         location?: string;
         color?: CalendarColor;
         notes?: string;
+        recurrence?: unknown;
       };
       const color = CALENDAR_COLORS.some((c) => c.id === parsed.color)
         ? (parsed.color as CalendarColor)
@@ -208,6 +503,7 @@ export function readCalendarEvent(entry: Entry): CalendarEvent {
       const endMin = isMulti
         ? clamp(rawEnd, 0, 24 * 60)
         : Math.max(timeToMinutes(startTime) + 1, rawEnd);
+      const recurrence = normalizeRecurrence(parsed.recurrence, day);
       return {
         id: entry.id,
         title: entry.title,
@@ -219,6 +515,7 @@ export function readCalendarEvent(entry: Entry): CalendarEvent {
         location: typeof parsed.location === "string" ? parsed.location : "",
         color,
         notes: typeof parsed.notes === "string" ? parsed.notes : "",
+        ...(recurrence ? { recurrence } : {}),
       };
     } catch {
       /* Fall through to plain text */
@@ -255,6 +552,9 @@ export function writeCalendarEvent(event: CalendarEvent): Entry {
           1,
           24 * 60,
         );
+  const recurrence = event.recurrence
+    ? normalizeRecurrence(event.recurrence, event.day)
+    : null;
   const payload = {
     endDay,
     endTime: minutesToTime(endMin),
@@ -262,6 +562,7 @@ export function writeCalendarEvent(event: CalendarEvent): Entry {
     location: event.location.trim(),
     color: event.color,
     notes: event.notes,
+    ...(recurrence ? { recurrence } : {}),
   };
   return {
     id: event.id,

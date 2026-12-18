@@ -11,7 +11,7 @@ const tables = new Set([
   "career_discovery", "career_shortlists", "career_daily_resumes", "career_mail_links", "career_mail_events", "rpc/review_career_mail",
   "users", "todos", "goals", "goal_progress", "workspace_entries", "accounts", "finance_profiles", "transactions", "recurring_rules",
   "health_profiles", "health_daily_logs", "health_meals", "health_meal_items",
-  "health_exercises", "health_weight_goals", "health_events", "career_profiles", "career_applications", "rpc/move_todos",
+  "health_exercises", "health_weight_goals", "health_events", "career_profiles", "career_applications", "suggestions", "rpc/move_todos",
 ]);
 
 function cookies(res: NextApiResponse, token = "", rotation = "", seconds = 0, remaining = lifetime) {
@@ -26,12 +26,12 @@ function cookies(res: NextApiResponse, token = "", rotation = "", seconds = 0, r
   ]);
 }
 
-function auth(path: string, body?: object, token?: string) {
+function auth(path: string, body?: object, token?: string, method?: string) {
   return fetch(url + "/auth/v1/" + path, {
-    method: body ? "POST" : "GET",
+    method: method ?? (body ? "POST" : "GET"),
     headers: { apikey, "Content-Type": "application/json",
       ...(token && { Authorization: "Bearer " + token }) },
-    body: JSON.stringify(body),
+    body: body ? JSON.stringify(body) : undefined,
     redirect: "error",
     signal: AbortSignal.timeout(12000),
   });
@@ -45,7 +45,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (req.method !== "POST" || !allowed || req.headers["x-homebase"] !== "1" || !req.headers["content-type"]?.startsWith("application/json")) {
     return res.status(403).end();
   }
-  const { action, email, password, username, code } = req.body ?? {};
+  const {
+    action, email, password, username, code,
+    currentPassword, newPassword, accessToken, refreshToken, expiresIn, tokenHash,
+  } = req.body ?? {};
   let token = req.cookies[access];
   const rotation = req.cookies[refresh];
   const expired = () => {
@@ -67,6 +70,56 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (!session.access_token) return res.json({ confirmation: true });
       cookies(res, session.access_token, session.refresh_token, session.expires_in);
       return res.json({ user: { id: session.user.id, email: session.user.email } });
+    }
+    if (action === "recover" && typeof email === "string" && email.trim()) {
+      if (email.length > 320) return res.status(400).end();
+      const redirectTo = `${origin}/reset-password`;
+      const result = await auth(
+        `recover?redirect_to=${encodeURIComponent(redirectTo)}`,
+        { email: email.trim() },
+      );
+      if (!result.ok) return res.status(result.status === 429 ? 429 : 400).json({ error: true });
+      return res.json({ sent: true });
+    }
+    if (action === "reset_password") {
+      if (typeof password !== "string" || password.length < 6 || password.length > 1024) {
+        return res.status(400).json({ error: "Choose a password with at least 6 characters." });
+      }
+      let activeAccess = typeof accessToken === "string" && accessToken ? accessToken : "";
+      let activeRefresh = typeof refreshToken === "string" && refreshToken ? refreshToken : "";
+      let activeExpires = Number(expiresIn) || 3600;
+      if (!activeAccess) {
+        const hasHash = typeof tokenHash === "string" && tokenHash.length > 0 && tokenHash.length <= 512;
+        const hasOtp = typeof email === "string" && email.length <= 320 && typeof code === "string" && code.length > 0 && code.length <= 128;
+        if (!hasHash && !hasOtp) return res.status(400).json({ error: "Missing or invalid reset credentials." });
+        const verifyRes = await auth(
+          "verify",
+          hasHash
+            ? { token_hash: tokenHash, type: "recovery" }
+            : { email: email.trim(), token: code.trim(), type: "recovery" },
+        );
+        if (!verifyRes.ok) {
+          return res.status(verifyRes.status === 429 ? 429 : 400).json({ error: "Reset link or code is invalid or expired." });
+        }
+        const verified = await verifyRes.json();
+        activeAccess = verified.access_token;
+        activeRefresh = verified.refresh_token ?? "";
+        activeExpires = Number(verified.expires_in) || 3600;
+      }
+      if (!activeAccess) return res.status(400).json({ error: "Reset link or code is invalid or expired." });
+      const updateRes = await auth("user", { password }, activeAccess, "PUT");
+      if (!updateRes.ok) {
+        return res.status(updateRes.status === 429 ? 429 : 400).json({ error: "Could not update password. Request a new reset link." });
+      }
+      const updatedUser = await updateRes.json();
+      if (activeRefresh) cookies(res, activeAccess, activeRefresh, activeExpires);
+      return res.json({
+        user: {
+          id: updatedUser.id,
+          email: updatedUser.email,
+          username: typeof updatedUser.user_metadata?.username === "string" ? updatedUser.user_metadata.username : null,
+        },
+      });
     }
     if (action === "logout") cookies(res);
     if (!rotation) return expired();
@@ -94,6 +147,43 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
     if (action === "session") return res.json({ user: { id: user.id, email: user.email,
       username: typeof user.user_metadata?.username === "string" ? user.user_metadata.username : null } });
+    if (action === "recover") {
+      if (typeof user.email !== "string" || !user.email) return res.status(400).end();
+      const redirectTo = `${origin}/reset-password`;
+      const result = await auth(
+        `recover?redirect_to=${encodeURIComponent(redirectTo)}`,
+        { email: user.email },
+      );
+      if (!result.ok) return res.status(result.status === 429 ? 429 : 400).json({ error: true });
+      return res.json({ sent: true });
+    }
+    if (action === "update_profile") {
+      if (username !== null && typeof username !== "string") return res.status(400).end();
+      const clean = typeof username === "string" ? username.trim().slice(0, 100) : "";
+      const result = await auth("user", { data: { username: clean || null } }, token, "PUT");
+      if (!result.ok) return res.status(400).json({ error: true });
+      return res.json({ user: { id: user.id, email: user.email, username: clean || null } });
+    }
+    if (action === "change_password") {
+      if (typeof currentPassword !== "string" || !currentPassword || currentPassword.length > 1024 ||
+          typeof newPassword !== "string" || newPassword.length < 6 || newPassword.length > 1024) {
+        return res.status(400).json({ error: "Enter your current password and a new password of at least 6 characters." });
+      }
+      const checkRes = await auth("token?grant_type=password", { email: user.email, password: currentPassword });
+      if (!checkRes.ok) {
+        return res.status(checkRes.status === 429 ? 429 : 400).json({ error: "Current password is incorrect." });
+      }
+      const verified = await checkRes.json();
+      const freshAccess = verified.access_token || token;
+      const updateRes = await auth("user", { password: newPassword }, freshAccess, "PUT");
+      if (!updateRes.ok) {
+        return res.status(updateRes.status === 429 ? 429 : 400).json({ error: "Couldn’t update password." });
+      }
+      if (verified.access_token && verified.refresh_token) {
+        cookies(res, verified.access_token, verified.refresh_token, verified.expires_in, remaining);
+      }
+      return res.json({ ok: true });
+    }
     const { table, query, method, body, owner, prefer, single } = req.body;
     if (action !== "data" || !tables.has(table) || typeof query !== "string" ||
         !["GET","POST","PATCH","DELETE"].includes(method) || owner !== user.id) {

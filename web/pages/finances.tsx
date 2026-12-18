@@ -838,23 +838,14 @@ export default function FinancesPage() {
         </nav>
       </header>
 
-      <p className="mb-4 text-xs text-muted" role="status">
-        {plaid.isError ||
+      {(plaid.isError ||
         banks.some(
           (b) => b.status !== "ok" || b.accounts.some((a) => a.balance == null),
-        )
-          ? "Totals may be incomplete. Check Connections & CSV for bank status."
-          : banks.length
-            ? "Checked Plaid at " +
-              new Date(plaid.dataUpdatedAt).toLocaleTimeString([], {
-                hour: "numeric",
-                minute: "2-digit",
-              }) +
-              " · Updates automatically."
-            : ""}{" "}
-        USD totals exclude pending activity and identified transfers from
-        cashflow.
-      </p>
+        )) && (
+        <p className="mb-4 text-xs text-muted" role="status">
+          Totals may be incomplete. Check Connections & CSV for bank status.
+        </p>
+      )}
       <AnimatePresence mode="wait" initial={false}>
         {tab === "overview" && (
           <motion.div
@@ -993,13 +984,22 @@ export default function FinancesPage() {
                       manual balance.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    className="hb-primary"
-                    onClick={() => setTab("connections")}
-                  >
-                    Connect accounts
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className="hb-secondary"
+                      onClick={() => setManual(null)}
+                    >
+                      <Plus size={15} /> Manual account
+                    </button>
+                    <button
+                      type="button"
+                      className="hb-primary"
+                      onClick={() => setTab("connections")}
+                    >
+                      Connect accounts
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className={s.accountsGrid}>
@@ -1009,11 +1009,9 @@ export default function FinancesPage() {
                         <span className={s.accBadge}>
                           {acc.manual?.manual_kind
                             ? manualKinds[acc.manual.manual_kind]
-                            : acc.isAppleCard
-                              ? "Apple Card"
-                              : acc.kind === "bank"
-                                ? "Cash"
-                                : acc.kind}
+                            : acc.kind === "bank"
+                              ? "Cash"
+                              : acc.kind}
                         </span>
                         {acc.manual && (
                           <button
@@ -1033,9 +1031,7 @@ export default function FinancesPage() {
                       </div>
                       <div>
                         <div className={s.accName}>{acc.name}</div>
-                        <div className={s.accInst}>
-                          {acc.isAppleCard ? "Apple Card" : acc.institution}
-                        </div>
+                        <div className={s.accInst}>{acc.institution}</div>
                       </div>
                       <div className={s.accBal}>
                         {acc.balance === null ? (
@@ -1363,8 +1359,9 @@ export default function FinancesPage() {
                 </button>
               </div>
               <p className="text-muted">
-                Track student loans, other debts and cash without Plaid. Only
-                add accounts that aren’t already linked.
+                Track student loans, auto loans, mortgages, credit cards and
+                cash from institutions without Plaid. Only add accounts that
+                aren’t already linked.
               </p>
               {accounts
                 .filter((a) => a.manual_kind)

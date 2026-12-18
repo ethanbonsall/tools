@@ -6,15 +6,23 @@ import Head from "next/head";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/router";
-import { ArrowLeft, LogOut } from "lucide-react";
+import { ArrowLeft, LogOut, Trash2 } from "lucide-react";
 import { ProfileSkeleton } from "@/components/tools/Skeleton";
 import { signOut, useRequireAuth } from "@/lib/auth";
 import { useAppearance } from "@/context/themecontext";
 import { DEFAULT_APPEARANCE } from "@/lib/appearance";
 import { useProfile } from "@/lib/userCache";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { supabase } from "@/lib/supabaseClient";
+import { request, supabase } from "@/lib/supabaseClient";
+
+const ADMIN_USER_ID = "7717bda8-8ec1-4e9a-b60d-d44b11780730";
+type SuggestionRow = {
+  id: number;
+  created_at: string;
+  user_id: string;
+  description: string;
+};
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -23,19 +31,70 @@ export default function ProfilePage() {
   const client = useQueryClient();
   const profile = useProfile(user);
   const [draftName, setUsername] = useState<string>();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
+  const [suggestionText, setSuggestionText] = useState("");
+  const isAdmin = userId === ADMIN_USER_ID;
   const username = draftName ?? profile.data?.username ?? "";
+
+  const suggestionsQuery = useQuery<SuggestionRow[]>({
+    queryKey: ["admin-suggestions", userId],
+    enabled: Boolean(userId && isAdmin),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("suggestions")
+        .select("id, created_at, user_id, description")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as SuggestionRow[];
+    },
+  });
+
+  const submitSuggestion = useMutation({
+    mutationFn: async (description: string) => {
+      const { error } = await supabase
+        .from("suggestions")
+        .insert({ user_id: userId, description });
+      if (error) throw error;
+    },
+    onError: () => toast.error("Couldn’t submit suggestion. Please try again."),
+    onSuccess: () => {
+      setSuggestionText("");
+      toast.success("Suggestion sent");
+    },
+  });
+
+  const deleteSuggestion = useMutation({
+    mutationFn: async (id: number) => {
+      const { error } = await supabase.from("suggestions").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onError: () => toast.error("Couldn’t remove suggestion."),
+    onSuccess: (_, id) => {
+      client.setQueryData<SuggestionRow[]>(["admin-suggestions", userId], (rows) =>
+        rows?.filter((r) => r.id !== id),
+      );
+    },
+  });
   const ready = !!profile.data;
   const profileSave = useMutation({
     mutationFn: async (values: { username: string | null }) => {
-      const { error } = await supabase
-        .from("users")
-        .upsert({ user_id: userId, ...values }, { onConflict: "user_id" });
-      if (error) throw error;
+      const [{ error }, metaRes] = await Promise.all([
+        supabase
+          .from("users")
+          .upsert({ user_id: userId, ...values }, { onConflict: "user_id" }),
+        request({ action: "update_profile", username: values.username }),
+      ]);
+      if (error || !metaRes.ok) throw error ?? Error("Profile save failed");
     },
     onError: () => toast.error("Couldn’t save your profile. Please try again."),
     onSuccess: (_, values) => {
       client.setQueryData(["profile", userId], values);
-      toast.success("Profile saved");
+      window.dispatchEvent(new Event("hb-login"));
+      toast.success("Username saved");
     },
   });
   function saveProfile(e: FormEvent) {
@@ -44,6 +103,59 @@ export default function ProfilePage() {
       profileSave.mutate({
         username: username.trim() || null,
       });
+  }
+
+  async function savePassword(e: FormEvent) {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      toast.error("New password must be at least 6 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("New passwords do not match.");
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      const res = await request({
+        action: "change_password",
+        currentPassword,
+        newPassword,
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(body.error || "Could not update password.");
+        return;
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      toast.success("Password updated");
+    } catch {
+      toast.error("Could not update password. Please try again.");
+    } finally {
+      setChangingPassword(false);
+    }
+  }
+
+  async function sendPasswordReset() {
+    setSendingReset(true);
+    try {
+      const res = await request({ action: "recover", email: user?.email });
+      if (!res.ok) {
+        toast.error(
+          res.status === 429
+            ? "Too many reset emails sent. Wait a moment and try again."
+            : "Could not send password reset email.",
+        );
+        return;
+      }
+      toast.success("Password reset email sent");
+    } catch {
+      toast.error("Could not send password reset email.");
+    } finally {
+      setSendingReset(false);
+    }
   }
 
   async function handleSignOut() {
@@ -102,7 +214,73 @@ export default function ProfilePage() {
             disabled={profileSave.isPending || !ready}
             className="w-full rounded-full bg-mint py-2.5 text-sm font-semibold text-paper disabled:opacity-60"
           >
-            {profileSave.isPending ? "Saving…" : "Save profile"}
+            {profileSave.isPending ? "Saving…" : "Save username"}
+          </button>
+        </form>
+
+        <form onSubmit={savePassword} className="panel mt-5 space-y-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">Password</h2>
+            {user?.email && (
+              <button
+                type="button"
+                disabled={sendingReset}
+                onClick={sendPasswordReset}
+                className="text-xs text-muted hover:text-ink hover:underline disabled:opacity-50"
+              >
+                {sendingReset ? "Sending reset email…" : "Reset via email"}
+              </button>
+            )}
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
+              Current password
+            </label>
+            <input
+              type="password"
+              required
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
+            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
+                New password
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
+                Confirm new password
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
+              />
+            </div>
+          </div>
+          <button
+            type="submit"
+            disabled={changingPassword}
+            className="w-full rounded-full bg-mint py-2.5 text-sm font-semibold text-paper disabled:opacity-60"
+          >
+            {changingPassword ? "Updating…" : "Change password"}
           </button>
         </form>
         <details className="panel mt-5 space-y-5 p-5">
@@ -191,6 +369,97 @@ export default function ProfilePage() {
             </span>
           </button>
         </details>
+
+        {isAdmin ? (
+          <section className="panel mt-5 space-y-4 p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-semibold">Admin · Suggestions</h2>
+              <span className="text-xs text-muted tabular-nums">
+                {suggestionsQuery.data?.length ?? 0} total
+              </span>
+            </div>
+            {suggestionsQuery.isPending ? (
+              <p className="text-sm text-muted">Loading suggestions…</p>
+            ) : suggestionsQuery.isError ? (
+              <button
+                type="button"
+                onClick={() => suggestionsQuery.refetch()}
+                className="rounded-full border border-line px-4 py-1.5 text-xs text-muted hover:text-ink"
+              >
+                Retry loading suggestions
+              </button>
+            ) : !suggestionsQuery.data?.length ? (
+              <p className="text-sm text-muted">No suggestions yet.</p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {suggestionsQuery.data.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="whitespace-pre-wrap text-sm text-ink">
+                        {item.description}
+                      </p>
+                      <p className="text-[11px] text-muted tabular-nums">
+                        {new Date(item.created_at).toLocaleString(undefined, {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                          hour: "numeric",
+                          minute: "2-digit",
+                        })}{" "}
+                        · {item.user_id.slice(0, 8)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Delete suggestion"
+                      disabled={deleteSuggestion.isPending}
+                      onClick={() => deleteSuggestion.mutate(item.id)}
+                      className="rounded-full p-1.5 text-muted transition hover:bg-ink/5 hover:text-red-400"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const clean = suggestionText.trim();
+              if (!clean || !userId) return;
+              submitSuggestion.mutate(clean);
+            }}
+            className="panel mt-5 space-y-4 p-5"
+          >
+            <h2 className="font-semibold">Suggestions</h2>
+            <div>
+              <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
+                Description
+              </label>
+              <textarea
+                required
+                rows={3}
+                maxLength={2000}
+                placeholder="Share a suggestion or improvement…"
+                value={suggestionText}
+                onChange={(e) => setSuggestionText(e.target.value)}
+                className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={submitSuggestion.isPending || !suggestionText.trim()}
+              className="w-full rounded-full bg-mint py-2.5 text-sm font-semibold text-paper disabled:opacity-60"
+            >
+              {submitSuggestion.isPending ? "Sending…" : "Submit suggestion"}
+            </button>
+          </form>
+        )}
 
         <button
           type="button"
