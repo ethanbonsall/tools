@@ -30,6 +30,7 @@ export const section = (id: Section) => sections.find((s) => s.id === id)!;
 export type Preferences = {
   goalOrder?: number[];
   ideaOrder?: number[];
+  healthNotesVisible?: boolean;
   hidden: Section[];
   pins: Section[];
   collapsed: boolean;

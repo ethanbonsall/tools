@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { useRequireAuth } from "@/lib/auth";
 import { useToday } from "@/lib/useToday";
+import { useWorkspace } from "@/lib/workspace";
 import {
   fetchHealthSnapshot,
   healthRangeForCursor,
@@ -101,7 +102,8 @@ function DayNotes({
   onSave: (text: string) => void;
 }) {
   const [text, setText] = useState(initialNotes);
-  const [visible, setVisible] = useState(true);
+  const { healthNotesVisible = true, update: updateWorkspace } = useWorkspace();
+  const visible = healthNotesVisible;
   const lastSavedRef = useRef(initialNotes);
   const latestTextRef = useRef(initialNotes);
   const timerRef = useRef<number | null>(null);
@@ -143,7 +145,7 @@ function DayNotes({
           type="button"
           className={s.eyeBtn}
           aria-label={visible ? "Hide note" : "Show note"}
-          onClick={() => setVisible((v) => !v)}
+          onClick={() => updateWorkspace({ healthNotesVisible: !visible })}
         >
           {visible ? <Eye size={16} /> : <EyeOff size={16} />}
         </button>
