@@ -298,4 +298,34 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     assert.equal(await send([]),false);
     await db.exec("reset role");
   });
+  await t.test("daily discovery is owner-only, tickets expire and successful runs cannot replay",async()=>{
+    const key="a".repeat(72);
+    await db.exec(`reset role;
+      insert into career_discovery(user_id) values('${first}');
+      insert into career_private.discovery_requests(user_id,digest,issued_at)
+       values('${first}',encode(sha256(convert_to('${key}','UTF8')),'hex'),now()-interval '4 minutes');
+      set role anon`);
+    const exchange=async (result="null",ticket=key)=>(await rows(`select exchange_daily_discovery('${ticket}',${result}) as v`))[0].v;
+    assert.equal(await exchange(),null);
+    await assert.rejects(rows("select career_private.dispatch_discovery()"),{code:"42501"});
+    await assert.rejects(rows("select * from career_shortlists"),{code:"42501"});
+    await db.exec("reset role;update career_private.discovery_requests set issued_at=now();set role anon");
+    assert.equal(await exchange("null","b".repeat(72)),null);
+    const save=`'{"jobs":[],"errors":[],"sources":2}'`;
+    assert.equal(await exchange(save),null);
+    const context=await exchange();
+    assert.equal(context.region,"us");
+    assert.ok(!JSON.stringify(context).includes("Alice"));
+    assert.equal(await exchange(),null);
+    assert.equal(await exchange(save),true);
+    assert.equal(await exchange(save),null);
+    await db.exec(`set role authenticated; set request.jwt.claim.sub='${second}'`);
+    assert.deepEqual(await rows("select * from career_shortlists"),[]);
+    assert.deepEqual(await rows("update career_discovery set enabled=false returning user_id"),[]);
+    await db.exec(`set request.jwt.claim.sub='${first}'`);
+    assert.equal((await rows("select * from career_shortlists")).length,1);
+    await assert.rejects(rows("delete from career_shortlists"),{code:"42501"});
+    assert.equal((await rows("update career_discovery set enabled=false returning enabled"))[0].enabled,false);
+    await db.exec("reset role");
+  });
 });

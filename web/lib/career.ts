@@ -74,7 +74,7 @@ export type QaItem = {
 };
 
 export type BoardSource = {
-  kind: "greenhouse" | "lever";
+  kind: "greenhouse" | "lever" | "ashby";
   slug: string;
   label?: string;
 };
@@ -187,7 +187,7 @@ export type CareerApplication = {
 
 export type DiscoveredJob = {
   externalId: string;
-  source: "Greenhouse" | "Lever";
+  source: "Greenhouse" | "Lever" | "Ashby" | "Simplify" | "New Grad 2027";
   company: string;
   role: string;
   location: string;

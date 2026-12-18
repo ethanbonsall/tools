@@ -1,4 +1,8 @@
 import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { supabase } from "@/lib/supabaseClient";
+import { Skeleton } from "@/components/tools/Skeleton";
 import { ArrowUpRight, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import {
   formatSalary,
@@ -24,19 +28,102 @@ export function DiscoverPanel({
   onQueueJob: (job: DiscoveredJob) => Promise<void>;
   existingExternalIds: Set<string>;
 }) {
-  const [kind, setKind] = useState<"greenhouse" | "lever">("greenhouse");
+  const [kind, setKind] = useState<BoardSource["kind"]>("greenhouse");
   const [slug, setSlug] = useState("");
   const [label, setLabel] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [queuingId, setQueuingId] = useState<string | null>(null);
-  const [jobs, setJobs] = useState<DiscoveredJob[]>([]);
-  const [errors, setErrors] = useState<string[]>([]);
-  const [searched, setSearched] = useState(false);
-
+  const [day, setDay] = useState("");
+  const owner = profile.user_id;
+  const client = useQueryClient();
   const boards = profile.targeting.boards;
+  const key = ["career", owner, "daily"];
+  const config = useQuery({
+    queryKey: key,
+    enabled: !!owner,
+    refetchInterval: 60000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("career_discovery")
+        .select("enabled,last_run,last_errors,region,focus")
+        .eq("user_id", owner)
+        .maybeSingle();
+      if (error) throw error;
+      return data as {
+        enabled: boolean;
+        last_run: string | null;
+        last_errors: string[];
+        region: string;
+        focus: string;
+      } | null;
+    },
+  });
+  const dates = useQuery({
+    queryKey: [...key, "dates", config.data?.last_run],
+    enabled: !!config.data,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("career_shortlists")
+        .select("run_day")
+        .eq("user_id", owner)
+        .order("run_day", { ascending: false })
+        .limit(31);
+      if (error) throw error;
+      return data.map((row) => String(row.run_day));
+    },
+  });
+  const selected = day || dates.data?.[0];
+  const daily = useQuery({
+    queryKey: [...key, "jobs", selected],
+    enabled: !!selected,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("career_shortlists")
+        .select("created_at,sources,jobs")
+        .eq("user_id", owner)
+        .eq("run_day", selected)
+        .single();
+      if (error) throw error;
+      return data as {
+        created_at: string;
+        sources: number;
+        jobs: DiscoveredJob[];
+      };
+    },
+  });
+  const settings = useMutation({
+    mutationFn: async (
+      patch: Partial<{ region: string; enabled: boolean; focus: string }>,
+    ) => {
+      const { error } = await supabase
+        .from("career_discovery")
+        .update(patch)
+        .eq("user_id", owner);
+      if (error) throw error;
+    },
+    onMutate: async (patch) => {
+      await client.cancelQueries({ queryKey: key, exact: true });
+      const old = config.data;
+      if (old) client.setQueryData(key, { ...old, ...patch });
+      return { old };
+    },
+    onError: (_, __, ctx) => {
+      if (ctx?.old) client.setQueryData(key, ctx.old);
+      toast.error("Couldn’t save discovery settings.");
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: key, exact: true }),
+  });
+  const manual = useMutation({
+    mutationFn: () => onDiscover(boards, profile),
+    onError: () => toast.error("Couldn’t load boards."),
+  });
+  const queue = useMutation({ mutationFn: onQueueJob });
+  const jobs = manual.data?.jobs ?? daily.data?.jobs ?? [];
+  const errors = manual.data?.errors ?? config.data?.last_errors ?? [];
+  const loading = manual.isPending;
+  const searched = !!manual.data || !!daily.data;
+  const queuingId = queue.isPending ? queue.variables.externalId : null;
 
   function addBoard() {
-    const cleanSlug = slug.trim().toLowerCase();
+    const cleanSlug = slug.trim();
     if (!cleanSlug) return;
     if (boards.some((b) => b.kind === kind && b.slug === cleanSlug)) {
       setSlug("");
@@ -44,124 +131,235 @@ export function DiscoverPanel({
     }
     const next = [
       ...boards,
-      { kind, slug: cleanSlug, ...(label.trim() ? { label: label.trim() } : {}) },
+      {
+        kind,
+        slug: cleanSlug,
+        ...(label.trim() ? { label: label.trim() } : {}),
+      },
     ];
     onSaveBoards(next);
     setSlug("");
     setLabel("");
   }
 
-  async function runSearch() {
-    if (!boards.length) return;
-    setLoading(true);
-    setErrors([]);
-    try {
-      const res = await onDiscover(boards, profile);
-      setJobs(res.jobs);
-      setErrors(res.errors);
-      setSearched(true);
-    } finally {
-      setLoading(false);
-    }
-  }
-
   return (
     <div className={s.discoverLayout}>
-      <section className={"panel " + s.boardPanel}>
-        <h3>Company Boards</h3>
-        <p className={s.note} style={{ margin: 0 }}>
-          Add public Greenhouse or Lever board slugs (e.g.{" "}
-          <code>stripe</code>, <code>anthropic</code>, <code>figma</code>) to
-          source and score roles against your Experience Bank.
-        </p>
-        <div className={s.field}>
-          <label>
-            ATS Provider
-            <select
-              value={kind}
-              onChange={(e) =>
-                setKind(e.target.value as "greenhouse" | "lever")
-              }
-            >
-              <option value="greenhouse">Greenhouse</option>
-              <option value="lever">Lever</option>
-            </select>
-          </label>
-        </div>
-        <div className={s.field}>
-          <label>
-            Board slug
-            <input
-              placeholder="e.g. stripe"
-              value={slug}
-              onChange={(e) => setSlug(e.target.value)}
-            />
-          </label>
-        </div>
-        <div className={s.field}>
-          <label>
-            Display name (optional)
-            <input
-              placeholder="e.g. Stripe"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-            />
-          </label>
-        </div>
-        <button
-          type="button"
-          className="hb-secondary"
-          disabled={!slug.trim()}
-          onClick={addBoard}
-        >
-          <Plus size={15} />
-          Add board
-        </button>
+      <div className={s.jobGrid}>
+        {config.data && (
+          <section className={"panel " + s.boardPanel}>
+            <div className={s.sectionTitleRow}>
+              <h3>Daily discovery</h3>
+              <button
+                className="hb-secondary"
+                disabled={settings.isPending}
+                onClick={() =>
+                  settings.mutate({ enabled: !config.data?.enabled })
+                }
+              >
+                {config.data.enabled ? "Pause" : "Resume"}
+              </button>
+            </div>
+            <small className={s.note}>
+              {config.data.enabled ? "Every morning at 7 AM Eastern" : "Paused"}{" "}
+              · Last 24 hours
+            </small>
+            <label className={s.field}>
+              Search area
+              <select
+                value={config.data.region}
+                disabled={settings.isPending}
+                onChange={(e) => settings.mutate({ region: e.target.value })}
+              >
+                <option value="us">United States</option>
+                <option value="local_remote">
+                  Preferred cities + US remote
+                </option>
+                <option value="local">Preferred cities only</option>
+              </select>
+            </label>
+            <label className={s.field}>
+              Focus
+              <select
+                value={config.data.focus}
+                disabled={settings.isPending}
+                onChange={(e) => settings.mutate({ focus: e.target.value })}
+              >
+                <option value="both">Software, data, ML & analytics</option>
+                <option value="software">Software engineering</option>
+                <option value="data">Data, ML & analytics</option>
+              </select>
+            </label>
+            <small className={s.note}>
+              Prioritizes{" "}
+              {profile.targeting.locations.join(", ") ||
+                "your preferred locations"}
+              .{" "}
+              {profile.targeting.salaryMin
+                ? "Target " +
+                  formatSalary(profile.targeting.salaryMin, null) +
+                  ". "
+                : ""}
+              Includes undisclosed pay. Edit preferences in Experience Bank.
+            </small>
+            <details className={s.note}>
+              <summary>How matches are picked</summary>
+              Up to 10 early-career roles from Simplify, New Grad 2027, public
+              company feeds and your saved boards. Ranking uses title, location
+              and skills. Check requirements on the employer’s site. Nothing is
+              submitted automatically.
+            </details>
+          </section>
+        )}
+        <section className={"panel " + s.boardPanel}>
+          <h3>Company Boards</h3>
+          <p className={s.note} style={{ margin: 0 }}>
+            Add public Greenhouse, Lever or Ashby board slugs (e.g.{" "}
+            <code>stripe</code>, <code>anthropic</code>, <code>figma</code>) to
+            source and score roles against your Experience Bank.
+          </p>
+          <div className={s.field}>
+            <label>
+              ATS Provider
+              <select
+                value={kind}
+                onChange={(e) => setKind(e.target.value as BoardSource["kind"])}
+              >
+                <option value="greenhouse">Greenhouse</option>
+                <option value="lever">Lever</option>
+                <option value="ashby">Ashby</option>
+              </select>
+            </label>
+          </div>
+          <div className={s.field}>
+            <label>
+              Board slug
+              <input
+                placeholder="e.g. stripe"
+                value={slug}
+                onChange={(e) => setSlug(e.target.value)}
+              />
+            </label>
+          </div>
+          <div className={s.field}>
+            <label>
+              Display name (optional)
+              <input
+                placeholder="e.g. Stripe"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+              />
+            </label>
+          </div>
+          <button
+            type="button"
+            className="hb-secondary"
+            disabled={!slug.trim()}
+            onClick={addBoard}
+          >
+            <Plus size={15} />
+            Add board
+          </button>
 
-        {boards.length > 0 && (
-          <div className={s.boardList}>
-            {boards.map((b) => (
-              <div key={`${b.kind}:${b.slug}`} className={s.boardItem}>
-                <span>
-                  <small>{b.kind}</small>
-                  {b.label || b.slug}
-                </span>
-                <button
-                  type="button"
-                  aria-label={`Remove ${b.slug}`}
-                  onClick={() =>
-                    onSaveBoards(
-                      boards.filter(
-                        (x) => !(x.kind === b.kind && x.slug === b.slug),
-                      ),
-                    )
-                  }
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            ))}
+          {boards.length > 0 && (
+            <div className={s.boardList}>
+              {boards.map((b) => (
+                <div key={`${b.kind}:${b.slug}`} className={s.boardItem}>
+                  <span>
+                    <small>{b.kind}</small>
+                    {b.label || b.slug}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${b.slug}`}
+                    onClick={() =>
+                      onSaveBoards(
+                        boards.filter(
+                          (x) => !(x.kind === b.kind && x.slug === b.slug),
+                        ),
+                      )
+                    }
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="hb-primary"
+            disabled={!boards.length || loading}
+            onClick={() => manual.mutate()}
+          >
+            <RefreshCw size={15} />
+            {loading ? "Scanning boards…" : "Fetch & Score Jobs"}
+          </button>
+        </section>
+      </div>
+      <div style={{ minWidth: 0 }}>
+        {config.data && (
+          <div className={s.toolbar}>
+            <div>
+              <h2 style={{ fontSize: 18, fontWeight: 600 }}>
+                {manual.data ? "Board results" : "Daily shortlist"}
+                {searched ? " · " + jobs.length : ""}
+              </h2>
+              {!manual.data && daily.data && (
+                <small className={s.note}>
+                  {daily.data.sources} feeds checked ·{" "}
+                  {new Date(daily.data.created_at).toLocaleString()}
+                </small>
+              )}
+            </div>
+            {manual.data ? (
+              <button className="hb-secondary" onClick={() => manual.reset()}>
+                Daily shortlist
+              </button>
+            ) : dates.data?.length ? (
+              <select
+                className={s.select}
+                aria-label="Shortlist date"
+                value={day}
+                onChange={(e) => setDay(e.target.value)}
+              >
+                {dates.data.map((d, i) => (
+                  <option key={d} value={i === 0 ? "" : d}>
+                    {i === 0 ? "Latest · " : ""}
+                    {d}
+                  </option>
+                ))}
+              </select>
+            ) : null}
           </div>
         )}
-
-        <button
-          type="button"
-          className="hb-primary"
-          disabled={!boards.length || loading}
-          onClick={runSearch}
-        >
-          <RefreshCw size={15} />
-          {loading ? "Scanning boards…" : "Fetch & Score Jobs"}
-        </button>
-      </section>
-
-      <div>
         {errors.length > 0 && (
           <div className={"panel " + s.banner}>
             <p>Couldn’t load: {errors.join(", ")}</p>
           </div>
         )}
-        {!searched ? (
+        {!manual.data && (config.isError || dates.isError || daily.isError) ? (
+          <button
+            className="hb-secondary"
+            onClick={() => void client.invalidateQueries({ queryKey: key })}
+          >
+            Retry daily discovery
+          </button>
+        ) : loading ||
+          (!manual.data &&
+            (config.isPending ||
+              (config.data && dates.isPending) ||
+              (selected && daily.isPending))) ? (
+          <Skeleton className="h-64" />
+        ) : !searched && config.data ? (
+          <div className="panel hb-empty">
+            <h2>
+              {config.data.enabled
+                ? "Waiting for the first scan"
+                : "Daily discovery is paused"}
+            </h2>
+          </div>
+        ) : !searched ? (
           <div className="panel hb-empty">
             <Sparkles />
             <h2>Discover matching roles</h2>
@@ -193,7 +391,10 @@ export function DiscoverPanel({
                     <div>
                       <h4>{job.role}</h4>
                       <p className={s.jobSub}>
-                        {job.company}
+                        {job.company} · {job.source}
+                        {job.postedAt
+                          ? " · " + new Date(job.postedAt).toLocaleDateString()
+                          : ""}
                         {job.location ? ` · ${job.location}` : ""}
                         {salary ? ` · ${salary}` : ""}
                       </p>
@@ -240,15 +441,8 @@ export function DiscoverPanel({
                     <button
                       type="button"
                       className="hb-primary"
-                      disabled={saved || queuingId === job.externalId}
-                      onClick={async () => {
-                        setQueuingId(job.externalId);
-                        try {
-                          await onQueueJob(job);
-                        } finally {
-                          setQueuingId(null);
-                        }
-                      }}
+                      disabled={saved || queue.isPending}
+                      onClick={() => queue.mutate(job)}
                     >
                       {saved
                         ? "In pipeline"
