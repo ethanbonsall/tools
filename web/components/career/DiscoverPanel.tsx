@@ -9,6 +9,7 @@ import {
   type BoardSource,
   type CareerProfile,
   type DiscoveredJob,
+  type ResumeSnapshot,
 } from "@/lib/career";
 import s from "@/styles/career.module.css";
 
@@ -25,7 +26,7 @@ export function DiscoverPanel({
     boards: BoardSource[],
     profile: CareerProfile,
   ) => Promise<{ jobs: DiscoveredJob[]; errors: string[] }>;
-  onQueueJob: (job: DiscoveredJob) => Promise<void>;
+  onQueueJob: (job: DiscoveredJob, prepared?: ResumeSnapshot) => Promise<void>;
   existingExternalIds: Set<string>;
 }) {
   const [kind, setKind] = useState<BoardSource["kind"]>("greenhouse");
@@ -43,12 +44,13 @@ export function DiscoverPanel({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("career_discovery")
-        .select("enabled,last_run,last_errors,region,focus")
+        .select("enabled,daily_resumes,last_run,last_errors,region,focus")
         .eq("user_id", owner)
         .maybeSingle();
       if (error) throw error;
       return data as {
         enabled: boolean;
+        daily_resumes: boolean;
         last_run: string | null;
         last_errors: string[];
         region: string;
@@ -91,7 +93,12 @@ export function DiscoverPanel({
   });
   const settings = useMutation({
     mutationFn: async (
-      patch: Partial<{ region: string; enabled: boolean; focus: string }>,
+      patch: Partial<{
+        region: string;
+        enabled: boolean;
+        daily_resumes: boolean;
+        focus: string;
+      }>,
     ) => {
       const { error } = await supabase
         .from("career_discovery")
@@ -115,7 +122,66 @@ export function DiscoverPanel({
     mutationFn: () => onDiscover(boards, profile),
     onError: () => toast.error("Couldn’t load boards."),
   });
-  const queue = useMutation({ mutationFn: onQueueJob });
+  const drafts = useQuery({
+    queryKey: [...key, "drafts", selected],
+    enabled: !!selected && !manual.data,
+    refetchInterval:
+      config.data?.daily_resumes && selected === dates.data?.[0]
+        ? 60000
+        : false,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("career_daily_resumes")
+        .select("external_id,snapshot,description")
+        .eq("user_id", owner)
+        .eq("run_day", selected);
+      if (error) throw error;
+      return data as {
+        external_id: string;
+        snapshot: ResumeSnapshot;
+        description: string;
+      }[];
+    },
+  });
+  const prepared = (job: DiscoveredJob) =>
+    manual.data
+      ? undefined
+      : drafts.data?.find((d) => d.external_id === job.externalId);
+  const queue = useMutation({
+    mutationFn: (job: DiscoveredJob) => {
+      const draft = prepared(job);
+      return draft
+        ? onQueueJob({ ...job, description: draft.description }, draft.snapshot)
+        : onQueueJob(job);
+    },
+  });
+  const download = useMutation({
+    gcTime: 0,
+    mutationFn: async (job: DiscoveredJob) => {
+      const { data, error } = await supabase
+        .from("career_daily_resumes")
+        .select("pdf")
+        .eq("user_id", owner)
+        .eq("run_day", selected)
+        .eq("external_id", job.externalId)
+        .single();
+      if (error) throw error;
+      const bytes = Uint8Array.from(atob(data.pdf), (v) => v.charCodeAt(0));
+      const url = URL.createObjectURL(
+        new Blob([bytes], { type: "application/pdf" }),
+      );
+      const a = document.createElement("a");
+      a.href = url;
+      a.download =
+        [profile.full_name, job.company, job.role, "Resume"]
+          .join("-")
+          .replace(/[^a-zA-Z0-9-]+/g, "_") + ".pdf";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    },
+    onError: () =>
+      toast.error("Couldn’t download this résumé. Please try again."),
+  });
   const jobs = manual.data?.jobs ?? daily.data?.jobs ?? [];
   const errors = manual.data?.errors ?? config.data?.last_errors ?? [];
   const loading = manual.isPending;
@@ -145,6 +211,7 @@ export function DiscoverPanel({
   return (
     <div className={s.discoverLayout}>
       <div className={s.jobGrid}>
+        {drafts.isError && <p role="alert">Couldn’t load daily résumés.</p>}
         {config.data && (
           <section className={"panel " + s.boardPanel}>
             <div className={s.sectionTitleRow}>
@@ -163,6 +230,23 @@ export function DiscoverPanel({
               {config.data.enabled ? "Every morning at 7 AM Eastern" : "Paused"}{" "}
               · Last 24 hours
             </small>
+            <label className={s.field}>
+              <span>
+                <input
+                  type="checkbox"
+                  checked={config.data.daily_resumes}
+                  disabled={settings.isPending}
+                  onChange={(e) =>
+                    settings.mutate({ daily_resumes: e.target.checked })
+                  }
+                />{" "}
+                Prepare one-page résumés
+              </span>
+              <small className={s.note}>
+                Up to 10 each morning. Gemini sees public postings only. Drafts
+                expire with the shortlist after 31 days.
+              </small>
+            </label>
             <label className={s.field}>
               Search area
               <select
@@ -298,6 +382,7 @@ export function DiscoverPanel({
         </section>
       </div>
       <div style={{ minWidth: 0 }}>
+        {drafts.isError && <p role="alert">Couldn’t load daily résumés.</p>}
         {config.data && (
           <div className={s.toolbar}>
             <div>
@@ -379,6 +464,7 @@ export function DiscoverPanel({
         ) : (
           <div className={s.jobGrid}>
             {jobs.map((job) => {
+              const draft = prepared(job);
               const saved = existingExternalIds.has(job.externalId);
               const salary = formatSalary(
                 job.salaryMin,
@@ -424,6 +510,23 @@ export function DiscoverPanel({
                   {job.description && (
                     <p className={s.jobSnippet}>{job.description}</p>
                   )}
+                  {draft && (
+                    <div className={s.jobActions}>
+                      <small className={s.note}>
+                        {draft.snapshot.mode === "posting"
+                          ? "Gemini job analysis"
+                          : "Local matching"}{" "}
+                        · 1 page
+                      </small>
+                      <button
+                        className="hb-secondary"
+                        disabled={download.isPending}
+                        onClick={() => download.mutate(job)}
+                      >
+                        Download résumé
+                      </button>
+                    </div>
+                  )}
                   <div className={s.jobActions}>
                     {job.url ? (
                       <a
@@ -448,7 +551,9 @@ export function DiscoverPanel({
                         ? "In pipeline"
                         : queuingId === job.externalId
                           ? "Tailoring…"
-                          : "Tailor & Queue"}
+                          : draft
+                            ? "Queue draft"
+                            : "Tailor & Queue"}
                     </button>
                   </div>
                 </article>

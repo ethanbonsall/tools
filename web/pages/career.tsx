@@ -21,19 +21,21 @@ import type {
   CareerApplication,
   CareerStatus,
   DiscoveredJob,
+  ResumeSnapshot,
 } from "@/lib/career";
 import { useCareer } from "@/lib/useCareer";
 import s from "@/styles/career.module.css";
 
 type CareerTab = "gmail" | "pipeline" | "discover" | "analytics" | "bank";
 
-const TABS: { id: CareerTab; label: string; icon: typeof BriefcaseBusiness }[] = [
-  { id: "pipeline", label: "Pipeline", icon: BriefcaseBusiness },
-  { id: "discover", label: "Discover", icon: Compass },
-  { id: "analytics", label: "Analytics", icon: BarChart3 },
-  { id: "gmail", label: "Gmail", icon: Mail },
-  { id: "bank", label: "Experience Bank", icon: FileUser },
-];
+const TABS: { id: CareerTab; label: string; icon: typeof BriefcaseBusiness }[] =
+  [
+    { id: "pipeline", label: "Pipeline", icon: BriefcaseBusiness },
+    { id: "discover", label: "Discover", icon: Compass },
+    { id: "analytics", label: "Analytics", icon: BarChart3 },
+    { id: "gmail", label: "Gmail", icon: Mail },
+    { id: "bank", label: "Experience Bank", icon: FileUser },
+  ];
 
 function emptyDraft(userId: string): CareerApplication {
   const now = new Date().toISOString();
@@ -100,16 +102,21 @@ export default function CareerPage() {
       .filter((id): id is string => Boolean(id)),
   );
 
-  async function queueDiscoveredJob(job: DiscoveredJob) {
-    const { snapshot } = await tailorResume(
-      {
-        company: job.company,
-        role: job.role,
-        description: job.description,
-      },
-      profile,
-      1,
-    );
+  async function queueDiscoveredJob(
+    job: DiscoveredJob,
+    prepared?: ResumeSnapshot,
+  ) {
+    const { snapshot } = prepared
+      ? { snapshot: prepared }
+      : await tailorResume(
+          {
+            company: job.company,
+            role: job.role,
+            description: job.description,
+          },
+          profile,
+          1,
+        );
     const now = new Date().toISOString();
     await saveApp.mutateAsync({
       company: job.company,
@@ -198,7 +205,9 @@ export default function CareerPage() {
             disabled={loading || isError}
             onClick={() => setSelected(emptyDraft(userId ?? ""))}
           >
-            <span aria-hidden="true" className={s.addSymbol}>+</span>
+            <span aria-hidden="true" className={s.addSymbol}>
+              +
+            </span>
             Add application
           </button>
         </div>
@@ -271,7 +280,9 @@ export default function CareerPage() {
               className="hb-primary"
               onClick={() => setSelected(emptyDraft(userId ?? ""))}
             >
-              <span aria-hidden="true" className={s.addSymbol}>+</span>
+              <span aria-hidden="true" className={s.addSymbol}>
+                +
+              </span>
               Add application
             </button>
           </div>
@@ -305,7 +316,7 @@ export default function CareerPage() {
 
       {importingResume && (
         <ResumeImportModal
-          aiEnabled={aiMode==="profile"}
+          aiEnabled={aiMode === "profile"}
           profile={profile}
           saving={saveProfile.isPending}
           onClose={() => setImportingResume(false)}

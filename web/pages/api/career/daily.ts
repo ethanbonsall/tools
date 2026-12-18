@@ -1,3 +1,4 @@
+import { dailyResumes, type ResumeRequest } from "@/lib/dailyResumes";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { DAY, shortlist, type DiscoveryInput } from "@/lib/dailyDiscovery";
 import {
@@ -51,8 +52,12 @@ export default async function daily(req: NextApiRequest, res: NextApiResponse) {
   )
     return res.status(403).end();
   try {
-    const input: DiscoveryInput | null = await exchange(ticket, null);
+    const input: DiscoveryInput | ResumeRequest | null = await exchange(ticket, null);
     if (!input) return res.status(403).end();
+    if ("kind" in input) {
+      const saved = await exchange(ticket, await dailyResumes(input));
+      return res.status(saved === true ? 204 : 409).end();
+    }
     const since = Date.parse(input.started) - DAY;
     const feeds = new Map<string, Promise<Listing[]>>();
     for (const repo of Object.keys(repos) as Repo[])

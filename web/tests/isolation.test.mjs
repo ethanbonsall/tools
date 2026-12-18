@@ -339,4 +339,31 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     assert.equal((await rows("update career_discovery set enabled=false returning enabled"))[0].enabled,false);
     await db.exec("reset role");
   });
+  await t.test("daily drafts require owner opt-in, a fresh ticket and a matching shortlist entry",async()=>{
+    const token="f".repeat(72);
+    await db.exec(`reset role;
+      update career_shortlists set jobs='[{"externalId":"listed"}]';
+      update career_discovery set enabled=true;
+      insert into career_private.discovery_requests(user_id,resume_day,digest)
+        select user_id,run_day,encode(sha256(convert_to('${token}','UTF8')),'hex') from career_shortlists;
+      set role anon`);
+    const exchange=async(result="null")=>(await rows(`select exchange_daily_discovery('${token}',${result}) as v`))[0].v;
+    assert.equal(await exchange(),null);
+    await assert.rejects(rows("select * from career_daily_resumes"),{code:"42501"});
+    await db.exec("reset role;update career_discovery set daily_resumes=true;set role anon");
+    const request=await exchange();
+    assert.equal(request.profile.full_name,"Alice");
+    assert.equal(request.profile.qa_defaults,undefined);
+    assert.equal(await exchange(),null);
+    const draft={externalId:"listed",description:"a".repeat(200),pdf:"JVBERi0x",snapshot:{mode:"posting"}};
+    const batch="'"+JSON.stringify({drafts:[draft,{...draft,externalId:"other"}]})+"'";
+    assert.equal(await exchange(batch),true);
+    assert.equal(await exchange(batch),null);
+    await db.exec(`set role authenticated;set request.jwt.claim.sub='${second}'`);
+    assert.deepEqual(await rows("select * from career_daily_resumes"),[]);
+    await db.exec(`set request.jwt.claim.sub='${first}'`);
+    assert.deepEqual(await rows("select external_id from career_daily_resumes"),[{external_id:"listed"}]);
+    await assert.rejects(rows("delete from career_daily_resumes"),{code:"42501"});
+    await db.exec("reset role");
+  });
 });
