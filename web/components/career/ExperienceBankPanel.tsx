@@ -1,4 +1,5 @@
 import { ScreeningFields } from "./ScreeningFields";
+import { TranscriptCard } from "./TranscriptCard";
 import { isScreening, screening, invalidNumber } from "@/lib/screening";
 import { useState } from "react";
 import { FileUp, Plus, Save, Trash2 } from "lucide-react";
@@ -195,6 +196,8 @@ export function ExperienceBankPanel({
           </div>
         ))}
       </section>
+
+      <TranscriptCard owner={draft.user_id} />
 
       <section className={"panel " + s.bankSection}>
         <div className={s.sectionTitleRow}>

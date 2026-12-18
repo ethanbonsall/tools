@@ -85,8 +85,16 @@ export function inspectForm() {
   };
 }
 
+// Helper to recognize transcript file inputs without touching resume/cover letter fields.
+export function isTranscriptField(label) {
+  const clean = (label || "").toLowerCase().trim();
+  if (!clean) return false;
+  if (/cover\s*letter|r[eé]sum[eé]|cv\b|portfolio/.test(clean)) return false;
+  return /\b(academic\s+|unofficial\s+|official\s+)?transcripts?\b/.test(clean);
+}
+
 // Injected in the isolated world of the verified top-level document only.
-export async function fill(url, fields, pdf, name) {
+export async function fill(url, fields, pdf, name, transcript = null) {
   if (location.href !== url) throw Error();
   const resume = document.querySelector(
     "input[type=file][name=resume],input[type=file]#resume,input#resume-upload-input",
@@ -410,6 +418,72 @@ export async function fill(url, fields, pdf, name) {
       count++;
     }
   }
+  // Attach optional transcript only when explicitly authorized by the user and requested by the form.
+  let transcriptAttached = null;
+  if (
+    transcript &&
+    typeof transcript.pdf === "string" &&
+    transcript.pdf.startsWith("JVBER") &&
+    typeof transcript.name === "string" &&
+    /\.pdf$/i.test(transcript.name)
+  ) {
+    const matchesTranscript = (label) => {
+      const clean = (label || "").toLowerCase().trim();
+      if (!clean) return false;
+      if (/cover\s*letter|r[eé]sum[eé]|cv\b|portfolio/.test(clean))
+        return false;
+      return /\b(academic\s+|unofficial\s+|official\s+)?transcripts?\b/.test(
+        clean,
+      );
+    };
+    const fileLabel = (el) =>
+      [
+        el.labels?.[0]?.innerText,
+        el.getAttribute("aria-label"),
+        el
+          .closest(".application-question,.field,.question,fieldset")
+          ?.querySelector(".application-label,legend,label")?.innerText,
+        el.name,
+        el.id,
+      ]
+        .filter(Boolean)
+        .join(" ");
+    const transcriptInput = [
+      ...document.querySelectorAll("input[type=file]"),
+    ].find(
+      (el) =>
+        el !== resume &&
+        !el.disabled &&
+        !el.files.length &&
+        matchesTranscript(fileLabel(el)),
+    );
+    if (transcriptInput) {
+      const tFile = new File(
+        [Uint8Array.from(atob(transcript.pdf), (v) => v.charCodeAt(0))],
+        transcript.name,
+        { type: "application/pdf" },
+      );
+      const tTransfer = new DataTransfer();
+      tTransfer.items.add(tFile);
+      if (location.href === url && transcriptInput.isConnected) {
+        transcriptInput.files = tTransfer.files;
+        transcriptInput.dispatchEvent(
+          new Event("input", { bubbles: true, composed: true }),
+        );
+        transcriptInput.dispatchEvent(new Event("change", { bubbles: true }));
+        await wait(700);
+        for (
+          let i = 0;
+          i < 40 && /uploading/i.test(document.body.innerText);
+          i++
+        )
+          await wait(250);
+        transcriptAttached = document.body.innerText
+          .toLowerCase()
+          .includes(transcript.name.toLowerCase());
+      }
+    }
+  }
   // A populated FileList alone does not mean that the employer accepted the PDF.
   const attached = document.body.innerText
     .toLowerCase()
@@ -423,8 +497,13 @@ export async function fill(url, fields, pdf, name) {
       name +
       " is shown. Review all answers and remaining questions before submitting."
     : "Homebase · Résumé upload unconfirmed. Check the attachment and all required fields before submitting.";
+  if (transcriptAttached === true) {
+    notice.textContent += " Transcript " + transcript.name + " is shown.";
+  } else if (transcriptAttached === false) {
+    notice.textContent += " Transcript upload unconfirmed — check the field.";
+  }
   if (missed.length)
     notice.textContent += " Check dropdowns: " + missed.join(", ") + ".";
   document.body.prepend(notice);
-  return { count, attached, missed };
+  return { count, attached, transcriptAttached, missed };
 }

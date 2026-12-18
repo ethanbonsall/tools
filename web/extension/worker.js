@@ -18,6 +18,16 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
 
 async function openReview(data) {
   const url = target(data.url);
+  const transcript =
+    data.transcript &&
+    typeof data.transcript === "object" &&
+    data.transcript.pdf?.startsWith("JVBER") &&
+    data.transcript.pdf.length <= 7000000 &&
+    typeof data.transcript.name === "string" &&
+    /\.pdf$/i.test(data.transcript.name) &&
+    data.transcript.name.length <= 120
+      ? { pdf: data.transcript.pdf, name: data.transcript.name }
+      : null;
   if (
     !url ||
     url !== data.url ||
@@ -25,7 +35,8 @@ async function openReview(data) {
     data.pdf.length > 4000000 ||
     !Array.isArray(data.blocks) ||
     !data.company ||
-    protectedPage(data, "")
+    protectedPage(data, "") ||
+    (data.transcript !== undefined && data.transcript !== null && !transcript)
   )
     throw Error();
   const tab = await chrome.tabs.create({ url });
@@ -46,7 +57,7 @@ async function openReview(data) {
     const [{ result }] = await chrome.scripting.executeScript({
       target: { tabId: tab.id, documentIds: [check.documentId] },
       func: fill,
-      args: [check.result.url, data.fields, data.pdf, data.name],
+      args: [check.result.url, data.fields, data.pdf, data.name, transcript],
     });
     return result;
   }

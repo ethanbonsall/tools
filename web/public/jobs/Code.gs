@@ -67,6 +67,9 @@ function syncJobs() {
     if (!push(null)) return;
     const label = jobsLabel();
     const saved = props.getProperties();
+    if (Gmail.Users.Messages.modify) {
+      autoLabelJobs(label, saved, props);
+    }
     let token,
       unseen = [];
     do {
@@ -134,6 +137,78 @@ function syncJobs() {
   } finally {
     lock.releaseLock();
   }
+}
+
+function shouldLabelAsJob(subject, snippet, from) {
+  const sender = String(from || "");
+  if (/noreply@swelist\.com/i.test(sender)) return false;
+  const title = String(subject || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const body = String(snippet || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const text = title + " " + body;
+  if (
+    /job alert|jobs? (?:you may|recommended)|new jobs? for|daily digest|weekly digest|newsletter|talent community|finish your application|complete your application|started your (?:job )?application|verify your email|thought of you for|update your profile|order confirmation|receipt for|your statement|password reset|security alert|two-factor|verification code/i.test(
+      text,
+    )
+  )
+    return false;
+  const classified = classifyJob(title, body, sender);
+  if (classified && classified.stage) return true;
+  const atsSender =
+    /@(?:[a-z0-9-]+\.)?(?:greenhouse\.io|greenhouse-mail\.io|lever\.co|myworkday\.com|ashbyhq\.com|icims\.com|smartrecruiters\.com|taleo\.net|jobvite\.com|rippling\.com|bamboohr\.com|workable\.com|breezy\.hr|recruitee\.com|jazz\.co|applytojob\.com|hackerrank\.com|codesignal\.com|codility\.com|karat\.com|hirevue\.com|goodtime\.io|gem\.com|linkedin\.com)\b/i.test(
+      sender,
+    );
+  if (
+    atsSender &&
+    /\b(?:application|applying|interview|assessment|coding challenge|offer|candidate|recruiter|recruiting|position|role|hiring|next steps)\b/i.test(
+      text,
+    )
+  )
+    return true;
+  return false;
+}
+
+function autoLabelJobs(label, saved, props) {
+  const result = Gmail.Users.Messages.list("me", {
+    q: "in:inbox -label:Jobs -in:spam -in:trash -in:sent newer_than:1d",
+    maxResults: 100,
+    fields: "messages/id",
+  });
+  const candidates = (result.messages || [])
+    .filter((m) => !saved["seen_" + m.id] && !saved["chk_" + m.id])
+    .slice(0, 50);
+  const checked = {};
+  for (const m of candidates) {
+    let msg;
+    try {
+      msg = Gmail.Users.Messages.get("me", m.id, {
+        format: "full",
+        fields: "id,labelIds,snippet,payload/headers",
+      });
+    } catch (error) {
+      if (/quota exceeded|rate limit/i.test(String(error))) break;
+      throw error;
+    }
+    checked["chk_" + m.id] = "1";
+    saved["chk_" + m.id] = "1";
+    const labels = msg.labelIds || [];
+    if (
+      labels.includes(label) ||
+      labels.some((l) => ["SENT", "DRAFT", "SPAM", "TRASH"].includes(l))
+    )
+      continue;
+    const header = (name) =>
+      ((msg.payload && msg.payload.headers) || []).find(
+        (h) => h.name.toLowerCase() === name,
+      )?.value || "";
+    if (shouldLabelAsJob(header("subject"), msg.snippet || "", header("from"))) {
+      Gmail.Users.Messages.modify({ addLabelIds: [label] }, "me", m.id);
+    }
+  }
+  if (Object.keys(checked).length) props.setProperties(checked);
 }
 
 function classifyJob(subject, snippet, from) {

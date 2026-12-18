@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Homebase Application Review",
-  "version": "1.3.0",
-  "description": "Open a selected Greenhouse or Lever application, fill saved answers and attach the tailored PDF for review.",
+  "version": "1.4.0",
+  "description": "Open a selected Greenhouse or Lever application, fill saved answers and attach the tailored PDF (and optional transcript) for review.",
   "permissions": ["scripting"],
   "host_permissions": [
     "https://jobs.lever.co/*",

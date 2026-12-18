@@ -94,6 +94,25 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     await db.exec("reset role");
   });
 
+  await t.test("career_documents metadata is private, validated, and isolated per owner", async () => {
+    const insert = `insert into career_documents(user_id,kind,filename,size_bytes) values ('${first}','transcript','UNC_Transcript.pdf',1024)`;
+    await db.exec("set role anon");
+    await assert.rejects(rows("select * from career_documents"), {code:"42501"});
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${second}'`);
+    await assert.rejects(rows(insert), {code:"42501"});
+    await db.exec(`set request.jwt.claim.sub = '${first}'`);
+    await rows(insert);
+    await assert.rejects(rows(`insert into career_documents(user_id,kind,filename,size_bytes) values ('${first}','other','a.pdf',1024)`), {code:"23514"});
+    await assert.rejects(rows(`insert into career_documents(user_id,kind,filename,size_bytes) values ('${first}','transcript','bad.txt',1024)`), {code:"23514"});
+    await assert.rejects(rows(`insert into career_documents(user_id,kind,filename,size_bytes) values ('${first}','transcript','huge.pdf',9999999)`), {code:"23514"});
+    await db.exec(`set request.jwt.claim.sub = '${second}'`);
+    assert.deepEqual(await rows("select * from career_documents"), []);
+    assert.deepEqual(await rows("delete from career_documents returning kind"), []);
+    await db.exec(`set request.jwt.claim.sub = '${first}'`);
+    assert.deepEqual(await rows("delete from career_documents returning kind"), [{kind:"transcript"}]);
+    await db.exec("reset role");
+  });
+
   await t.test("anonymous access and the public email lookup are disabled", async () => {
     await db.exec("set role anon");
     assert.deepEqual(await rows("select to_regprocedure('public.email_for_login(text)') as fn"), [{ fn: null }]);

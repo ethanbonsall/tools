@@ -7,6 +7,7 @@ import { careerRequest } from "@/lib/useCareer";
 import { contactDraft, fillAnswers } from "@/lib/screening";
 import { mergeQuestions } from "@/lib/employerQuestions";
 import { employerGuard } from "@/lib/dailyDiscovery";
+import { useTranscriptStatus } from "./TranscriptCard";
 import { target } from "@/extension/review.mjs";
 import s from "@/styles/career.module.css";
 
@@ -44,6 +45,12 @@ function send(payload: object) {
             "Check the résumé field. The employer did not confirm the attachment.",
           ),
         );
+      else if (e.data.result?.transcriptAttached === false)
+        reject(
+          Error(
+            "Check the transcript field. The employer did not confirm the attachment.",
+          ),
+        );
       else if (typeof e.data.result?.count === "number") resolve();
       else
         reject(
@@ -75,6 +82,9 @@ export function Autofill({
   loadPdf,
 }: Props) {
   const [setup, showSetup] = useState(false);
+  const [attachTranscript, setAttachTranscript] = useState(false);
+  const transcriptQuery = useTranscriptStatus(profile.user_id);
+  const hasTranscript = Boolean(transcriptQuery.data?.exists);
   const destination = target(url);
   const fill = useMutation({
     gcTime: 0,
@@ -141,6 +151,22 @@ export function Autofill({
         [profile.full_name, company, "Resume"]
           .join("_")
           .replace(/[^a-z0-9-]+/gi, "_") + ".pdf";
+      let transcript: { pdf: string; name: string } | undefined;
+      if (attachTranscript && hasTranscript) {
+        const tResp = await careerRequest("transcript", { action: "download" });
+        const tBody = (await tResp.json().catch(() => ({}))) as {
+          filename?: string;
+          pdfBase64?: string;
+          error?: string;
+        };
+        if (!tResp.ok || !tBody.pdfBase64 || !tBody.filename) {
+          throw Error(tBody.error || "Couldn’t load your saved transcript.");
+        }
+        if (!tBody.pdfBase64.startsWith("JVBER")) {
+          throw Error("Check your saved transcript PDF before continuing.");
+        }
+        transcript = { pdf: tBody.pdfBase64, name: tBody.filename };
+      }
       await send({
         url: destination,
         company,
@@ -148,6 +174,7 @@ export function Autofill({
         fields,
         pdf,
         name,
+        ...(transcript ? { transcript } : {}),
       });
     },
     onError: (e) => toast.error(e.message),
@@ -176,6 +203,20 @@ export function Autofill({
       >
         {fill.isPending ? "Filling…" : "Open & autofill"}
       </button>
+      {hasTranscript && (
+        <label className="flex items-center gap-2 text-xs text-muted">
+          <input
+            type="checkbox"
+            checked={attachTranscript}
+            disabled={fill.isPending}
+            onChange={(e) => setAttachTranscript(e.target.checked)}
+          />
+          <span>
+            Attach saved transcript ({transcriptQuery.data?.filename}) if
+            requested
+          </span>
+        </label>
+      )}
       {setup && (
         <small className={s.note}>
           In desktop Chrome,{" "}
