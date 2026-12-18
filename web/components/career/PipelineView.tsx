@@ -20,7 +20,7 @@ const KANBAN_GROUPS: { title: string; statuses: CareerStatus[] }[] = [
   { title: "Ready to Apply", statuses: ["Ready"] },
   { title: "Applied", statuses: ["Applied"] },
   { title: "Interviewing", statuses: ["Assessment", "Interview"] },
-  { title: "Outcome", statuses: ["Offer", "Rejected", "Withdrawn"] },
+  { title: "Outcome", statuses: ["Offer", "Rejected", "Withdrawn", "Position closed", "No response"] },
 ];
 
 export function PipelineView({

@@ -171,6 +171,15 @@ test("funnel and weekly activity trend agree with application stage history", ()
   assert.equal(funnel.interview, 1);
   assert.equal(funnel.rejected, 1);
   assert.equal(funnel.responseRate, 67);
+  const outcomes = computeFunnel([
+    transitionStatus(a1, "No response"),
+    transitionStatus(a2, "Position closed"),
+  ]);
+  assert.equal(outcomes.closed, 1);
+  assert.equal(outcomes.noResponse, 1);
+  assert.equal(outcomes.interview, 1);
+  assert.equal(outcomes.rejected + outcomes.withdrawn, 0);
+  assert.equal(outcomes.responseRate, 50);
 
   const trend = computeActivityTrend([a1, a2, a3, a4], 4, new Date("2026-12-17T12:00:00Z"));
   const totalSub = trend.reduce((s, w) => s + w.submitted, 0);

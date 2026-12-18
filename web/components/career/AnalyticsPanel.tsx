@@ -22,13 +22,17 @@ export function AnalyticsPanel({
   const funnel = computeFunnel(applications);
   const trend = computeActivityTrend(applications, 8);
 
+  const current = (stage: CareerApplication["status"]) => applications.filter(a => a.status === stage).length;
   const branches = [
-    { label: "No Response", count: funnel.noResponse, color: "hsl(var(--ink) / 0.35)" },
-    { label: "Assessment", count: funnel.assessment, color: "var(--gold)" },
-    { label: "Interview", count: funnel.interview, color: "var(--accent-color)" },
-    { label: "Offer", count: funnel.offer, color: "var(--green)" },
+    { label: "Applied", count: current("Applied"), color: "var(--quiet)" },
+    { label: "No response", count: current("No response"), color: "hsl(var(--ink) / 0.35)" },
+    { label: "Assessment", count: current("Assessment"), color: "var(--gold)" },
+    { label: "Interview", count: current("Interview"), color: "var(--accent-color)" },
+    { label: "Offer", count: current("Offer"), color: "var(--green)" },
     { label: "Rejected", count: funnel.rejected, color: "var(--rose)" },
-  ];
+    { label: "Position closed", count: funnel.closed, color: "var(--quiet)" },
+    { label: "Withdrawn", count: funnel.withdrawn, color: "hsl(var(--ink) / 0.5)" },
+  ].filter(branch => branch.count > 0);
 
   const totalOut = Math.max(
     1,
@@ -66,12 +70,11 @@ export function AnalyticsPanel({
         <section className={"panel " + s.chartCard}>
           <h3>Application Funnel</h3>
           <p className={s.chartSub}>
-            Flow from submitted applications ({funnel.totalSubmitted}) into
-            outcomes and stages.
+            Current status of {funnel.totalSubmitted} submitted applications. {funnel.interview} reached interview.
           </p>
           <svg
             className={s.sankeySvg}
-            viewBox="0 0 520 270"
+            viewBox="0 0 570 290"
             role="img"
             aria-label="Sankey funnel chart of application outcomes"
           >
@@ -86,7 +89,7 @@ export function AnalyticsPanel({
             <text
               x={27}
               y={startY - 10}
-              textAnchor="middle"
+              textAnchor="start"
               fontSize={12}
               fontWeight={600}
               fill="hsl(var(--ink))"
@@ -96,7 +99,7 @@ export function AnalyticsPanel({
 
             {branches.map((branch) => {
               const frac = funnel.totalSubmitted ? branch.count / totalOut : 0;
-              const bandH = Math.max(8, frac * (totalHeight - rightGap * 4));
+              const bandH = 16 + frac * (totalHeight - (16 + rightGap) * branches.length);
               const leftH = frac * totalHeight;
               const y0Top = curLeftY;
               const y0Bot = curLeftY + leftH;

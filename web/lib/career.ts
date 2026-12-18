@@ -7,6 +7,8 @@ export const CAREER_STATUSES = [
   "Offer",
   "Rejected",
   "Withdrawn",
+  "Position closed",
+  "No response",
 ] as const;
 
 export type CareerStatus = (typeof CAREER_STATUSES)[number];
@@ -647,6 +649,7 @@ export type FunnelSummary = {
   offer: number;
   rejected: number;
   withdrawn: number;
+  closed: number;
   responseRate: number;
   interviewRate: number;
   offerRate: number;
@@ -660,6 +663,8 @@ export function computeFunnel(apps: readonly CareerApplication[]): FunnelSummary
     "Offer",
     "Rejected",
     "Withdrawn",
+    "Position closed",
+    "No response",
   ]);
 
   let totalSubmitted = 0;
@@ -669,6 +674,7 @@ export function computeFunnel(apps: readonly CareerApplication[]): FunnelSummary
   let offer = 0;
   let rejected = 0;
   let withdrawn = 0;
+  let closed = 0;
 
   for (const app of apps) {
     const visited = new Set<CareerStatus>([
@@ -686,7 +692,8 @@ export function computeFunnel(apps: readonly CareerApplication[]): FunnelSummary
     if (visited.has("Interview")) interview++;
     if (visited.has("Offer")) offer++;
 
-    if (app.status === "Applied") noResponse++;
+    if (app.status === "Applied" || app.status === "No response") noResponse++;
+    else if (app.status === "Position closed") closed++;
     else if (app.status === "Rejected") rejected++;
     else if (app.status === "Withdrawn") withdrawn++;
   }
@@ -701,6 +708,7 @@ export function computeFunnel(apps: readonly CareerApplication[]): FunnelSummary
     offer,
     rejected,
     withdrawn,
+    closed,
     responseRate: totalSubmitted
       ? Math.round((responded / totalSubmitted) * 100)
       : 0,
@@ -745,6 +753,7 @@ export function computeActivityTrend(
     "Interview",
     "Offer",
     "Rejected",
+    "Position closed",
   ]);
 
   for (const app of apps) {
@@ -794,7 +803,7 @@ export function toLegacyCareerStage(
 ): "Saved" | "Applied" | "Interview" | "Offer" | "Closed" {
   if (status === "Interview" || status === "Offer") return status;
   if (status === "Applied" || status === "Assessment") return "Applied";
-  if (status === "Rejected" || status === "Withdrawn") return "Closed";
+  if (status === "Rejected" || status === "Withdrawn" || status === "Position closed" || status === "No response") return "Closed";
   return "Saved";
 }
 

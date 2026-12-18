@@ -26,7 +26,7 @@ type Action =
       stage: string;
       ignore: boolean;
     };
-const stages = ["Applied", "Assessment", "Interview", "Offer", "Rejected"];
+const stages = ["Applied", "Assessment", "Interview", "Offer", "Rejected", "Position closed", "No response"];
 
 function Review({
   item,

@@ -280,6 +280,14 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     await db.exec(`set request.jwt.claim.sub = '${first}'`);
     assert.deepEqual(await rows("select status,jsonb_array_length(stage_history) n from career_applications where source='Gmail'"),[{status:"Interview",n:2}]);
     assert.equal((await rows("select * from career_mail_events where state='review'")).length,2);
+    await db.exec("update career_applications set status='No response' where source='Gmail'; set role anon");
+    assert.ok(await send([{...event,id:"ef",at:"2026-01-04",stage:"Interview"}]));
+    await db.exec("set role authenticated");
+    assert.equal((await rows("select status from career_applications where source='Gmail'"))[0].status,"Interview");
+    await db.exec("update career_applications set status='Position closed' where source='Gmail'; set role anon");
+    assert.ok(await send([{...event,id:"ff",at:"2026-01-05",stage:"Rejected"}]));
+    await db.exec("set role authenticated");
+    assert.equal((await rows("select status from career_applications where source='Gmail'"))[0].status,"Position closed");
     await rows(review);
     await assert.rejects(rows(review));
     await db.exec("delete from career_mail_links where user_id=auth.uid(); set role anon");
