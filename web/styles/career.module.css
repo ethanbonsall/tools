@@ -598,9 +598,10 @@
   .formGrid {
     grid-template-columns: 1fr;
   }
-  .kpiGrid {
-    grid-template-columns: 1fr;
-  }
+  .kpiGrid { gap: 8px; }
+  .kpi { padding: 12px; }
+  .chartsGrid { grid-template-columns: minmax(0, 1fr); }
+  .chartCard { padding: 14px; }
 }
 
 .page .addSymbol {
@@ -620,8 +621,8 @@
 .wideColumn .columnHead { grid-column: 1 / -1; }
 .appCard { min-width: 0; overflow-wrap: anywhere; }
 .flowCard { grid-column: 1 / -1; min-width: 0; }
-.flowScroll { overflow-x: auto; }
-.flowScroll svg { min-width: 660px; font-variant-numeric: tabular-nums; }
+.flowScroll { min-width: 0; }
+.flowScroll svg { font-variant-numeric: tabular-nums; }
 .returnRow {
   display: flex;
   flex-wrap: wrap;

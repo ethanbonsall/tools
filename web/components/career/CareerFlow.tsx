@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import {
   careerPaths,
   type CareerApplication,
@@ -31,18 +32,31 @@ export function CareerFlow({
 }: {
   applications: CareerApplication[];
 }) {
+  const container = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(390);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) =>
+      setWidth(
+        Math.max(370, Math.min(1100, Math.round(entry.contentRect.width))),
+      ),
+    );
+    if (container.current) observer.observe(container.current);
+    return () => observer.disconnect();
+  }, []);
+  const compact = width < 620;
+  const endX = width - (compact ? 125 : 228);
   const paths = careerPaths(applications);
   const total = paths.reduce((n, p) => n + p.count, 0);
-  if (!total) return <p>No submitted applications yet.</p>;
+  if (!total) return <div ref={container}>No submitted applications yet.</div>;
 
-  const { routes, ends, height, unit } = layoutPaths(paths, total);
+  const { routes, ends, height, unit } = layoutPaths(paths, total, endX);
   const describe = (p: (typeof routes)[number]) =>
     ["Submitted", ...p.steps, p.outcome].join(" → ") + " · " + p.count;
   return (
-    <div className={s.flowScroll}>
+    <div ref={container} className={s.flowScroll}>
       <svg
         className={s.sankeySvg}
-        viewBox={`0 0 880 ${height}`}
+        viewBox={`0 0 ${width} ${height}`}
         role="img"
         aria-label={`Submitted ${total}. ${routes.map(describe).join(". ")}`}
       >
@@ -81,13 +95,16 @@ export function CareerFlow({
                 <text
                   x={x}
                   y={y - 11}
-                  fontSize={13}
+                  fontSize={compact ? 11 : 13}
                   fontWeight={550}
                   fill={ink}
                   textAnchor="middle"
                 >
-                  {stage === "Interview" ? "First interview" : stage} ·{" "}
-                  {route.count}
+                  {stage === "Interview" &&
+                  (!compact || route.steps.length === 1)
+                    ? "First interview"
+                    : stage}{" "}
+                  · {route.count}
                 </text>
               </g>
             );
@@ -96,7 +113,7 @@ export function CareerFlow({
         {[...ends].map(([status, end]) => (
           <g key={status}>
             <rect
-              x={644}
+              x={endX}
               y={end.y}
               width={12}
               height={Math.max(2, end.count * unit)}
@@ -104,13 +121,17 @@ export function CareerFlow({
               rx={3}
             />
             <text
-              x={670}
-              y={end.y + (end.count * unit) / 2 + 5}
-              fontSize={14}
+              x={endX + 20}
+              y={end.y + (end.count * unit) / 2 + (compact ? -2 : 5)}
+              fontSize={compact ? 13 : 14}
               fontWeight={550}
               fill={ink}
             >
-              {status} · {end.count} ({Math.round((end.count / total) * 100)}%)
+              {status}
+              <tspan x={compact ? endX + 20 : undefined} dy={compact ? 16 : 0}>
+                {compact ? "" : " · "}
+                {end.count} ({Math.round((end.count / total) * 100)}%)
+              </tspan>
             </text>
           </g>
         ))}
@@ -119,7 +140,11 @@ export function CareerFlow({
   );
 }
 
-function layoutPaths(paths: ReturnType<typeof careerPaths>, total: number) {
+function layoutPaths(
+  paths: ReturnType<typeof careerPaths>,
+  total: number,
+  endX: number,
+) {
   // Reserve a separate lane for every distinct sequence of milestones.
   // Slices at both ends use the same scale so their widths always balance.
   const unit = 220 / total;
@@ -138,18 +163,18 @@ function layoutPaths(paths: ReturnType<typeof careerPaths>, total: number) {
     endY += end.count * unit + 36;
   }
   let sourceY = 42;
-  let laneY = 42 + 220 + 42;
+  let laneY = endY + 8;
   const routes = paths.map(({ steps, outcome, count }) => {
     const width = count * unit;
     const end = ends.get(outcome)!;
     const points = [
       { x: 24, y: sourceY },
       ...steps.map((stage, i) => ({
-        x: 24 + ((i + 1) * 620) / (steps.length + 1),
+        x: 24 + ((i + 1) * (endX - 24)) / (steps.length + 1),
         y: laneY,
         stage,
       })),
-      { x: 644, y: end.y + end.used },
+      { x: endX, y: end.y + end.used },
     ];
     if (steps.length) laneY += width + 42;
     sourceY += width;
