@@ -18,7 +18,7 @@ import {
   type ResumeSnapshot,
 } from "./career";
 import { useEntries, type Entry } from "./entries";
-import { supabase } from "./supabaseClient";
+import { request, supabase } from "./supabaseClient";
 
 function isMissingTable(error: { code?: string; message?: string } | null) {
   if (!error) return false;
@@ -27,6 +27,23 @@ function isMissingTable(error: { code?: string; message?: string } | null) {
     error.code === "42P01" ||
     /schema cache|does not exist|not found/i.test(error.message ?? "")
   );
+}
+
+async function careerRequest(
+  action: "discover" | "tailor" | "parse-resume",
+  payload: object,
+) {
+  const post = () =>
+    fetch("/api/career/" + action, {
+      method: "POST",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json", "x-homebase": "1" },
+      body: JSON.stringify(payload),
+    });
+  let response = await post();
+  if (response.status === 401 && (await request({ action: "session" })).ok)
+    response = await post();
+  return response;
 }
 
 export function useCareer() {
@@ -288,15 +305,7 @@ export function useCareer() {
     boards: BoardSource[],
     profile: CareerProfile,
   ): Promise<{ jobs: DiscoveredJob[]; errors: string[] }> {
-    const resp = await fetch("/api/career/discover", {
-      method: "POST",
-      cache: "no-store",
-      headers: {
-        "Content-Type": "application/json",
-        "x-homebase": "1",
-      },
-      body: JSON.stringify({ boards, profile }),
-    });
+    const resp = await careerRequest("discover", { boards, profile });
     if (!resp.ok) throw new Error("Discovery failed");
     return (await resp.json()) as { jobs: DiscoveredJob[]; errors: string[] };
   }
@@ -306,15 +315,7 @@ export function useCareer() {
     profile: CareerProfile,
     version: number,
   ): Promise<{ snapshot: ResumeSnapshot; aiUsed: boolean }> {
-    const resp = await fetch("/api/career/tailor", {
-      method: "POST",
-      cache: "no-store",
-      headers: {
-        "Content-Type": "application/json",
-        "x-homebase": "1",
-      },
-      body: JSON.stringify({ job, profile, version }),
-    });
+    const resp = await careerRequest("tailor", { job, profile, version });
     if (!resp.ok) throw new Error("Tailoring failed");
     return (await resp.json()) as { snapshot: ResumeSnapshot; aiUsed: boolean };
   }
@@ -327,15 +328,7 @@ export function useCareer() {
     aiUsed: boolean;
     extractedText?: string;
   }> {
-    const resp = await fetch("/api/career/parse-resume", {
-      method: "POST",
-      cache: "no-store",
-      headers: {
-        "Content-Type": "application/json",
-        "x-homebase": "1",
-      },
-      body: JSON.stringify(input),
-    });
+    const resp = await careerRequest("parse-resume", input);
     const data = (await resp.json()) as {
       parsed?: ParsedResume;
       aiUsed?: boolean;

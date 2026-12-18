@@ -3,11 +3,13 @@ import { FileUp, Plus, Save, Trash2 } from "lucide-react";
 import type { CareerProfile } from "@/lib/career";
 import s from "@/styles/career.module.css";
 
+function cleanList(items: string[]) {
+  return items.map((item) => item.trim()).filter(Boolean);
+}
+
 function csvToList(text: string) {
-  return text
-    .split(",")
-    .map((x) => x.trim())
-    .filter(Boolean);
+  // Preserve the trailing comma and spaces while the user is typing.
+  return text.split(",");
 }
 
 export function ExperienceBankPanel({
@@ -23,6 +25,29 @@ export function ExperienceBankPanel({
 }) {
   const [draft, setDraft] = useState<CareerProfile>(initial);
   const t = draft.targeting;
+  function save() {
+    onSave({
+      ...draft,
+      targeting: {
+        ...t,
+        targetTitles: cleanList(t.targetTitles),
+        locations: cleanList(t.locations),
+        excludedCompanies: cleanList(t.excludedCompanies),
+        excludedKeywords: cleanList(t.excludedKeywords),
+      },
+      experiences: draft.experiences.map((e) => ({
+        ...e,
+        tools: cleanList(e.tools),
+        bullets: cleanList(e.bullets),
+      })),
+      projects: draft.projects.map((e) => ({
+        ...e,
+        tools: cleanList(e.tools),
+        bullets: cleanList(e.bullets),
+      })),
+      skills: draft.skills.map((g) => ({ ...g, items: cleanList(g.items) })),
+    });
+  }
 
   const updateTargeting = (patch: Partial<CareerProfile["targeting"]>) =>
     setDraft((prev) => ({ ...prev, targeting: { ...prev.targeting, ...patch } }));
@@ -45,7 +70,7 @@ export function ExperienceBankPanel({
               type="button"
               className="hb-primary"
               disabled={saving}
-              onClick={() => onSave(draft)}
+              onClick={save}
             >
               <Save size={15} />
               {saving ? "Saving…" : "Save Experience Bank"}
@@ -57,7 +82,9 @@ export function ExperienceBankPanel({
             Full name
             <input
               value={draft.full_name}
-              onChange={(e) => setDraft({ ...draft, full_name: e.target.value })}
+              onChange={(e) =>
+                setDraft({ ...draft, full_name: e.target.value })
+              }
             />
           </label>
           <label className={s.field}>
@@ -171,7 +198,7 @@ export function ExperienceBankPanel({
             Target titles (comma-separated)
             <input
               placeholder="Software Engineer, Backend Engineer"
-              value={t.targetTitles.join(", ")}
+              value={t.targetTitles.join(",")}
               onChange={(e) =>
                 updateTargeting({ targetTitles: csvToList(e.target.value) })
               }
@@ -183,7 +210,8 @@ export function ExperienceBankPanel({
               value={t.remotePref}
               onChange={(e) =>
                 updateTargeting({
-                  remotePref: e.target.value as CareerProfile["targeting"]["remotePref"],
+                  remotePref: e.target
+                    .value as CareerProfile["targeting"]["remotePref"],
                 })
               }
             >
@@ -225,7 +253,7 @@ export function ExperienceBankPanel({
             Preferred locations (comma-separated)
             <input
               placeholder="New York, San Francisco, Remote"
-              value={t.locations.join(", ")}
+              value={t.locations.join(",")}
               onChange={(e) =>
                 updateTargeting({ locations: csvToList(e.target.value) })
               }
@@ -244,16 +272,18 @@ export function ExperienceBankPanel({
           <label className={s.field}>
             Excluded companies (comma-separated)
             <input
-              value={t.excludedCompanies.join(", ")}
+              value={t.excludedCompanies.join(",")}
               onChange={(e) =>
-                updateTargeting({ excludedCompanies: csvToList(e.target.value) })
+                updateTargeting({
+                  excludedCompanies: csvToList(e.target.value),
+                })
               }
             />
           </label>
           <label className={s.field}>
             Excluded keywords (comma-separated)
             <input
-              value={t.excludedKeywords.join(", ")}
+              value={t.excludedKeywords.join(",")}
               onChange={(e) =>
                 updateTargeting({ excludedKeywords: csvToList(e.target.value) })
               }
@@ -264,7 +294,7 @@ export function ExperienceBankPanel({
 
       <section className={"panel " + s.bankSection}>
         <div className={s.sectionTitleRow}>
-          <h3>Work Experience</h3>
+          <h3>Work &amp; leadership</h3>
           <button
             type="button"
             className="hb-secondary"
@@ -303,7 +333,9 @@ export function ExperienceBankPanel({
                 onClick={() =>
                   setDraft({
                     ...draft,
-                    experiences: draft.experiences.filter((x) => x.id !== exp.id),
+                    experiences: draft.experiences.filter(
+                      (x) => x.id !== exp.id,
+                    ),
                   })
                 }
               >
@@ -312,7 +344,25 @@ export function ExperienceBankPanel({
             </div>
             <div className={s.formGrid}>
               <label className={s.field}>
-                Company
+                Experience type
+                <select
+                  value={exp.kind ?? "work"}
+                  onChange={(e) => {
+                    const next = draft.experiences.slice();
+                    next[idx] = {
+                      ...exp,
+                      kind:
+                        e.target.value === "leadership" ? "leadership" : "work",
+                    };
+                    setDraft({ ...draft, experiences: next });
+                  }}
+                >
+                  <option value="work">Work</option>
+                  <option value="leadership">Club or leadership</option>
+                </select>
+              </label>
+              <label className={s.field}>
+                Company or organization
                 <input
                   value={exp.company}
                   onChange={(e) => {
@@ -347,7 +397,7 @@ export function ExperienceBankPanel({
               <label className={s.field}>
                 Tools / Stack (comma-separated)
                 <input
-                  value={exp.tools.join(", ")}
+                  value={exp.tools.join(",")}
                   onChange={(e) => {
                     const next = draft.experiences.slice();
                     next[idx] = { ...exp, tools: csvToList(e.target.value) };
@@ -380,7 +430,9 @@ export function ExperienceBankPanel({
                       setDraft({ ...draft, experiences: next });
                     }}
                   />
-                  <label style={{ display: "flex", gap: 4, whiteSpace: "nowrap" }}>
+                  <label
+                    style={{ display: "flex", gap: 4, whiteSpace: "nowrap" }}
+                  >
                     <input
                       type="checkbox"
                       checked={exp.current}
@@ -395,7 +447,7 @@ export function ExperienceBankPanel({
                 </div>
               </label>
               <label className={`${s.field} ${s.fieldFull}`}>
-                Verified bullets (one per line, include metrics)
+                What you did and the result (one per line)
                 <textarea
                   rows={4}
                   value={exp.bullets.join("\n")}
@@ -492,7 +544,7 @@ export function ExperienceBankPanel({
               <label className={s.field}>
                 Tools (comma-separated)
                 <input
-                  value={proj.tools.join(", ")}
+                  value={proj.tools.join(",")}
                   onChange={(e) => {
                     const next = draft.projects.slice();
                     next[idx] = { ...proj, tools: csvToList(e.target.value) };
@@ -501,7 +553,7 @@ export function ExperienceBankPanel({
                 />
               </label>
               <label className={`${s.field} ${s.fieldFull}`}>
-                Bullets (one per line)
+                Problem, action and result (one per line)
                 <textarea
                   rows={3}
                   value={proj.bullets.join("\n")}
@@ -537,7 +589,7 @@ export function ExperienceBankPanel({
               <div style={{ display: "flex", gap: 8 }}>
                 <input
                   placeholder="TypeScript, Python, PostgreSQL"
-                  value={grp.items.join(", ")}
+                  value={grp.items.join(",")}
                   onChange={(e) => {
                     const next = draft.skills.slice();
                     next[idx] = { ...grp, items: csvToList(e.target.value) };
@@ -686,7 +738,9 @@ export function ExperienceBankPanel({
                 onClick={() =>
                   setDraft({
                     ...draft,
-                    qa_defaults: draft.qa_defaults.filter((q) => q.id !== qa.id),
+                    qa_defaults: draft.qa_defaults.filter(
+                      (q) => q.id !== qa.id,
+                    ),
                   })
                 }
               >
@@ -724,7 +778,7 @@ export function ExperienceBankPanel({
             type="button"
             className="hb-primary"
             disabled={saving}
-            onClick={() => onSave(draft)}
+            onClick={save}
           >
             <Save size={15} />
             {saving ? "Saving…" : "Save Experience Bank"}

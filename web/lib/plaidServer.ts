@@ -19,6 +19,7 @@ export type BankTransaction = {
   currency: string;
   pending: boolean;
   account: string;
+  excluded?: boolean;
   category?: string;
   kind?: string;
 };
@@ -50,9 +51,12 @@ type Account = {
   balances: { current: number | null; iso_currency_code: string | null };
 };
 type Activity = {
+  total_transactions?: number;
   accounts: Account[];
   transactions: {
     date: string;
+    transaction_id: string;
+    personal_finance_category?: { primary: string; detailed: string } | null;
     merchant_name: string | null;
     name: string;
     account_id: string;
@@ -193,7 +197,7 @@ export function bankService(config: Credentials, owner: string, jwt: string) {
           ? { access_token: existing.token }
           : {
               products: ["transactions"],
-              transactions: { days_requested: 30 },
+              transactions: { days_requested: 92 },
             }),
       },
     );
@@ -272,12 +276,31 @@ export function bankService(config: Credentials, owner: string, jwt: string) {
         try {
           let activity: Activity;
           try {
-            activity = await call<Activity>("transactions/get", {
-              access_token: token,
-              start_date: iso(now - 29 * 86400000),
-              end_date: iso(now),
-              options: { count: 100, offset: 0 },
-            });
+            // Include an entire 90-day chart across UTC day boundaries.
+            const page = (offset: number) =>
+              call<Activity>("transactions/get", {
+                access_token: token,
+                start_date: iso(now - 91 * 86400000),
+                end_date: iso(now + 86400000),
+                options: { count: 500, offset },
+              });
+            activity = await page(0);
+            const total =
+              activity.total_transactions ?? activity.transactions.length;
+            while (activity.transactions.length < total) {
+              const next = await page(activity.transactions.length);
+              if (
+                !next.transactions.length ||
+                next.total_transactions !== total
+              )
+                throw Error("ACTIVITY_CHANGED");
+              activity.transactions.push(...next.transactions);
+            }
+            if (
+              new Set(activity.transactions.map((t) => t.transaction_id))
+                .size !== total
+            )
+              throw Error("ACTIVITY_CHANGED");
           } catch (error) {
             if (
               !(error instanceof Error && error.message === "PRODUCT_NOT_READY")
@@ -298,14 +321,24 @@ export function bankService(config: Credentials, owner: string, jwt: string) {
             mask: a.mask,
             kind: a.type,
             balance: a.balances.current,
-            currency: a.balances.iso_currency_code || "USD",
+            currency: a.balances.iso_currency_code || "XXX",
           }));
           view.transactions = activity.transactions.map((t) => ({
             date: t.date,
             name: t.merchant_name || t.name,
             account: accounts.get(t.account_id) || name,
             amount: t.amount,
-            currency: t.iso_currency_code || "USD",
+            currency: t.iso_currency_code || "XXX",
+            category: t.personal_finance_category?.primary
+              .toLowerCase()
+              .replaceAll("_", " ")
+              .replace(/\b\w/g, (c) => c.toUpperCase()),
+            excluded:
+              ["TRANSFER_IN", "TRANSFER_OUT"].includes(
+                t.personal_finance_category?.primary ?? "",
+              ) ||
+              t.personal_finance_category?.detailed ===
+                "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
             pending: t.pending,
           }));
         } catch (error) {

@@ -29,5 +29,6 @@ Open Connect bank separately for Members 1st Federal Credit Union (verify Pennsy
 ## Data boundaries
 
 - Homebase saves an encrypted access token and institution identity, plus the row ID, user ID, environment and creation time. The OAuth return uses a short-lived encrypted HttpOnly cookie. The browser receives a temporary Link token. Never log request bodies or cookies.
-- Linked balances and the most recent 100 transactions per institution in a 30-day window are read on demand. Refresh reads Plaid's available data and does not force a bank refresh. These figures stay separate from the manual ledger and projections.
-- For Apple Card, [export a CSV statement](https://support.apple.com/en-us/102284) and select Review CSV. The page parses the file in memory. Clear the statement or leave Finances to close it.
+- Home and Finance share an in-memory query. While visible with linked banks, it checks Plaid every 15 minutes, every minute while preparing, and on stale focus. Refresh reads Plaid's latest available data. It does not force a bank refresh.
+- Finance pages through up to 92 calendar days of available bank history. Older links can have less history. USD balances feed the forecast. Cashflow and spending use posted USD activity and exclude identified card payments and transfers. Manual recurring rules affect forecasts only.
+- For Apple Card, [export a CSV statement](https://support.apple.com/en-us/102284). Review before importing. The existing Apple Card flow saves confirmed entries in Supabase and uses the chosen starting balance date. Plaid activity is never written to that ledger.

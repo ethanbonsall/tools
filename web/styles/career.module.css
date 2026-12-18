@@ -602,3 +602,11 @@
     grid-template-columns: 1fr;
   }
 }
+
+.page .addSymbol {
+  display: inline-block;
+  color: inherit;
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1;
+}

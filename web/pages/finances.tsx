@@ -1,3 +1,4 @@
+import { useRouter } from "next/router";
 import Head from "next/head";
 import {
   useCallback,
@@ -22,9 +23,9 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
-import BankConnections, {
-  usePlaidSnapshot,
-} from "@/components/finance/BankConnections";
+import { useToday } from "@/lib/useToday";
+import { usePlaidSnapshot } from "@/lib/useBanks";
+import BankConnections from "@/components/finance/BankConnections";
 import { Modal } from "@/components/homebase/Modal";
 import { FinancesSkeleton } from "@/components/tools/Skeleton";
 import { useRequireAuth } from "@/lib/auth";
@@ -33,7 +34,6 @@ import {
   addInterval,
   formatMoney,
   listUpcomingEvents,
-  toISODate,
   withProjectedBalances,
   type Account,
   type RecurringRule,
@@ -337,9 +337,11 @@ function SpendingDonut({
 export default function FinancesPage() {
   const { userId, loading: authLoading } = useRequireAuth();
   const client = useQueryClient();
-  const today = toISODate();
+  const today = useToday();
 
-  const [tab, setTab] = useState<TabId>("overview");
+  const router=useRouter();
+  const [selectedTab,setTab]=useState<TabId>("overview");
+  const tab=router.query.oauth_state_id?"connections":selectedTab;
   const [rangeDays, setRangeDays] = useState<14 | 30 | 90>(30);
 
   // Statements & Forecast filters
@@ -790,7 +792,7 @@ export default function FinancesPage() {
     );
   }
 
-  if (authLoading || finance.isPending) {
+  if (authLoading || finance.isPending || plaid.isPending) {
     return <FinancesSkeleton />;
   }
 
@@ -836,6 +838,23 @@ export default function FinancesPage() {
         </nav>
       </header>
 
+      <p className="mb-4 text-xs text-muted" role="status">
+        {plaid.isError ||
+        banks.some(
+          (b) => b.status !== "ok" || b.accounts.some((a) => a.balance == null),
+        )
+          ? "Totals may be incomplete. Check Connections & CSV for bank status."
+          : banks.length
+            ? "Checked Plaid at " +
+              new Date(plaid.dataUpdatedAt).toLocaleTimeString([], {
+                hour: "numeric",
+                minute: "2-digit",
+              }) +
+              " · Updates automatically."
+            : ""}{" "}
+        USD totals exclude pending activity and identified transfers from
+        cashflow.
+      </p>
       <AnimatePresence mode="wait" initial={false}>
         {tab === "overview" && (
           <motion.div
@@ -908,7 +927,11 @@ export default function FinancesPage() {
                       </span>
                     </div>
                   </div>
-                  <div className={s.rangeGroup} role="group" aria-label="Timeframe">
+                  <div
+                    className={s.rangeGroup}
+                    role="group"
+                    aria-label="Timeframe"
+                  >
                     {([14, 30, 90] as const).map((daysCount) => (
                       <button
                         key={daysCount}
@@ -1033,7 +1056,8 @@ export default function FinancesPage() {
                   </h2>
                   <p className="mt-0.5 text-xs text-muted">
                     Forward forecast from your live net balance (
-                    {formatMoney(accountSummary.netBalance)}) → 30-day projected:{" "}
+                    {formatMoney(accountSummary.netBalance)}) → 30-day
+                    projected:{" "}
                     <span className="font-medium text-ink">
                       {formatMoney(horizon30Balance)}
                     </span>
@@ -1049,7 +1073,11 @@ export default function FinancesPage() {
                       data-active={flowFilter === f}
                       onClick={() => setFlowFilter(f)}
                     >
-                      {f === "all" ? "All" : f === "income" ? "Income" : "Charges"}
+                      {f === "all"
+                        ? "All"
+                        : f === "income"
+                          ? "Income"
+                          : "Charges"}
                     </button>
                   ))}
                   <button
@@ -1219,8 +1247,8 @@ export default function FinancesPage() {
 
               {filteredStatements.length === 0 ? (
                 <p className="py-8 text-center text-xs text-muted">
-                  No matching transactions. Connect a bank or import an Apple Card
-                  CSV in Connections & CSV.
+                  No matching transactions. Connect a bank or import an Apple
+                  Card CSV in Connections & CSV.
                 </p>
               ) : (
                 <div className="max-h-[30rem] overflow-y-auto pr-1">
@@ -1230,9 +1258,7 @@ export default function FinancesPage() {
                         <div className="flex min-w-0 flex-1 items-center gap-3">
                           <span
                             className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border border-line ${
-                              item.isIncome
-                                ? "text-emerald-400"
-                                : "text-ink/80"
+                              item.isIncome ? "text-emerald-400" : "text-ink/80"
                             }`}
                           >
                             {item.isIncome ? (
@@ -1447,9 +1473,7 @@ export default function FinancesPage() {
               <button
                 type="button"
                 aria-pressed={!ruleDraft.is_income}
-                onClick={() =>
-                  setRuleDraft({ ...ruleDraft, is_income: false })
-                }
+                onClick={() => setRuleDraft({ ...ruleDraft, is_income: false })}
               >
                 Charge / Expense
               </button>

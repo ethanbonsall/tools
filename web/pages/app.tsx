@@ -1,8 +1,11 @@
+import { usePlaidSnapshot } from "@/lib/useBanks";
+import { fetchFinanceSnapshot } from "@/lib/financeCache";
+import { buildUnifiedLedger, buildDailyCashflow, findAppleAccount } from "@/lib/financeView";
 import { beforeEvent } from "@/lib/briefing";
 import Head from "next/head";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ArrowUpRight,
   Check,
@@ -124,26 +127,28 @@ export default function Dashboard() {
   const goals = useGoals(on("goals"));
   const played = useEntries("games", on("games"));
   const checked = playedGames(played.items);
+  const plaid = usePlaidSnapshot(on("finances") ? userId : null);
   const finance = useQuery({
-    queryKey: ["home", userId, "finance", today],
+    queryKey: ["finance", userId],
     enabled: on("finances"),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("transactions")
-        .select("amount,date")
-        .eq("user_id", userId)
-        .eq("is_income", false)
-        .gte("date", today.slice(0, 8) + "01")
-        .lte("date", today)
-        .order("date");
-      if (error) throw error;
-      if (data.length >= 1000) return null;
-      const amounts = Array<number>(now.getDate()).fill(0);
-      for (const row of data)
-        amounts[Number(row.date.slice(8, 10)) - 1] += Number(row.amount);
-      return amounts;
-    },
+    queryFn: () => fetchFinanceSnapshot(userId!),
   });
+  const spending = useMemo(() => {
+    if (
+      !finance.data ||
+      !plaid.data ||
+      plaid.data.banks.some((b) => b.status !== "ok")
+    )
+      return null;
+    const apple = findAppleAccount(finance.data.accounts);
+    const ledger = buildUnifiedLedger(
+      plaid.data.banks,
+      apple ? finance.data.txs.filter((t) => t.account_id === apple.id) : [],
+    );
+    return buildDailyCashflow(ledger, Number(today.slice(8)), today).series.map(
+      (d) => d.spending,
+    );
+  }, [finance.data, plaid.data, today]);
   const health = useQuery({
     queryKey: ["home", userId, "health", today],
     enabled: on("health"),
@@ -345,11 +350,17 @@ export default function Dashboard() {
           </Widget>
         )}
         {on("finances") && (
-          <Widget id="finances" query={finance}>
-            {finance.data ? (
-              <Spending amounts={finance.data} />
+          <Widget
+            id="finances"
+            query={{
+              isPending: finance.isPending || plaid.isPending,
+              isLoadingError: finance.isLoadingError || plaid.isError,
+            }}
+          >
+            {spending ? (
+              <Spending amounts={spending} />
             ) : (
-              <p>Open Finances for your full history.</p>
+              <p>Check bank status in Finances.</p>
             )}
           </Widget>
         )}

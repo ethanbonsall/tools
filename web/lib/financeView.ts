@@ -187,9 +187,9 @@ export function summarizeAccounts(
           : acc.kind === "loan"
             ? "loan"
             : "bank";
-      if (acc.balance != null) {
+      if (acc.balance != null && acc.currency === "USD") {
         if (kind === "bank") cashTotal += acc.balance;
-        else debtTotal += Math.abs(acc.balance);
+        else debtTotal += acc.balance;
       }
       items.push({
         id: `${bank.id}-${i}-${acc.name}`,
@@ -205,7 +205,7 @@ export function summarizeAccounts(
   }
 
   if (appleState.configured) {
-    debtTotal += Math.abs(appleState.currentBalance);
+    debtTotal += appleState.currentBalance;
     items.push({
       id: "apple-card",
       name: "Apple Card",
@@ -261,7 +261,7 @@ export function buildUnifiedLedger(
         signedFlow: roundMoney(-t.amount),
         amount: mag,
         isIncome,
-        isPayment: looksLikeCardPaymentOrTransfer(t.name, category),
+        isPayment: t.excluded || looksLikeCardPaymentOrTransfer(t.name, category),
         category,
         pending: t.pending,
         currency: t.currency || "USD",
@@ -321,7 +321,7 @@ export function buildDailyCashflow(
   }
 
   for (const item of ledger) {
-    if (item.isPayment) continue;
+    if (item.isPayment || item.pending || item.currency !== "USD") continue;
     if (item.date < startDay || item.date > today) continue;
     const b = buckets.get(item.date);
     if (!b) continue;
@@ -371,7 +371,7 @@ export function buildCategoryBreakdown(
   const totals = new Map<string, number>();
 
   for (const item of ledger) {
-    if (item.isIncome || item.isPayment) continue;
+    if (item.isIncome || item.isPayment || item.pending || item.currency !== "USD") continue;
     if (item.date < startDay || item.date > today) continue;
     const bucket =
       item.category &&

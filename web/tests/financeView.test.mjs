@@ -262,3 +262,53 @@ test("summarizeAccounts, cashflow charts, and forward projections work together 
   assert.equal(upcoming[1].name, "Rent");
   assert.equal(upcoming[1].balance_after, 2750);
 });
+
+test("Plaid balances and posted spending replace earlier snapshots without counting transfers, pending or foreign transactions", () => {
+  const tx = {
+    name: "Cafe",
+    date: "2026-12-01",
+    amount: 12.25,
+    account: "Checking",
+    currency: "USD",
+    pending: false,
+  };
+  const bank = {
+    name: "Example",
+    id: "a",
+    status: "ok",
+    accounts: [
+      { kind: "depository", balance: 90, currency: "USD" },
+      { kind: "credit", balance: -5, currency: "USD" },
+      { kind: "credit", balance: 25, currency: "USD" },
+      { kind: "depository", balance: 500, currency: "EUR" },
+    ],
+    transactions: [
+      tx,
+      { ...tx, pending: true },
+      { ...tx, excluded: true },
+      { ...tx, currency: "EUR" },
+      { ...tx, amount: -100 },
+    ],
+  };
+  const ledger = buildUnifiedLedger([bank], []);
+  const summary = summarizeAccounts([bank], { configured: false });
+  assert.equal(summary.netBalance, 70);
+  const flow = buildDailyCashflow(ledger, 31, "2026-12-31");
+  assert.equal(flow.totalSpending, 12.25);
+  assert.equal(flow.totalIncome, 100);
+  assert.equal(
+    buildCategoryBreakdown(ledger, 31, "2026-12-31")[0].total,
+    12.25,
+  );
+  assert.equal(
+    buildDailyCashflow(
+      buildUnifiedLedger(
+        [{ ...bank, transactions: [{ ...tx, amount: 15 }] }],
+        [],
+      ),
+      31,
+      "2026-12-31",
+    ).totalSpending,
+    15,
+  );
+});

@@ -2,20 +2,12 @@ import { useState } from "react";
 import { FileUp, Sparkles } from "lucide-react";
 import {
   mergeParsedIntoProfile,
+  parseResumeText,
   type CareerProfile,
   type ParsedResume,
 } from "@/lib/career";
 import { Modal } from "@/components/homebase/Modal";
 import s from "@/styles/career.module.css";
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("Could not read file"));
-    reader.readAsDataURL(file);
-  });
-}
 
 export function ResumeImportModal({
   profile,
@@ -30,12 +22,16 @@ export function ResumeImportModal({
   onParse: (input: {
     text?: string;
     pdfBase64?: string;
-  }) => Promise<{ parsed: ParsedResume; aiUsed: boolean; extractedText?: string }>;
+  }) => Promise<{
+    parsed: ParsedResume;
+    aiUsed: boolean;
+    extractedText?: string;
+  }>;
   onApply: (next: CareerProfile) => Promise<void>;
 }) {
   const [text, setText] = useState("");
   const [pdfName, setPdfName] = useState("");
-  const [pdfBase64, setPdfBase64] = useState("");
+  const [useAI, setUseAI] = useState(false);
   const [parsing, setParsing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [parsed, setParsed] = useState<ParsedResume | null>(null);
@@ -46,37 +42,36 @@ export function ResumeImportModal({
     if (!file) return;
     setError(null);
     setParsed(null);
-    if (
-      file.type === "application/pdf" ||
-      file.name.toLowerCase().endsWith(".pdf")
-    ) {
-      if (file.size > 5 * 1024 * 1024) {
-        setError("PDF must be under 5 MB.");
-        return;
-      }
-      const dataUrl = await readFileAsBase64(file);
-      setPdfName(file.name);
-      setPdfBase64(dataUrl);
-      return;
-    }
-    const content = await file.text();
+    setText("");
     setPdfName("");
-    setPdfBase64("");
-    setText(content);
+    setParsing(true);
+    try {
+      const { readResume } = await import("@/lib/resumeReader");
+      const source = await readResume(file);
+      if (source.length > 60000)
+        throw Error("Please use fewer than 60,000 characters.");
+      setText(source);
+      setPdfName(file.name);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Couldn’t read that file. Paste the text below.",
+      );
+    } finally {
+      setParsing(false);
+    }
   }
 
   async function runParse() {
     setError(null);
     setParsing(true);
     try {
-      const result = await onParse(
-        pdfBase64 ? { pdfBase64 } : { text },
-      );
+      const result = useAI
+        ? await onParse({ text })
+        : { parsed: parseResumeText(text), aiUsed: false };
       setParsed(result.parsed);
       setAiUsed(result.aiUsed);
-      if (result.extractedText && !text) {
-        setText(result.extractedText);
-      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -118,7 +113,11 @@ export function ResumeImportModal({
               type="file"
               accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"
               style={{ display: "none" }}
-              onChange={(e) => void handleFile(e.target.files?.[0])}
+              disabled={parsing}
+              onChange={(e) => {
+                void handleFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
             />
           </label>
         </div>
@@ -126,21 +125,38 @@ export function ResumeImportModal({
         <label className={s.field}>
           Resume text
           <textarea
+            disabled={parsing}
             data-focus
             rows={8}
             placeholder="Paste your resume here (contact info, summary, experience, projects, education, skills)..."
             value={text}
             onChange={(e) => {
               setText(e.target.value);
-              setPdfBase64("");
+
               setPdfName("");
               setParsed(null);
             }}
           />
         </label>
 
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={useAI}
+            disabled={parsing}
+            onChange={(e) => {
+              setUseAI(e.target.checked);
+              setParsed(null);
+            }}
+          />
+          Send text to Gemini for parsing if configured
+        </label>
         {error && (
-          <p className={s.note} role="status" style={{ color: "var(--rose)", margin: 0 }}>
+          <p
+            className={s.note}
+            role="status"
+            style={{ color: "var(--rose)", margin: 0 }}
+          >
             {error}
           </p>
         )}
@@ -149,7 +165,7 @@ export function ResumeImportModal({
           <button
             type="button"
             className={parsed ? "hb-secondary" : "hb-primary"}
-            disabled={parsing || (!text.trim() && !pdfBase64)}
+            disabled={parsing || !text.trim()}
             onClick={runParse}
           >
             <Sparkles size={15} />
@@ -186,14 +202,22 @@ export function ResumeImportModal({
                 .join(" · ") || "None"}
             </div>
             <div>
-              <strong>Sections:</strong> {parsed.experiences.length} experience
-              {parsed.experiences.length === 1 ? "" : "s"},{" "}
-              {parsed.projects.length} project
+              <strong>Sections:</strong>{" "}
+              {parsed.experiences.filter((e) => e.kind !== "leadership").length}{" "}
+              work ·{" "}
+              {parsed.experiences.filter((e) => e.kind === "leadership").length}{" "}
+              leadership · {parsed.projects.length} project
               {parsed.projects.length === 1 ? "" : "s"},{" "}
               {parsed.education.length} education,{" "}
               {parsed.skills.reduce((sum, g) => sum + g.items.length, 0)}{" "}
               skill(s), {parsed.certifications.length} certification(s)
             </div>
+            {parsed.projects.map((project) => (
+              <div key={project.id}>
+                <strong>{project.name}</strong> ·{" "}
+                {project.tools.join(", ") || "No tools detected"}
+              </div>
+            ))}
             {parsed.experiences.length > 0 && (
               <div>
                 <strong>Roles found:</strong>{" "}

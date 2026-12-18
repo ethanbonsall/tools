@@ -7,7 +7,6 @@ import {
   Compass,
   FileUp,
   FileUser,
-  Plus,
 } from "lucide-react";
 import { AnalyticsPanel } from "@/components/career/AnalyticsPanel";
 import { ApplicationDrawer } from "@/components/career/ApplicationDrawer";
@@ -195,7 +194,7 @@ export default function CareerPage() {
             disabled={loading || isError}
             onClick={() => setSelected(emptyDraft(userId ?? ""))}
           >
-            <Plus size={16} />
+            <span aria-hidden="true" className={s.addSymbol}>+</span>
             Add application
           </button>
         </div>
@@ -268,7 +267,7 @@ export default function CareerPage() {
               className="hb-primary"
               onClick={() => setSelected(emptyDraft(userId ?? ""))}
             >
-              <Plus size={16} />
+              <span aria-hidden="true" className={s.addSymbol}>+</span>
               Add application
             </button>
           </div>

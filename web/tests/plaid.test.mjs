@@ -84,6 +84,36 @@ test("Link exchange, encrypted storage, duplicate cleanup, delayed transactions,
           item: { institution_id: "bank-id", institution_name: "Bank Name" },
         });
       case "/transactions/get":
+        if (issue === "paged") {
+          const offset = body.options.offset;
+          assert.equal(body.options.count, 500);
+          return Response.json({
+            accounts,
+            total_transactions: 501,
+            transactions: Array.from(
+              { length: offset === 0 ? 500 : 1 },
+              (_, i) => ({
+                transaction_id: String(offset + i),
+                account_id: "private-id",
+                name: "Activity",
+                date: "2026-12-15",
+                amount: 1,
+                iso_currency_code: "USD",
+                pending: false,
+                personal_finance_category:
+                  offset === 500
+                    ? {
+                        primary: "LOAN_PAYMENTS",
+                        detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+                      }
+                    : {
+                        primary: "FOOD_AND_DRINK",
+                        detailed: "FOOD_AND_DRINK_COFFEE",
+                      },
+              }),
+            ),
+          });
+        }
         return issue
           ? Response.json({ error_code: issue }, { status: 400 })
           : Response.json({
@@ -123,6 +153,12 @@ test("Link exchange, encrypted storage, duplicate cleanup, delayed transactions,
   const view = await service.snapshot();
   assert.doesNotMatch(JSON.stringify(view), /private-id|sensitive|bank-id/);
   assert.equal(view.banks[0].transactions[0].account, "Checking");
+  issue = "paged";
+  const bank = (await service.snapshot()).banks[0];
+  assert.equal(bank.transactions.length, 501);
+  assert.equal(bank.transactions[0].category, "Food And Drink");
+  assert.equal(bank.transactions[500].excluded, true);
+  assert.equal(bank.transactions[500].transaction_id, undefined);
   issue = "PRODUCT_NOT_READY";
   assert.equal((await service.snapshot()).banks[0].status, "preparing");
   issue = "ITEM_LOGIN_REQUIRED";

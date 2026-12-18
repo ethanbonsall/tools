@@ -18,6 +18,7 @@ export type CareerLink = {
 };
 
 export type ExperienceItem = {
+  kind?: "work" | "leadership";
   id: string;
   company: string;
   role: string;
@@ -114,6 +115,8 @@ export type StageEvent = {
 };
 
 export type TailoredExperience = {
+  kind?: ExperienceItem["kind"];
+  tools?: string[];
   sourceId: string;
   company: string;
   role: string;
@@ -123,6 +126,7 @@ export type TailoredExperience = {
 };
 
 export type TailoredProject = {
+  tools?: string[];
   sourceId: string;
   name: string;
   role: string;
@@ -539,6 +543,8 @@ export function buildTailoredResume(
       .map((item) => item.b);
     return {
       sourceId: exp.id,
+      kind: exp.kind,
+      tools: exp.tools,
       company: exp.company,
       role: exp.role,
       location: exp.location,
@@ -558,6 +564,7 @@ export function buildTailoredResume(
 
   const projects: TailoredProject[] = rankedProj.map(({ proj }) => ({
     sourceId: proj.id,
+    tools: proj.tools,
     name: proj.name,
     role: proj.role,
     url: proj.url,
@@ -580,8 +587,8 @@ export function buildTailoredResume(
 
   const matchedText = [
     profile.summary,
-    ...experiences.flatMap((e) => [e.role, ...e.bullets]),
-    ...projects.flatMap((p) => [p.name, ...p.bullets]),
+    ...experiences.flatMap((e) => [e.role,...(e.tools??[]), ...e.bullets]),
+    ...projects.flatMap((p) => [p.name,...(p.tools??[]), ...p.bullets]),
     ...skills.flatMap((s) => s.items),
   ]
     .join(" ")
@@ -903,7 +910,7 @@ const SECTION_PATTERNS: { key: keyof ParsedResume; re: RegExp }[] = [
   },
   {
     key: "skills",
-    re: /^(?:skills?|technical\s+skills?|core\s+competencies|technologies|tools(?:\s*&\s*technologies)?)$/i,
+    re: /^(?:skills?\s*(?:&|and)\s*interests|skills?|technical\s+skills?|core\s+competencies|technologies|tools(?:\s*&\s*technologies)?)$/i,
   },
   {
     key: "certifications",
@@ -999,7 +1006,7 @@ function chunkBlocks(lines: string[]): string[][] {
       cur.some((l) => BULLET_PREFIX_RE.test(l)) &&
       (DATE_RANGE_RE.test(trimmed) ||
         /\s(?:\||—|–|-)\s/.test(trimmed) ||
-        trimmed.length < 72)
+        /(?:github\.com|https?:\/\/)/i.test(trimmed))
     ) {
       blocks.push(cur);
       cur = [trimmed];
@@ -1015,7 +1022,12 @@ export function parseResumeText(rawText: string): ParsedResume {
   const lines = rawText.replace(/\r\n?/g, "\n").split("\n");
   const headerLines: string[] = [];
   const buckets: Record<
-    "summary" | "experiences" | "projects" | "education" | "skills" | "certifications",
+    | "summary"
+    | "experiences"
+    | "projects"
+    | "education"
+    | "skills"
+    | "certifications",
     string[]
   > = {
     summary: [],
@@ -1027,13 +1039,25 @@ export function parseResumeText(rawText: string): ParsedResume {
   };
 
   let activeSection: keyof typeof buckets | null = null;
+  const leadership: string[] = [];
+  let club = false;
   for (const line of lines) {
+    if (
+      /^(?:(?:university|campus|student) )?(?:leadership|clubs?|extracurricular activities|activities)(?: (?:and|&) (?:activities|leadership|involvement))?$/i.test(
+        cleanHeading(line),
+      )
+    ) {
+      club = true;
+      continue;
+    }
     const sec = detectSection(line);
     if (sec && sec in buckets) {
+      club = false;
       activeSection = sec as keyof typeof buckets;
       continue;
     }
-    if (activeSection) buckets[activeSection].push(line);
+    if (club) leadership.push(line);
+    else if (activeSection) buckets[activeSection].push(line);
     else headerLines.push(line);
   }
 
@@ -1045,14 +1069,17 @@ export function parseResumeText(rawText: string): ParsedResume {
     /(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/,
   );
   const urlMatches =
-    headerText.match(
-      /(?:https?:\/\/)?(?:www\.)?(?:github\.com|linkedin\.com|gitlab\.com|[a-z0-9-]+\.(?:dev|io|me|com|org|net))(?:\/[^\s|,;)]*)?/gi,
-    ) ?? [];
+    headerText
+      .replace(emailMatch?.[0] ?? "", "")
+      .match(
+        /(?:https?:\/\/)?(?:www\.)?(?:github\.com|linkedin\.com|gitlab\.com|[a-z0-9-]+\.(?:dev|io|me|com|org|net))(?:\/[^\s|,;)]*)?/gi,
+      ) ?? [];
   const links: CareerLink[] = [];
   const seenUrls = new Set<string>();
   urlMatches.forEach((u, i) => {
     const clean = u.replace(/[.,;)]+$/, "");
-    if (emailMatch && clean.toLowerCase() === emailMatch[0].toLowerCase()) return;
+    if (emailMatch && clean.toLowerCase() === emailMatch[0].toLowerCase())
+      return;
     if (clean.includes("@")) return;
     const normalized = clean.startsWith("http") ? clean : `https://${clean}`;
     if (seenUrls.has(normalized.toLowerCase())) return;
@@ -1103,70 +1130,86 @@ export function parseResumeText(rawText: string): ParsedResume {
     .filter(Boolean)
     .join(" ");
 
-  const experiences: ExperienceItem[] = chunkBlocks(buckets.experiences).map(
-    (block, idx) => {
-      const metaLines: string[] = [];
-      const bulletLines: string[] = [];
-      for (const l of block) {
-        if (!bulletLines.length && !BULLET_PREFIX_RE.test(l) && metaLines.length < 2) {
-          metaLines.push(l.trim());
-        } else {
-          bulletLines.push(l);
-        }
-      }
-      const combinedMeta = metaLines.join(" | ");
-      const dateMatch = combinedMeta.match(DATE_RANGE_RE);
-      const startDate = dateMatch ? dateMatch[1].trim() : "";
-      const rawEnd = dateMatch ? dateMatch[2].trim() : "";
-      const current = /^(?:present|current|now)$/i.test(rawEnd);
-      const endDate = current ? "" : rawEnd;
-
-      const locMatch = combinedMeta.match(LOCATION_RE);
-      const expLoc = locMatch ? (locMatch[1] || locMatch[2] || "").trim() : "";
-
-      const cleanLine1 = (metaLines[0] ?? "")
-        .replace(DATE_RANGE_RE, "")
-        .replace(LOCATION_RE, "")
-        .trim();
-      const cleanLine2 = (metaLines[1] ?? "")
-        .replace(DATE_RANGE_RE, "")
-        .replace(LOCATION_RE, "")
-        .replace(/^\s*[|•·,\-–—]+\s*/, "")
-        .replace(/\s*[|•·,\-–—]+\s*$/, "")
-        .trim();
-
-      let role = "";
-      let company = "";
-      if (cleanLine1 && cleanLine2) {
-        role = cleanLine1.replace(/\s*[|•·\-–—]+\s*$/, "").trim();
-        company = cleanLine2;
+  const workBlocks = chunkBlocks(buckets.experiences);
+  const experiences: ExperienceItem[] = [
+    ...workBlocks,
+    ...chunkBlocks(leadership),
+  ].map((block, idx) => {
+    const metaLines: string[] = [];
+    const bulletLines: string[] = [];
+    for (const l of block) {
+      if (
+        !bulletLines.length &&
+        !BULLET_PREFIX_RE.test(l) &&
+        metaLines.length < 2
+      ) {
+        metaLines.push(l.trim());
       } else {
-        const split = splitRoleCompany(cleanLine1);
-        role = split.role;
-        company = split.company;
+        bulletLines.push(l);
       }
+    }
+    const combinedMeta = metaLines.join(" | ");
+    const dateMatch = combinedMeta.match(DATE_RANGE_RE);
+    const startDate = dateMatch ? dateMatch[1].trim() : "";
+    const rawEnd = dateMatch ? dateMatch[2].trim() : "";
+    const current = /^(?:present|current|now)$/i.test(rawEnd);
+    const endDate = current ? "" : rawEnd;
 
-      return {
-        id: makeId("exp", idx),
-        company,
-        role,
-        location: expLoc,
-        startDate,
-        endDate,
-        current,
-        bullets: extractBullets(bulletLines),
-        tools: [],
-        metrics: "",
-      };
-    },
-  );
+    const locMatch = combinedMeta.match(LOCATION_RE);
+    const expLoc = locMatch ? (locMatch[1] || locMatch[2] || "").trim() : "";
+
+    const cleanLine1 = (metaLines[0] ?? "")
+      .replace(DATE_RANGE_RE, "")
+      .replace(LOCATION_RE, "")
+      .trim();
+    const cleanLine2 = (metaLines[1] ?? "")
+      .replace(DATE_RANGE_RE, "")
+      .replace(LOCATION_RE, "")
+      .replace(/\(remote\)$/i, "")
+      .replace(/^\s*[|•·,\-–—]+\s*/, "")
+      .replace(/\s*[|•·,\-–—]+\s*$/, "")
+      .trim();
+
+    let role = "";
+    let company = "";
+    if (cleanLine1 && cleanLine2) {
+      role = cleanLine1.replace(/\s*[|•·\-–—]+\s*$/, "").trim();
+      company = cleanLine2;
+    } else {
+      const split = splitRoleCompany(cleanLine1);
+      role = split.role;
+      company = split.company;
+    }
+
+    return {
+      id: makeId("exp", idx),
+      kind: idx >= workBlocks.length ? "leadership" : "work",
+      company,
+      role,
+      location: expLoc,
+      startDate,
+      endDate,
+      current,
+      bullets: extractBullets(bulletLines),
+      tools: [],
+      metrics: "",
+    };
+  });
 
   const projects: ProjectItem[] = chunkBlocks(buckets.projects).map(
     (block, idx) => {
       const head = (block[0] ?? "").trim();
       const dateMatch = head.match(DATE_RANGE_RE) || head.match(SINGLE_DATE_RE);
       const dates = dateMatch ? dateMatch[0].trim() : "";
-      const withoutDate = head.replace(dates, "").trim();
+      const url =
+        head.match(
+          /(?:https?:\/\/|www\.)[^\s|]+|\b[\w-]+\.(?:com|org|net|dev|io)(?:\/[^\s|]*)?/i,
+        )?.[0] ?? "";
+      const withoutDate = head
+        .replace(url, "")
+        .replace(dates, "")
+        .replace(/[:|\s]+$/, "")
+        .trim();
       const parts = withoutDate.split(/\s*(?:\||—|–)\s*/).filter(Boolean);
       const name = parts[0] ?? withoutDate;
       const tools =
@@ -1182,7 +1225,7 @@ export function parseResumeText(rawText: string): ParsedResume {
         id: makeId("proj", idx),
         name,
         role: "",
-        url: "",
+        url,
         dates,
         bullets: extractBullets(block.slice(1)),
         tools,
@@ -1223,7 +1266,7 @@ export function parseResumeText(rawText: string): ParsedResume {
         field,
         gradDate,
         gpa,
-        highlights: [],
+        highlights: block.slice(2).filter(Boolean),
       };
     },
   );
@@ -1275,6 +1318,49 @@ export function parseResumeText(rawText: string): ParsedResume {
       };
     });
 
+  // Only attach tools explicitly mentioned in this entry, never infer proficiency.
+  const vocabulary = new Set([
+    ...skills.flatMap((g) => g.items.flatMap((t) => t.split(/\s*\/\s*/))),
+    "Python",
+    "TypeScript",
+    "JavaScript",
+    "FastAPI",
+    "PostgreSQL",
+    "React",
+    "SQL",
+    "PyTorch",
+    "NumPy",
+    "Databricks",
+    "Power BI",
+    "GitLab CI/CD",
+    "MNE-Python",
+    "Jest",
+    "Microsoft Azure",
+    "Next.js",
+    "Docker",
+    "AWS",
+    "CSS",
+    "HTML",
+  ]);
+  for (const entry of [...experiences, ...projects]) {
+    const body = entry.bullets.join(" ").toLowerCase();
+    for (const word of vocabulary) {
+      if (
+        word.length < 2 ||
+        word.length > 48 ||
+        entry.tools.some((t) => t.toLowerCase() === word.toLowerCase())
+      )
+        continue;
+      const token = word.toLowerCase();
+      const pos = body.indexOf(token);
+      if (
+        pos >= 0 &&
+        !/[a-z0-9]/.test(body[pos - 1] ?? "") &&
+        !/[a-z0-9]/.test(body[pos + token.length] ?? "")
+      )
+        entry.tools.push(word);
+    }
+  }
   return {
     full_name,
     email: emailMatch ? emailMatch[0] : "",
@@ -1317,6 +1403,21 @@ export function mergeParsedIntoProfile(
         : current.certifications,
     };
   }
+  // Re-reading a document generates new local IDs. Do not duplicate identical entries.
+  function mergeRows<T extends { id: string }>(existing: T[], incoming: T[]) {
+    const signature = (item: T) =>
+      JSON.stringify(
+        item,
+        Object.keys(item)
+          .filter((k) => k !== "id")
+          .sort(),
+      );
+    const seen = new Set(existing.map(signature));
+    return [
+      ...existing,
+      ...incoming.filter((item) => !seen.has(signature(item))),
+    ];
+  }
   const seenUrls = new Set(current.links.map((l) => l.url.toLowerCase()));
   const mergedLinks = [
     ...current.links,
@@ -1331,10 +1432,10 @@ export function mergeParsedIntoProfile(
     headline: current.headline || parsed.headline,
     summary: current.summary || parsed.summary,
     links: mergedLinks,
-    experiences: [...current.experiences, ...parsed.experiences],
-    projects: [...current.projects, ...parsed.projects],
-    education: [...current.education, ...parsed.education],
-    skills: [...current.skills, ...parsed.skills],
-    certifications: [...current.certifications, ...parsed.certifications],
+    experiences: mergeRows(current.experiences, parsed.experiences),
+    projects: mergeRows(current.projects, parsed.projects),
+    education: mergeRows(current.education, parsed.education),
+    skills: mergeRows(current.skills, parsed.skills),
+    certifications: mergeRows(current.certifications, parsed.certifications),
   };
 }

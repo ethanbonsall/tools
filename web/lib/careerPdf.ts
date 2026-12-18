@@ -32,9 +32,7 @@ export function renderResumeHtml(
   profile: CareerProfile,
 ) {
   const contactParts = [
-    profile.location,
-    profile.phone,
-    profile.email,
+    ...[profile.location,profile.phone,profile.email].map(escapeHtml),
     ...profile.links.map((l) => {
       const href = safeHref(l.url);
       const label = escapeHtml(l.label || l.url);
@@ -46,8 +44,8 @@ export function renderResumeHtml(
     ? `<section><h2>Summary</h2><p>${escapeHtml(snapshot.summary)}</p></section>`
     : "";
 
-  const experienceHtml = snapshot.experiences.length
-    ? `<section><h2>Experience</h2>${snapshot.experiences
+  const roles = (heading:string,items:ResumeSnapshot["experiences"]) => items.length
+    ? `<section><h2>${heading}</h2>${items
         .map(
           (exp) => `
       <div class="item">
@@ -74,6 +72,7 @@ export function renderResumeHtml(
           <strong>${escapeHtml(proj.name)}${proj.role ? ` · ${escapeHtml(proj.role)}` : ""}</strong>
           <span>${escapeHtml(proj.dates)}</span>
         </div>
+        ${proj.tools?.length ? `<div class="sub">${proj.tools.map(escapeHtml).join(", ")}</div>` : ""}
         <ul>${proj.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>
       </div>`,
         )
@@ -123,6 +122,9 @@ export function renderResumeHtml(
   @page { size: letter; margin: 0.48in; }
   * { box-sizing: border-box; }
   body {
+    width:7.52in;
+    display:flow-root;
+    overflow-wrap:anywhere;
     margin: 0;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     color: #111827;
@@ -150,6 +152,10 @@ export function renderResumeHtml(
   ul { margin: 2pt 0 0 14pt; padding: 0; }
   li { margin-bottom: 1.5pt; }
   .skill-line { margin-bottom: 2pt; }
+  body.compact {line-height:1.18;}
+  .compact section {margin-top:5pt}
+  .compact .item,.compact header {margin-bottom:3pt}
+  .compact ul,.compact h2,.compact li {margin-bottom:1pt}
 </style>
 </head>
 <body>
@@ -158,8 +164,15 @@ export function renderResumeHtml(
     <div class="contact">${contactParts.join(" · ")}</div>
   </header>
   ${summaryHtml}
-  ${experienceHtml}
+  ${roles(
+    "Experience",
+    snapshot.experiences.filter((e) => e.kind !== "leadership"),
+  )}
   ${projectHtml}
+  ${roles(
+    "Leadership",
+    snapshot.experiences.filter((e) => e.kind === "leadership"),
+  )}
   ${skillsHtml}
   ${educationHtml}
   ${certHtml}
@@ -176,7 +189,9 @@ export function openResumePrint(
   frame.style.position = "fixed";
   frame.style.right = "0";
   frame.style.bottom = "0";
-  frame.style.width = "0";
+  frame.style.width = "7.54in";
+  frame.style.opacity="0";
+  frame.style.pointerEvents="none";
   frame.style.height = "0";
   frame.style.border = "0";
   frame.setAttribute("aria-hidden", "true");
@@ -190,6 +205,39 @@ export function openResumePrint(
   doc.write(html);
   doc.close();
   window.setTimeout(() => {
+    // Letter page minus margins, with a few pixels of printer rounding tolerance.
+    const fits = () => doc.body.getBoundingClientRect().height <= 958;
+    if (!fits()) doc.body.classList.add("compact");
+    let removed = 0;
+    while (!fits()) {
+      const lists = Array.from(doc.querySelectorAll("ul")).filter(
+        (list) => list.children.length > 1,
+      );
+      const longest = lists
+        .reverse()
+        .sort((a, b) => b.children.length - a.children.length)[0];
+      if (!longest) break;
+      longest.lastElementChild?.remove();
+      removed++;
+    }
+    if (!fits()) {
+      frame.remove();
+      window.alert(
+        "This version exceeds one page. Shorten the summary or bullets and try again.",
+      );
+      return;
+    }
+    if (
+      removed &&
+      !window.confirm(
+        "Fit to one page by leaving out " +
+          removed +
+          " lower-ranked bullets in this print only? Review the preview before saving.",
+      )
+    ) {
+      frame.remove();
+      return;
+    }
     frame.contentWindow?.focus();
     frame.contentWindow?.print();
     window.setTimeout(() => frame.remove(), 1500);

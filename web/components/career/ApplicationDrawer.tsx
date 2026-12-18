@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { useState } from "react";
 import { ArrowUpRight, Printer, Sparkles } from "lucide-react";
 import {
@@ -71,6 +72,8 @@ export function ApplicationDrawer({
         fit_reasons: fit.reasons,
         resume_snapshot: tailored,
       }));
+    } catch {
+      toast.error("Couldn’t tailor this résumé. Please try again.");
     } finally {
       setTailoring(false);
     }
@@ -78,7 +81,9 @@ export function ApplicationDrawer({
 
   return (
     <Modal
-      title={draft.id > 0 ? `${draft.role} · ${draft.company}` : "New application"}
+      title={
+        draft.id > 0 ? `${draft.role} · ${draft.company}` : "New application"
+      }
       drawer
       close={onClose}
       actions={
@@ -118,7 +123,9 @@ export function ApplicationDrawer({
             <select
               value={draft.status}
               onChange={(e) =>
-                setDraft(transitionStatus(draft, e.target.value as CareerStatus))
+                setDraft(
+                  transitionStatus(draft, e.target.value as CareerStatus),
+                )
               }
             >
               {CAREER_STATUSES.map((st) => (
@@ -208,7 +215,9 @@ export function ApplicationDrawer({
               <button
                 type="button"
                 className="hb-primary"
-                disabled={tailoring || !draft.role.trim() || !draft.company.trim()}
+                disabled={
+                  tailoring || !draft.role.trim() || !draft.company.trim()
+                }
                 onClick={runTailor}
               >
                 <Sparkles size={15} />
@@ -253,6 +262,11 @@ export function ApplicationDrawer({
                   }
                 />
               </label>
+              <p className={s.note}>
+                {snapshot.mode === "gemini"
+                  ? "AI draft · Check every tool, result and number before applying."
+                  : "Selected from your saved experience."}
+              </p>
               <h5>Selected Experience</h5>
               {snapshot.experiences.map((exp, expIdx) => (
                 <div key={exp.sourceId} style={{ display: "grid", gap: 6 }}>
@@ -285,6 +299,30 @@ export function ApplicationDrawer({
                       }}
                     />
                   ))}
+                </div>
+              ))}
+              {!!snapshot.projects.length && <h5>Projects</h5>}
+              {snapshot.projects.map((project, index) => (
+                <div key={project.sourceId}>
+                  <strong>{project.name}</strong>
+                  <p className={s.note}>{project.tools?.join(", ")}</p>
+                  <textarea
+                    aria-label={project.name + " bullets"}
+                    className={s.bulletInput}
+                    rows={4}
+                    value={project.bullets.join("\n")}
+                    onChange={(e) => {
+                      const projects = snapshot.projects.slice();
+                      projects[index] = {
+                        ...project,
+                        bullets: e.target.value.split("\n"),
+                      };
+                      setDraft({
+                        ...draft,
+                        resume_snapshot: { ...snapshot, projects },
+                      });
+                    }}
+                  />
                 </div>
               ))}
             </div>

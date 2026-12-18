@@ -337,3 +337,61 @@ test("extractPdfText decodes compressed ToUnicode CMap hex CIDs, ObjStm fonts, a
   assert.match(text, /Jordan Lee/);
   assert.match(text, /Senior \(Backend\) Engineer/);
 });
+
+test("physical PDF rows preserve wrapped bullets, URLs, project stacks and campus leadership", async () => {
+  const { resumeLines } = await import("../lib/resumeLines.ts");
+  const run = (x, y, str) => ({
+    str,
+    width: 4 * str.length,
+    transform: [1, 0, 0, 1, x, y],
+  });
+  const text = resumeLines(
+    [
+      run(30, 700, "Alex Doe"),
+      run(30, 680, "WORK EXPERIENCE"),
+      run(30, 669, "Research Intern"),
+      run(425, 669, "May 2025 - Present"),
+      run(30, 658, "Example Lab"),
+      run(420, 658, "Seattle, WA"),
+      run(30, 647, "▪"),
+      run(50, 647, "Built"),
+      run(72, 647, "Python pipelines"),
+      run(50, 636, "for data analysis."),
+      run(30, 605, "PROJECTS"),
+      run(30, 594, "Example: example.com"),
+      run(416, 594, "August 2025"),
+      run(30, 583, "▪ Built with FastAPI."),
+      run(30, 561, "UNIVERSITY LEADERSHIP"),
+      run(30, 550, "President"),
+      run(30, 539, "Coding Club"),
+      run(30, 528, "▪ Led workshops."),
+      run(30, 506, "SKILLS & INTERESTS"),
+      run(30, 495, "▪ Languages: Python, C++"),
+    ].reverse(),
+  );
+  const p = parseResumeText(text);
+  assert.equal(p.experiences.length, 2);
+  assert.equal(p.experiences[0].company, "Example Lab");
+  assert.deepEqual(p.experiences[0].bullets, [
+    "Built Python pipelines for data analysis.",
+  ]);
+  assert.equal(p.experiences[1].kind, "leadership");
+  assert.equal(p.projects.length, 1);
+  const first = mergeParsedIntoProfile(emptyProfile("example"), p, "merge");
+  const second = mergeParsedIntoProfile(first, parseResumeText(text), "merge");
+  assert.equal(second.experiences.length, 2);
+  assert.equal(second.projects.length, 1);
+  const snap = buildTailoredResume(
+    { company: "Example", role: "Developer", description: "FastAPI, Python" },
+    first,
+  );
+  const html = renderResumeHtml(snap, {
+    ...first,
+    location: "<script>alert(1)</script>",
+  });
+  assert.match(html, /<h2>Leadership<\/h2>/);
+  assert.ok(!html.includes("<script>"));
+  assert.match(html, /FastAPI/);
+  assert.deepEqual(p.projects[0].tools, ["FastAPI"]);
+  assert.deepEqual(p.skills[0].items, ["Python", "C++"]);
+});
