@@ -181,3 +181,22 @@ test("Lever allows only public forms, skips demographics, never guesses authoriz
     "SQL\nJavaScript",
   );
 });
+
+import { contactDraft, progress } from "../lib/screening.ts";
+test("contact details are editable draft copies and ambiguous names need review", () => {
+  const p = {
+    full_name: "Example Q Person",
+    phone: "",
+    email: "example@example.com",
+  };
+  const forms = contactDraft(
+    p,
+    "https://job-boards.greenhouse.io/example/jobs/1",
+  );
+  assert.deepEqual(progress(forms), { total: 4, filled: 1, required: 2 });
+  const lever = contactDraft(p, "https://jobs.lever.co/example/1");
+  assert.equal(lever[0].answer, p.full_name);
+  lever[0].answer = "Edited";
+  assert.equal(p.full_name, "Example Q Person");
+  assert.deepEqual(progress(lever), { total: 3, filled: 2, required: 0 });
+});

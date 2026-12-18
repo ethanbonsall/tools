@@ -1,4 +1,4 @@
-import { fillAnswers } from "@/lib/screening";
+import { fillAnswers, contactDraft } from "@/lib/screening";
 import Head from "next/head";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useState } from "react";
@@ -142,11 +142,11 @@ export default function CareerPage() {
           toast.error("This form mentions an excluded employer.");
           return;
         }
-        answers = mergeQuestions(answers, fields, profile.links, [
+        answers = [...contactDraft(profile,job.url), ...mergeQuestions(answers, fields, profile.links, [
           ...profile.skills.flatMap(g => g.items),
           ...profile.experiences.flatMap(e => e.tools),
           ...profile.projects.flatMap(e => e.tools),
-        ]);
+        ])];
       } catch {
         toast.error("Couldn’t load employer questions. Check the original posting.");
       }

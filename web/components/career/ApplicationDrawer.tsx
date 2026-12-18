@@ -1,4 +1,4 @@
-import { fillAnswers, isScreening, screening, invalidNumber } from "@/lib/screening";
+import { progress, fillAnswers, isScreening, screening, invalidNumber } from "@/lib/screening";
 import { ScreeningFields } from "./ScreeningFields";
 import { toast } from "sonner";
 import { useState } from "react";
@@ -51,6 +51,7 @@ export function ApplicationDrawer({
   const answers = draft.qa_answers ?? [];
   const restricted = blocked({company:draft.company, role:draft.role, url:draft.job_url, description:draft.job_description}) ||
     (!!app.company && blocked({company:app.company, role:app.role, url:app.job_url, description:app.job_description}));
+  const formProgress = progress(answers);
   const invalid = screening.some(field =>
     invalidNumber(field, answers.find(q => q.id === field.id)?.answer ?? ""));
   const review = !draft.id && !!draft.external_job_id;
@@ -416,8 +417,16 @@ export function ApplicationDrawer({
               </button>
             )}
           </div>
-          <ScreeningFields items={answers} onChange={qa_answers => setDraft({ ...draft, qa_answers })} />
-          {answers.some(item => item.id.startsWith("employer-")) && <strong>Questions from the posting</strong>}
+          <details open={!formProgress.total}>
+            <summary>Saved screening preferences</summary>
+            <ScreeningFields items={answers} onChange={qa_answers => setDraft({ ...draft, qa_answers })} />
+          </details>
+          {formProgress.total > 0 && <>
+            <strong>Application details</strong>
+            <small className={s.note} role="status">
+              {formProgress.filled} of {formProgress.total} fields filled · {formProgress.required} required answers left
+            </small>
+          </>}
           {answers.map((answer, index) => {
             if (isScreening(answer)) return null;
             const update = (value: string) => {
@@ -426,6 +435,12 @@ export function ApplicationDrawer({
               setDraft({ ...draft, qa_answers: next });
             };
             const label = answer.question + (answer.required ? " (required)" : "");
+            if (answer.id.startsWith("contact-")) return (
+              <label key={answer.id} className={s.field}>
+                {label}
+                <input value={answer.answer} onChange={e => update(e.target.value)} />
+              </label>
+            );
             if (answer.choices && answer.multiple) {
               const chosen = answer.answer.split("\n").filter(Boolean);
               return <fieldset className={s.subCard} key={answer.id}>
@@ -445,8 +460,7 @@ export function ApplicationDrawer({
               </select> : <textarea rows={3} value={answer.answer} onChange={e => update(e.target.value)} />}
             </label>;
           })}
-          {restricted && draft.company && <strong role="alert">Employer protection is on. Application preparation and posting links are disabled for this record.</strong>}
-        {review && <small className={s.note}>Check the employer’s form for additional questions, disclosures and signatures before submitting.</small>}
+          {review && <small className={s.note}>Check the employer’s form for additional questions, disclosures and signatures before submitting.</small>}
         </section>
         <section className={s.drawerSection}>
           <label className={s.field}>
@@ -489,7 +503,7 @@ export function ApplicationDrawer({
               <button
                 type="button"
                 className="hb-secondary"
-                disabled={restricted || invalid || saving || !draft.company.trim() || !draft.role.trim()}
+                disabled={restricted || formProgress.required > 0 || invalid || saving || !draft.company.trim() || !draft.role.trim()}
                 onClick={async () => {
                   await onSave(transitionStatus(draft, "Ready"));
                   onClose();
@@ -501,7 +515,7 @@ export function ApplicationDrawer({
             <button
               type="button"
               className="hb-primary"
-              disabled={restricted || invalid || saving || !draft.company.trim() || !draft.role.trim()}
+              disabled={restricted || (draft.status === "Ready" && formProgress.required > 0) || invalid || saving || !draft.company.trim() || !draft.role.trim()}
               onClick={async () => {
                 await onSave(draft);
                 onClose();
