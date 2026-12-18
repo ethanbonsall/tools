@@ -51,30 +51,28 @@ export function AnalyticsPanel({
         <section className={`panel ${s.chartCard} ${s.flowCard}`}>
           <h3>Application Funnel</h3>
           <p className={s.chartSub}>
-            Current status of {funnel.totalSubmitted} submitted applications.{" "}
-            {funnel.interview} reached the interview stage.
+            Assessment includes coding challenges and first interviews.
           </p>
           <CareerFlow applications={applications} />
+          {returns.length > 0 && (
+            <div className={s.returnSection}>
+              <h3>Return offers · {returns.length}</h3>
+              {returns.map((app) => (
+                <div key={app.id} className={s.returnRow}>
+                  <strong>{app.company}</strong>
+                  <span>{app.role}</span>
+                  <span aria-hidden="true" className={s.offerLink} />
+                  <span
+                    className={s.pill}
+                    data-tone={app.status === "Accepted" ? "good" : undefined}
+                  >
+                    {app.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
-
-        {returns.length > 0 && (
-          <section className={`panel ${s.chartCard} ${s.flowCard}`}>
-            <h3>Return offers · {returns.length}</h3>
-            {returns.map((app) => (
-              <div key={app.id} className={s.returnRow}>
-                <strong>{app.company}</strong>
-                <span>{app.role}</span>
-                <span aria-hidden="true" className={s.offerLink} />
-                <span
-                  className={s.pill}
-                  data-tone={app.status === "Accepted" ? "good" : undefined}
-                >
-                  {app.status}
-                </span>
-              </div>
-            ))}
-          </section>
-        )}
 
         <section className={`panel ${s.chartCard} ${s.flowCard}`}>
           <h3>Weekly Activity</h3>

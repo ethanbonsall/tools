@@ -413,7 +413,8 @@ test("Sankey counts each outcome once and keeps return offers separate", () => {
   const apps = [
     ...Array.from({length:49},()=>app("No response")),
     ...Array.from({length:29},()=>app("Rejected")),
-    ...Array.from({length:4},()=>app("Position closed")),
+    ...Array.from({length:3},()=>app("Position closed")),
+    app("Position closed",["Assessment"]),
     app("Rejected",["Interview"]),
     app("Rejected",["Interview","Assessment","Assessment"]),
     app("Rejected",["Assessment"]),
@@ -422,8 +423,11 @@ test("Sankey counts each outcome once and keeps return offers separate", () => {
   const paths = careerPaths(apps);
   assert.equal(paths.reduce((n,p)=>n+p.count,0),85);
   assert.equal(paths.find(p=>p.outcome==="No response").count,49);
-  assert.deepEqual(paths.filter(p=>p.steps.length).map(p=>p.steps),[["Interview"],["Assessment"],["Interview","Assessment"]]);
-  assert.ok(paths.filter(p=>p.steps.length).every(p=>p.outcome==="Rejected"));
+  const screened = paths.filter(p=>p.steps.includes("Assessment"));
+  assert.equal(screened.reduce((n,p)=>n+p.count,0),4);
+  assert.equal(screened.find(p=>p.steps.includes("Interview")).count,2);
+  assert.equal(screened.filter(p=>p.outcome==="Rejected").reduce((n,p)=>n+p.count,0),3);
+  assert.equal(screened.find(p=>p.outcome==="Position closed").count,1);
   const f=computeFunnel(apps);
   assert.equal(f.totalTracked,86);
   assert.equal(f.totalSubmitted,85);

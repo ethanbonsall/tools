@@ -623,14 +623,17 @@
 .flowCard { grid-column: 1 / -1; min-width: 0; }
 .flowScroll { min-width: 0; }
 .flowScroll svg { font-variant-numeric: tabular-nums; }
+.returnSection {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+}
 .returnRow {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 20px;
   align-items: center;
-  padding: 16px 0 0;
-  margin-top: 16px;
-  border-top: 1px solid var(--border);
+  padding: 10px 0 0;
   font-size: 14px;
 }
 .offerLink {
@@ -642,6 +645,6 @@
 }
 .returnRow span:last-child { margin-left: auto; }
 @media (max-width: 600px) {
-  .offerLink { display: none; }
+  .offerLink { min-width: 28px; }
   .returnRow strong { width: 100%; }
 }

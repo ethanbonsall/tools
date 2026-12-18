@@ -49,7 +49,7 @@ export function CareerFlow({
   const total = paths.reduce((n, p) => n + p.count, 0);
   if (!total) return <div ref={container}>No submitted applications yet.</div>;
 
-  const { routes, ends, height, unit } = layoutPaths(paths, total, endX);
+  const { routes, ends, nodes, height, unit } = layoutPaths(paths, total, endX);
   const describe = (p: (typeof routes)[number]) =>
     ["Submitted", ...p.steps, p.outcome].join(" → ") + " · " + p.count;
   return (
@@ -79,37 +79,28 @@ export function CareerFlow({
             ))}
           </g>
         ))}
-        {routes.map((route) =>
-          route.steps.map((stage, i) => {
-            const { x, y } = route.points[i + 1];
-            return (
-              <g key={describe(route) + i}>
-                <rect
-                  x={x - 5}
-                  y={y - 3}
-                  width={10}
-                  height={route.width + 6}
-                  rx={2}
-                  fill={color(stage)}
-                />
-                <text
-                  x={x}
-                  y={y - 11}
-                  fontSize={compact ? 11 : 13}
-                  fontWeight={550}
-                  fill={ink}
-                  textAnchor="middle"
-                >
-                  {stage === "Interview" &&
-                  (!compact || route.steps.length === 1)
-                    ? "First interview"
-                    : stage}{" "}
-                  · {route.count}
-                </text>
-              </g>
-            );
-          }),
-        )}
+        {[...nodes].map(([stage, node]) => (
+          <g key={stage}>
+            <rect
+              x={node.x - 5}
+              y={node.y - 3}
+              width={10}
+              height={node.count * unit + 6}
+              rx={2}
+              fill={color(stage)}
+            />
+            <text
+              x={node.x}
+              y={node.y + node.count * unit + 20}
+              fontSize={compact ? 11 : 14}
+              fontWeight={550}
+              fill={ink}
+              textAnchor="middle"
+            >
+              {stage === "Interview" ? "First interview" : stage} · {node.count}
+            </text>
+          </g>
+        ))}
         {[...ends].map(([status, end]) => (
           <g key={status}>
             <rect
@@ -145,8 +136,7 @@ function layoutPaths(
   total: number,
   endX: number,
 ) {
-  // Reserve a separate lane for every distinct sequence of milestones.
-  // Slices at both ends use the same scale so their widths always balance.
+  // Every path reserves its own slice of each shared milestone.
   const unit = 220 / total;
   const ends = new Map<
     CareerStatus,
@@ -162,25 +152,46 @@ function layoutPaths(
     end.y = endY;
     endY += end.count * unit + 36;
   }
+  const nodes = new Map<
+    CareerStatus,
+    Point & { count: number; used: number }
+  >();
+  const stages = (["Assessment", "Interview", "Offer"] as const).filter(
+    (stage) => paths.some((path) => path.steps.includes(stage)),
+  );
+  let height = endY;
+  for (const [index, stage] of stages.entries()) {
+    const count = paths.reduce(
+      (n, p) => n + (p.steps.includes(stage) ? p.count : 0),
+      0,
+    );
+    const x =
+      24 +
+      (endX - 24) *
+        (stages.length === 1
+          ? 0.5
+          : 0.23 + (0.54 * index) / (stages.length - 1));
+    const y = endY + (stages.length === 3 && index === 1 ? 32 : 0);
+    nodes.set(stage, { count, x, y, used: 0 });
+    height = Math.max(height, y + count * unit + 36);
+  }
   let sourceY = 42;
-  let laneY = endY + 8;
   const routes = paths.map(({ steps, outcome, count }) => {
     const width = count * unit;
     const end = ends.get(outcome)!;
     const points = [
       { x: 24, y: sourceY },
-      ...steps.map((stage, i) => ({
-        x: 24 + ((i + 1) * (endX - 24)) / (steps.length + 1),
-        y: laneY,
-        stage,
-      })),
+      ...steps.map((stage) => {
+        const node = nodes.get(stage)!;
+        const point = { x: node.x, y: node.y + node.used };
+        node.used += width;
+        return point;
+      }),
       { x: endX, y: end.y + end.used },
     ];
-    if (steps.length) laneY += width + 42;
     sourceY += width;
     end.used += width;
     return { steps, outcome, count, points, width };
   });
-  const height = Math.max(endY, laneY);
-  return { routes, ends, height, unit };
+  return { routes, ends, nodes, height, unit };
 }

@@ -668,15 +668,20 @@ export function isSubmitted(app: CareerApplication) {
 
 export type CareerPath = { steps: CareerStatus[]; outcome: CareerStatus; count: number };
 
-// Each application contributes to exactly one route. Keep historical milestones
-// in order, without counting repeated mail or intermediate decisions as outcomes.
+// Screening includes both coding assessments and first interviews. Group these
+// for the chart only, preserving the original milestones in the application.
 export function careerPaths(apps: readonly CareerApplication[]): CareerPath[] {
   const paths = new Map<string, CareerPath>();
   for (const app of apps) {
     if (!isSubmitted(app)) continue;
-    const steps = [...new Set((app.stage_history ?? []).map(h => h.stage)
-      .filter(stage => stage !== app.status &&
-        (stage === "Interview" || stage === "Assessment" || stage === "Offer")))];
+    const visited = new Set((app.stage_history ?? []).map(h => h.stage));
+    const steps: CareerStatus[] = [];
+    if (app.status !== "Assessment" &&
+        (visited.has("Interview") || visited.has("Assessment") || app.status === "Interview")) {
+      steps.push("Assessment");
+      if (visited.has("Interview") && app.status !== "Interview") steps.push("Interview");
+    }
+    if (visited.has("Offer") && app.status !== "Offer") steps.push("Offer");
     const key = [...steps, app.status].join("/");
     const path = paths.get(key) ?? { steps, outcome: app.status, count: 0 };
     path.count++;
