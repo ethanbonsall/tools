@@ -7,7 +7,9 @@ import {
   Compass,
   FileUp,
   FileUser,
+  Mail,
 } from "lucide-react";
+import { GmailPanel } from "@/components/career/GmailPanel";
 import { AnalyticsPanel } from "@/components/career/AnalyticsPanel";
 import { ApplicationDrawer } from "@/components/career/ApplicationDrawer";
 import { DiscoverPanel } from "@/components/career/DiscoverPanel";
@@ -23,12 +25,13 @@ import type {
 import { useCareer } from "@/lib/useCareer";
 import s from "@/styles/career.module.css";
 
-type CareerTab = "pipeline" | "discover" | "analytics" | "bank";
+type CareerTab = "gmail" | "pipeline" | "discover" | "analytics" | "bank";
 
 const TABS: { id: CareerTab; label: string; icon: typeof BriefcaseBusiness }[] = [
   { id: "pipeline", label: "Pipeline", icon: BriefcaseBusiness },
   { id: "discover", label: "Discover", icon: Compass },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
+  { id: "gmail", label: "Gmail", icon: Mail },
   { id: "bank", label: "Experience Bank", icon: FileUser },
 ];
 
@@ -286,6 +289,8 @@ export default function CareerPage() {
           onQueueJob={queueDiscoveredJob}
           existingExternalIds={existingExternalIds}
         />
+      ) : tab === "gmail" && userId ? (
+        <GmailPanel owner={userId} applications={applications} />
       ) : tab === "analytics" ? (
         <AnalyticsPanel applications={applications} />
       ) : (

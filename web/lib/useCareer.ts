@@ -104,6 +104,7 @@ export function useCareer() {
 
   const appsQuery = useQuery<CareerApplication[]>({
     queryKey: appsKey,
+    refetchInterval: 60_000,
     enabled: !!userId,
     queryFn: async () => {
       if (!usingFallback.current) {

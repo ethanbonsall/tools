@@ -257,4 +257,33 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     await db.exec(`set request.jwt.claim.sub = '${first}'; delete from accounts where id in (${loan.id},${legacy.id}); reset role`);
   });
 
+  await t.test("Jobs pairing, replay, status safety, review and revocation", async () => {
+    const key = first + ":" + "a".repeat(72);
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${first}';
+      insert into career_mail_links(user_id, token_hash) values(auth.uid(),encode(sha256(convert_to('${key}','UTF8')),'hex'));
+      set role anon`);
+    const send = async (batch, secret=key) => (await rows(`select ingest_career_mail('${secret}','${JSON.stringify(batch)}') as ok`))[0].ok;
+    await assert.rejects(rows("select * from career_mail_events"),{code:"42501"});
+    await assert.rejects(rows("select career_private.apply_mail(null,true,true,null)"),{code:"42501"});
+    assert.equal(await send([],key.slice(0,-1)+"b"),false);
+    const event = {id:"ab",thread:"aa",at:"2026-01-01",company:"Example",role:"Engineer",stage:"Applied",subject:"Received",clear:true};
+    const batch = [event,{...event,id:"bc",at:"2026-01-03",clear:false,stage:"Interview",role:""},
+      {...event,id:"cd",thread:"dd",clear:false,stage:null}];
+    assert.ok(await send(batch));
+    assert.ok(await send(batch));
+    assert.ok(await send([{...event,id:"de",at:"2026-01-02",stage:"Rejected"}]));
+    await db.exec(`set role authenticated;set request.jwt.claim.sub = '${second}'`);
+    assert.deepEqual(await rows("select * from career_mail_events"),[]);
+    assert.deepEqual(await rows("select last_sync_at from career_mail_links"),[]);
+    const review = "select review_career_mail('cd',null,'New','Role','Applied',false)";
+    await assert.rejects(rows(review));
+    await db.exec(`set request.jwt.claim.sub = '${first}'`);
+    assert.deepEqual(await rows("select status,jsonb_array_length(stage_history) n from career_applications where source='Gmail'"),[{status:"Interview",n:2}]);
+    assert.equal((await rows("select * from career_mail_events where state='review'")).length,2);
+    await rows(review);
+    await assert.rejects(rows(review));
+    await db.exec("delete from career_mail_links where user_id=auth.uid(); set role anon");
+    assert.equal(await send([]),false);
+    await db.exec("reset role");
+  });
 });
