@@ -3,13 +3,15 @@ import { FileCheck2, Search } from "lucide-react";
 import {
   CAREER_STATUSES,
   formatSalary,
+  isReturnOffer,
   type CareerApplication,
   type CareerStatus,
 } from "@/lib/career";
 import s from "@/styles/career.module.css";
 
 function statusTone(status: CareerStatus): "good" | "warn" | "bad" | undefined {
-  if (status === "Offer" || status === "Ready") return "good";
+  if (status === "Accepted" || status === "Offer" || status === "Ready")
+    return "good";
   if (status === "Interview" || status === "Assessment") return "warn";
   if (status === "Rejected") return "bad";
   return undefined;
@@ -20,7 +22,18 @@ const KANBAN_GROUPS: { title: string; statuses: CareerStatus[] }[] = [
   { title: "Ready to Apply", statuses: ["Ready"] },
   { title: "Applied", statuses: ["Applied"] },
   { title: "Interviewing", statuses: ["Assessment", "Interview"] },
-  { title: "Outcome", statuses: ["Offer", "Rejected", "Withdrawn", "Position closed", "No response"] },
+  {
+    title: "Outcome",
+    statuses: [
+      "Offer",
+      "Accepted",
+      "Rejected",
+      "Withdrawn",
+      "Position closed",
+      "No response",
+    ],
+  },
+  { title: "Return offers", statuses: [] },
 ];
 
 export function PipelineView({
@@ -94,12 +107,21 @@ export function PipelineView({
 
       {view === "board" ? (
         <div className={s.kanban}>
+          {!filtered.length && <p>No matching applications.</p>}
           {KANBAN_GROUPS.map((group) => {
             const colApps = filtered.filter((a) =>
-              group.statuses.includes(a.status),
+              isReturnOffer(a)
+                ? group.title === "Return offers"
+                : group.statuses.includes(a.status),
             );
+            if (!colApps.length) return null;
+            const wide =
+              group.title === "Outcome" || group.title === "Return offers";
             return (
-              <section key={group.title} className={"panel " + s.column}>
+              <section
+                key={group.title}
+                className={`panel ${s.column} ${wide ? s.wideColumn : ""}`}
+              >
                 <header className={s.columnHead}>
                   <span>{group.title}</span>
                   <span className={s.tabCount}>{colApps.length}</span>
@@ -180,7 +202,10 @@ export function PipelineView({
                   <td>
                     <strong>{app.role}</strong>
                   </td>
-                  <td>{app.company}</td>
+                  <td>
+                    {app.company}
+                    {isReturnOffer(app) && " · Return offer"}
+                  </td>
                   <td>
                     <span className={s.pill} data-tone={statusTone(app.status)}>
                       {app.status}
@@ -199,9 +224,7 @@ export function PipelineView({
                       ? `v${app.resume_snapshot.version}`
                       : "—"}
                   </td>
-                  <td>
-                    {new Date(app.last_activity_at).toLocaleDateString()}
-                  </td>
+                  <td>{new Date(app.last_activity_at).toLocaleDateString()}</td>
                 </tr>
               ))}
             </tbody>

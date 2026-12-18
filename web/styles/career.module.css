@@ -610,3 +610,37 @@
   font-weight: 500;
   line-height: 1;
 }
+
+.wideColumn {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(255px, 100%), 1fr));
+  min-height: 0;
+}
+.wideColumn .columnHead { grid-column: 1 / -1; }
+.appCard { min-width: 0; overflow-wrap: anywhere; }
+.flowCard { grid-column: 1 / -1; min-width: 0; }
+.flowScroll { overflow-x: auto; }
+.flowScroll svg { min-width: 660px; font-variant-numeric: tabular-nums; }
+.returnRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+  padding: 16px 0 0;
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+}
+.offerLink {
+  flex: 1;
+  height: 8px;
+  background: color-mix(in srgb, var(--green) 22%, transparent);
+  border-inline: 5px solid var(--green);
+  border-radius: 2px;
+}
+.returnRow span:last-child { margin-left: auto; }
+@media (max-width: 600px) {
+  .offerLink { display: none; }
+  .returnRow strong { width: 100%; }
+}

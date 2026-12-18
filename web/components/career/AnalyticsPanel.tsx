@@ -10,8 +10,10 @@ import {
 import {
   computeActivityTrend,
   computeFunnel,
+  isReturnOffer,
   type CareerApplication,
 } from "@/lib/career";
+import { CareerFlow } from "./CareerFlow";
 import s from "@/styles/career.module.css";
 
 export function AnalyticsPanel({
@@ -22,28 +24,7 @@ export function AnalyticsPanel({
   const funnel = computeFunnel(applications);
   const trend = computeActivityTrend(applications, 8);
 
-  const current = (stage: CareerApplication["status"]) => applications.filter(a => a.status === stage).length;
-  const branches = [
-    { label: "Applied", count: current("Applied"), color: "var(--quiet)" },
-    { label: "No response", count: current("No response"), color: "hsl(var(--ink) / 0.35)" },
-    { label: "Assessment", count: current("Assessment"), color: "var(--gold)" },
-    { label: "Interview", count: current("Interview"), color: "var(--accent-color)" },
-    { label: "Offer", count: current("Offer"), color: "var(--green)" },
-    { label: "Rejected", count: funnel.rejected, color: "var(--rose)" },
-    { label: "Position closed", count: funnel.closed, color: "var(--quiet)" },
-    { label: "Withdrawn", count: funnel.withdrawn, color: "hsl(var(--ink) / 0.5)" },
-  ].filter(branch => branch.count > 0);
-
-  const totalOut = Math.max(
-    1,
-    branches.reduce((sum, b) => sum + b.count, 0),
-  );
-  const totalHeight = 220;
-  const startY = 30;
-
-  let curLeftY = startY;
-  let curRightY = 18;
-  const rightGap = 10;
+  const returns = applications.filter(isReturnOffer);
 
   return (
     <>
@@ -67,91 +48,35 @@ export function AnalyticsPanel({
       </div>
 
       <div className={s.chartsGrid}>
-        <section className={"panel " + s.chartCard}>
+        <section className={`panel ${s.chartCard} ${s.flowCard}`}>
           <h3>Application Funnel</h3>
           <p className={s.chartSub}>
-            Current status of {funnel.totalSubmitted} submitted applications. {funnel.interview} reached interview.
+            Current status of {funnel.totalSubmitted} submitted applications.{" "}
+            {funnel.interview} reached the interview stage.
           </p>
-          <svg
-            className={s.sankeySvg}
-            viewBox="0 0 570 290"
-            role="img"
-            aria-label="Sankey funnel chart of application outcomes"
-          >
-            <rect
-              x={16}
-              y={startY}
-              width={22}
-              height={totalHeight}
-              rx={5}
-              fill="hsl(var(--ink) / 0.85)"
-            />
-            <text
-              x={27}
-              y={startY - 10}
-              textAnchor="start"
-              fontSize={12}
-              fontWeight={600}
-              fill="hsl(var(--ink))"
-            >
-              Submitted ({funnel.totalSubmitted})
-            </text>
-
-            {branches.map((branch) => {
-              const frac = funnel.totalSubmitted ? branch.count / totalOut : 0;
-              const bandH = 16 + frac * (totalHeight - (16 + rightGap) * branches.length);
-              const leftH = frac * totalHeight;
-              const y0Top = curLeftY;
-              const y0Bot = curLeftY + leftH;
-              curLeftY = y0Bot;
-
-              const y1Top = curRightY;
-              const y1Bot = curRightY + bandH;
-              curRightY = y1Bot + rightGap;
-
-              const x0 = 38;
-              const x1 = 355;
-              const cx = (x0 + x1) / 2;
-              const d = [
-                `M${x0},${y0Top}`,
-                `C${cx},${y0Top} ${cx},${y1Top} ${x1},${y1Top}`,
-                `L${x1},${y1Bot}`,
-                `C${cx},${y1Bot} ${cx},${y0Bot} ${x0},${y0Bot}`,
-                "Z",
-              ].join(" ");
-              const pct = funnel.totalSubmitted
-                ? Math.round((branch.count / funnel.totalSubmitted) * 100)
-                : 0;
-
-              return (
-                <g key={branch.label}>
-                  {branch.count > 0 && (
-                    <path d={d} fill={branch.color} fillOpacity={0.28} />
-                  )}
-                  <rect
-                    x={x1}
-                    y={y1Top}
-                    width={16}
-                    height={bandH}
-                    rx={4}
-                    fill={branch.color}
-                  />
-                  <text
-                    x={x1 + 26}
-                    y={(y1Top + y1Bot) / 2 + 4}
-                    fontSize={12.5}
-                    fontWeight={550}
-                    fill="hsl(var(--ink))"
-                  >
-                    {branch.label} · {branch.count} ({pct}%)
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
+          <CareerFlow applications={applications} />
         </section>
 
-        <section className={"panel " + s.chartCard}>
+        {returns.length > 0 && (
+          <section className={`panel ${s.chartCard} ${s.flowCard}`}>
+            <h3>Return offers · {returns.length}</h3>
+            {returns.map((app) => (
+              <div key={app.id} className={s.returnRow}>
+                <strong>{app.company}</strong>
+                <span>{app.role}</span>
+                <span aria-hidden="true" className={s.offerLink} />
+                <span
+                  className={s.pill}
+                  data-tone={app.status === "Accepted" ? "good" : undefined}
+                >
+                  {app.status}
+                </span>
+              </div>
+            ))}
+          </section>
+        )}
+
+        <section className={`panel ${s.chartCard} ${s.flowCard}`}>
           <h3>Weekly Activity</h3>
           <p className={s.chartSub}>
             Applications submitted vs. responses received over the past 8 weeks.

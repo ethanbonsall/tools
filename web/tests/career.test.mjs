@@ -5,6 +5,7 @@ import {
   buildTailoredResume,
   computeActivityTrend,
   computeFunnel,
+  careerPaths,
   emptyProfile,
   mergeParsedIntoProfile,
   parseResumeText,
@@ -403,4 +404,29 @@ test("physical PDF rows preserve wrapped bullets, URLs, project stacks and campu
   assert.match(html, /FastAPI/);
   assert.deepEqual(p.projects[0].tools, ["FastAPI"]);
   assert.deepEqual(p.skills[0].items, ["Python", "C++"]);
+});
+
+test("Sankey counts each outcome once and keeps return offers separate", () => {
+  const app = (status, stages=[], source="Gmail") => ({
+    status, source, stage_history: stages.map(stage => ({ stage })),
+  });
+  const apps = [
+    ...Array.from({length:49},()=>app("No response")),
+    ...Array.from({length:29},()=>app("Rejected")),
+    ...Array.from({length:4},()=>app("Position closed")),
+    app("Rejected",["Interview"]),
+    app("Rejected",["Interview","Assessment","Assessment"]),
+    app("Rejected",["Assessment"]),
+    app("Accepted",["Offer"],"Return offer"),
+  ];
+  const paths = careerPaths(apps);
+  assert.equal(paths.reduce((n,p)=>n+p.count,0),85);
+  assert.equal(paths.find(p=>p.outcome==="No response").count,49);
+  assert.deepEqual(paths.filter(p=>p.steps.length).map(p=>p.steps),[["Interview"],["Assessment"],["Interview","Assessment"]]);
+  assert.ok(paths.filter(p=>p.steps.length).every(p=>p.outcome==="Rejected"));
+  const f=computeFunnel(apps);
+  assert.equal(f.totalTracked,86);
+  assert.equal(f.totalSubmitted,85);
+  assert.equal(f.offer,1);
+  assert.equal(f.offerRate,0);
 });

@@ -145,6 +145,15 @@ export function ApplicationDrawer({
             </select>
           </label>
           <label className={s.field}>
+            Source
+            <input list="career-sources" value={draft.source} maxLength={60}
+              onChange={e => setDraft({ ...draft, source: e.target.value })} />
+            <datalist id="career-sources">
+              <option value="Manual" />
+              <option value="Return offer" />
+            </datalist>
+          </label>
+          <label className={s.field}>
             Location
             <input
               value={draft.location}

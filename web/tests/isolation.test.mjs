@@ -288,6 +288,10 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     assert.ok(await send([{...event,id:"ff",at:"2026-01-05",stage:"Rejected"}]));
     await db.exec("set role authenticated");
     assert.equal((await rows("select status from career_applications where source='Gmail'"))[0].status,"Position closed");
+    await db.exec("update career_applications set status='Accepted' where source='Gmail'; set role anon");
+    assert.ok(await send([{...event,id:"fff",at:"2026-01-06",stage:"Rejected"}]));
+    await db.exec("set role authenticated");
+    assert.equal((await rows("select status from career_applications where source='Gmail'"))[0].status,"Accepted");
     await rows(review);
     await assert.rejects(rows(review));
     await db.exec("delete from career_mail_links where user_id=auth.uid(); set role anon");

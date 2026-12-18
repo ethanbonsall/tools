@@ -5,6 +5,7 @@ export const CAREER_STATUSES = [
   "Assessment",
   "Interview",
   "Offer",
+  "Accepted",
   "Rejected",
   "Withdrawn",
   "Position closed",
@@ -634,7 +635,7 @@ export function transitionStatus(
     ...app,
     status: nextStatus,
     applied_at:
-      app.applied_at ?? (isAppliedOrLater ? at : null),
+      app.applied_at ?? (isAppliedOrLater && !isReturnOffer(app) ? at : null),
     last_activity_at: at,
     stage_history: history,
   };
@@ -655,23 +656,43 @@ export type FunnelSummary = {
   offerRate: number;
 };
 
-export function computeFunnel(apps: readonly CareerApplication[]): FunnelSummary {
-  const submittedStatuses = new Set<CareerStatus>([
-    "Applied",
-    "Assessment",
-    "Interview",
-    "Offer",
-    "Rejected",
-    "Withdrawn",
-    "Position closed",
-    "No response",
-  ]);
+export function isReturnOffer(app: Pick<CareerApplication, "source">) {
+  return app.source.trim().toLowerCase() === "return offer";
+}
 
+export function isSubmitted(app: CareerApplication) {
+  return !isReturnOffer(app) && (Boolean(app.applied_at) ||
+    [app.status, ...(app.stage_history ?? []).map(h => h.stage)]
+      .some(stage => stage !== "Saved" && stage !== "Ready"));
+}
+
+export type CareerPath = { steps: CareerStatus[]; outcome: CareerStatus; count: number };
+
+// Each application contributes to exactly one route. Keep historical milestones
+// in order, without counting repeated mail or intermediate decisions as outcomes.
+export function careerPaths(apps: readonly CareerApplication[]): CareerPath[] {
+  const paths = new Map<string, CareerPath>();
+  for (const app of apps) {
+    if (!isSubmitted(app)) continue;
+    const steps = [...new Set((app.stage_history ?? []).map(h => h.stage)
+      .filter(stage => stage !== app.status &&
+        (stage === "Interview" || stage === "Assessment" || stage === "Offer")))];
+    const key = [...steps, app.status].join("/");
+    const path = paths.get(key) ?? { steps, outcome: app.status, count: 0 };
+    path.count++;
+    paths.set(key, path);
+  }
+  return [...paths.values()].sort((a,b) =>
+    a.steps.length - b.steps.length || b.count - a.count || a.outcome.localeCompare(b.outcome));
+}
+
+export function computeFunnel(apps: readonly CareerApplication[]): FunnelSummary {
   let totalSubmitted = 0;
   let noResponse = 0;
   let assessment = 0;
   let interview = 0;
   let offer = 0;
+  let submittedOffers = 0;
   let rejected = 0;
   let withdrawn = 0;
   let closed = 0;
@@ -681,16 +702,14 @@ export function computeFunnel(apps: readonly CareerApplication[]): FunnelSummary
       app.status,
       ...(app.stage_history ?? []).map((h) => h.stage),
     ]);
-    const wasSubmitted =
-      Boolean(app.applied_at) ||
-      [...visited].some((st) => submittedStatuses.has(st));
-
-    if (!wasSubmitted) continue;
+    if (visited.has("Offer") || visited.has("Accepted")) offer++;
+    if (!isSubmitted(app)) continue;
     totalSubmitted++;
+    if (visited.has("Offer") || visited.has("Accepted")) submittedOffers++;
 
     if (visited.has("Assessment")) assessment++;
     if (visited.has("Interview")) interview++;
-    if (visited.has("Offer")) offer++;
+
 
     if (app.status === "Applied" || app.status === "No response") noResponse++;
     else if (app.status === "Position closed") closed++;
@@ -715,7 +734,7 @@ export function computeFunnel(apps: readonly CareerApplication[]): FunnelSummary
     interviewRate: totalSubmitted
       ? Math.round((interview / totalSubmitted) * 100)
       : 0,
-    offerRate: totalSubmitted ? Math.round((offer / totalSubmitted) * 100) : 0,
+    offerRate: totalSubmitted ? Math.round((submittedOffers / totalSubmitted) * 100) : 0,
   };
 }
 
@@ -757,6 +776,7 @@ export function computeActivityTrend(
   ]);
 
   for (const app of apps) {
+    if (isReturnOffer(app)) continue;
     if (app.applied_at) {
       const wk = startOfWeekISO(new Date(app.applied_at));
       const b = buckets.get(wk);
@@ -801,6 +821,7 @@ const APP_PREFIX = "homebase:career:app:1\n";
 export function toLegacyCareerStage(
   status: CareerStatus,
 ): "Saved" | "Applied" | "Interview" | "Offer" | "Closed" {
+  if (status === "Accepted") return "Offer";
   if (status === "Interview" || status === "Offer") return status;
   if (status === "Applied" || status === "Assessment") return "Applied";
   if (status === "Rejected" || status === "Withdrawn" || status === "Position closed" || status === "No response") return "Closed";
