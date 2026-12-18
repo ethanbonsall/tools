@@ -140,6 +140,69 @@ export async function fill(url, fields, pdf, name) {
       );
     return false;
   };
+  const missed = [];
+  // React Select opens on mouseDown. A text value alone is only its search query.
+  async function pick(el, key, value) {
+    const root = el.closest(".select");
+    const selected = () =>
+      root.querySelector(".select__single-value")?.innerText.trim();
+    const accepted = () =>
+      match(key, selected(), value) ||
+      (key === "country" &&
+        norm(value) === "united states" &&
+        selected() === "+1");
+    if (selected()) return accepted();
+    // Allow the focus update to commit before React handles the mouse event.
+    el.focus();
+    await wait(80);
+    const open = () => {
+      if (el.getAttribute("aria-expanded") !== "true") {
+        for (const type of ["mousedown", "mouseup", "click"])
+          el.dispatchEvent(
+            new MouseEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              button: 0,
+              view: window,
+            }),
+          );
+      }
+    };
+    open();
+    await wait(100);
+    if (["current location", "school", "discipline"].includes(key)) {
+      const search =
+        key === "current location"
+          ? value.split(",")[0]
+          : key === "school"
+            ? value.split(/ at | - /).pop()
+            : value;
+      write(el, search);
+      await wait(120);
+      open();
+    }
+    for (let i = 0; i < 30; i++) {
+      await wait(100);
+      if (location.href !== url || !el.isConnected) throw Error();
+      const list =
+        document.getElementById(el.getAttribute("aria-controls")) || root;
+      const options = [...list.querySelectorAll("[role=option]")].filter(
+        (o) =>
+          visible(o) &&
+          o.getAttribute("aria-disabled") !== "true" &&
+          !o.closest("button,a,input") &&
+          match(key, o.innerText, value),
+      );
+      if (options.length === 1) {
+        options[0].click();
+        await wait(100);
+        if (accepted()) break;
+      }
+    }
+    el.blur();
+    await wait(50);
+    return accepted();
+  }
   let count = 0;
   for (const el of document.querySelectorAll("input,textarea,select")) {
     if (location.href !== url) throw Error();
@@ -234,6 +297,11 @@ export async function fill(url, fields, pdf, name) {
       el.getAttribute("role") === "combobox" ||
       el.id === "location-input"
     ) {
+      if (el.closest(".select__control") && el.closest(".select")) {
+        if (await pick(el, key, value)) count++;
+        else missed.push(label || key);
+        continue;
+      }
       if (el.value) continue;
       el.focus();
       const search =
@@ -303,6 +371,8 @@ export async function fill(url, fields, pdf, name) {
       name +
       " is shown. Review all answers and remaining questions before submitting."
     : "Homebase · Résumé upload unconfirmed. Check the attachment and all required fields before submitting.";
+  if (missed.length)
+    notice.textContent += " Check dropdowns: " + missed.join(", ") + ".";
   document.body.prepend(notice);
-  return { count, attached };
+  return { count, attached, missed };
 }
