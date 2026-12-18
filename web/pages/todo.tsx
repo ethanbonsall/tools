@@ -1,6 +1,8 @@
 import { TaskSchedule } from "@/components/homebase/TaskSchedule";
 import { TodoMark } from "@/components/homebase/TodoMark";
-import React, { useMemo, useState } from "react";
+import { burstConfetti } from "@/lib/confetti";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import {
   DndContext,
   DragEndEvent,
@@ -141,12 +143,14 @@ function SortableTodoCard({
   onDelete,
   onComplete,
   onClearDate,
+  completing = false,
 }: {
   todo: TodoRow;
   onEdit: (t: TodoRow) => void;
   onDelete: (t: TodoRow) => void;
-  onComplete: (t: TodoRow) => void;
+  onComplete: (t: TodoRow, source?: HTMLElement | null) => void;
   onClearDate?: (t: TodoRow) => void;
+  completing?: boolean;
 }) {
   const {
     attributes,
@@ -164,6 +168,7 @@ function SortableTodoCard({
       className="task-row"
       data-dragging={isDragging}
       data-done={todo.completed}
+      data-completing={completing || undefined}
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         if (event.key === "Escape") setExpanded(false);
@@ -178,9 +183,11 @@ function SortableTodoCard({
         className="task-check"
         aria-label={(todo.completed ? "Reopen " : "Complete ") + todo.title}
         aria-pressed={todo.completed}
-        onClick={() => onComplete(todo)}
+        onClick={(event) => onComplete(todo, event.currentTarget)}
       >
-        <span>{todo.completed && <Check />}</span>
+        <span>
+          <Check aria-hidden="true" />
+        </span>
       </button>
       <button
         type="button"
@@ -315,6 +322,80 @@ export default function WeekTodoCalendarPage() {
   });
   const saving = save.isPending;
   const [activeTodo, setActiveTodo] = useState<TodoRow | null>(null);
+  const [completing, setCompleting] = useState<Set<number>>(() => new Set());
+  const exitTimers = useRef<Map<number, number>>(new Map());
+
+  useEffect(() => {
+    const timers = exitTimers.current;
+    return () => {
+      for (const id of timers.values()) window.clearTimeout(id);
+      timers.clear();
+    };
+  }, []);
+
+  function handleToggle(todo: TodoRow, source?: HTMLElement | null) {
+    const existingTimer = exitTimers.current.get(todo.id);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
+      exitTimers.current.delete(todo.id);
+    }
+
+    const willComplete = !todo.completed;
+    toggleComplete(todo);
+
+    if (willComplete) {
+      burstConfetti(source);
+      const reduced =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!showCompleted && !reduced) {
+        setCompleting((prev) => {
+          const next = new Set(prev);
+          next.add(todo.id);
+          return next;
+        });
+        const timer = window.setTimeout(() => {
+          exitTimers.current.delete(todo.id);
+          setCompleting((prev) => {
+            if (!prev.has(todo.id)) return prev;
+            const next = new Set(prev);
+            next.delete(todo.id);
+            return next;
+          });
+        }, 520);
+        exitTimers.current.set(todo.id, timer);
+      }
+      const shortTitle =
+        todo.title.length > 40 ? todo.title.slice(0, 39) + "…" : todo.title;
+      toast.success(`Completed “${shortTitle}”`, {
+        duration: 4000,
+        action: {
+          label: "Undo",
+          onClick: () => {
+            const pending = exitTimers.current.get(todo.id);
+            if (pending !== undefined) {
+              window.clearTimeout(pending);
+              exitTimers.current.delete(todo.id);
+            }
+            setCompleting((prev) => {
+              if (!prev.has(todo.id)) return prev;
+              const next = new Set(prev);
+              next.delete(todo.id);
+              return next;
+            });
+            toggleComplete({ ...todo, completed: true });
+          },
+        },
+      });
+    } else {
+      setCompleting((prev) => {
+        if (!prev.has(todo.id)) return prev;
+        const next = new Set(prev);
+        next.delete(todo.id);
+        return next;
+      });
+    }
+  }
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -330,16 +411,21 @@ export default function WeekTodoCalendarPage() {
     for (const day of weekDays) map.set(toISODate(day), []);
     for (const t of todos) {
       if (!t.task_date || !map.has(t.task_date)) continue;
-      if (!showCompleted && t.completed) continue;
+      if (!showCompleted && t.completed && !completing.has(t.id)) continue;
       map.get(t.task_date)!.push(t);
     }
     for (const [k, v] of map) map.set(k, sortByPriority(v));
     return map;
-  }, [todos, weekDays, showCompleted]);
+  }, [todos, weekDays, showCompleted, completing]);
 
   const visibleBacklog = useMemo(
-    () => sortByPriority(backlog.filter((t) => showCompleted || !t.completed)),
-    [backlog, showCompleted],
+    () =>
+      sortByPriority(
+        backlog.filter(
+          (t) => showCompleted || !t.completed || completing.has(t.id),
+        ),
+      ),
+    [backlog, showCompleted, completing],
   );
 
   function openCreate(dayISO: string | null) {
@@ -691,8 +777,9 @@ export default function WeekTodoCalendarPage() {
                             todo={t}
                             onEdit={openEdit}
                             onDelete={deleteTodo}
-                            onComplete={toggleComplete}
+                            onComplete={handleToggle}
                             onClearDate={clearDate}
+                            completing={completing.has(t.id)}
                           />
                         ))}
                       </DroppableDayBody>
@@ -729,7 +816,8 @@ export default function WeekTodoCalendarPage() {
                       todo={t}
                       onEdit={openEdit}
                       onDelete={deleteTodo}
-                      onComplete={toggleComplete}
+                      onComplete={handleToggle}
+                      completing={completing.has(t.id)}
                     />
                   ))}
                 </DroppableDayBody>

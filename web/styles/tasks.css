@@ -140,10 +140,14 @@
   background: transparent;
 }
 .task-progress progress::-webkit-progress-value {
-  background: hsl(var(--ink));
+  background: var(--green);
+  border-radius: 5px;
+  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .task-progress progress::-moz-progress-bar {
-  background: hsl(var(--ink));
+  background: var(--green);
+  border-radius: 5px;
+  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .task-day-title b {
   display: grid;
@@ -288,30 +292,122 @@
   color: var(--quiet);
 }
 .task-check span {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   border: 1.5px solid hsl(var(--ink) / 0.37);
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.task-check span::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid var(--green);
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.8);
 }
 .task-check:hover span {
-  border-color: hsl(var(--ink));
-  background: hsl(var(--ink) / 0.14);
+  border-color: var(--green);
+  background: color-mix(in srgb, var(--green) 14%, transparent);
+  transform: scale(1.06);
+}
+.task-check:active span {
+  transform: scale(0.9);
 }
 .task-check[aria-pressed="true"] span {
-  background: hsl(var(--ink));
+  background: var(--green);
   border-color: transparent;
   color: hsl(var(--paper));
+  animation: task-check-pop 340ms cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+.task-check[aria-pressed="true"] span::after {
+  animation: task-check-ring 420ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .task-check svg {
   stroke-width: 3;
   width: 11px;
   height: 11px;
+  opacity: 0;
+  transform: scale(0.35) rotate(-14deg);
+  transition:
+    opacity 140ms ease,
+    transform 240ms cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+.task-check[aria-pressed="true"] svg {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+.task-copy {
+  transition: color 220ms ease, opacity 220ms ease;
 }
 .task-row[data-done="true"] .task-copy {
   color: var(--quiet);
   text-decoration: line-through;
+  text-decoration-color: hsl(var(--ink) / 0.45);
+  opacity: 0.72;
+}
+.task-row[data-completing="true"] {
+  pointer-events: none;
+  animation: task-row-complete 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes task-check-pop {
+  0% {
+    transform: scale(0.8);
+  }
+  45% {
+    transform: scale(1.2);
+  }
+  75% {
+    transform: scale(0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes task-check-ring {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+@keyframes task-row-complete {
+  0%, 42% {
+    opacity: 1;
+    transform: translateX(0);
+    background-color: color-mix(in srgb, var(--green) 10%, transparent);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(10px);
+    background-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .task-check span,
+  .task-check svg,
+  .task-copy,
+  .task-progress progress::-webkit-progress-value,
+  .task-progress progress::-moz-progress-bar {
+    transition: none;
+    animation: none;
+  }
+  .task-check[aria-pressed="true"] span,
+  .task-check[aria-pressed="true"] span::after,
+  .task-row[data-completing="true"] {
+    animation: none;
+  }
 }
 .task-menu,
 .task-reveal,

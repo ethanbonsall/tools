@@ -17,6 +17,7 @@ import {
 import { useRequireAuth } from "@/lib/auth";
 import { useProfile } from "@/lib/userCache";
 import { useTasks } from "@/lib/todoCache";
+import { burstConfetti } from "@/lib/confetti";
 import { supabase } from "@/lib/supabaseClient";
 import { dateKey, section, useWorkspace, type Section } from "@/lib/workspace";
 import { games, playedGames } from "@/lib/games";
@@ -314,7 +315,10 @@ export default function Dashboard() {
                     disabled={t.id < 0}
                     aria-label={"Complete " + t.title}
                     className="hb-box"
-                    onClick={() => tasks.toggle(t)}
+                    onClick={(event) => {
+                      if (!t.completed) burstConfetti(event.currentTarget);
+                      tasks.toggle(t);
+                    }}
                   >
                     {t.completed && <Check />}
                   </button>
