@@ -1,3 +1,4 @@
+import { extraFields } from "@/lib/reviewFields";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -37,7 +38,13 @@ function send(payload: object) {
       )
         return;
       cleanup();
-      if (typeof e.data.result?.count === "number") resolve();
+      if (e.data.result?.attached === false)
+        reject(
+          Error(
+            "Check the résumé field. The employer did not confirm the attachment.",
+          ),
+        );
+      else if (typeof e.data.result?.count === "number") resolve();
       else
         reject(
           Error(
@@ -114,6 +121,7 @@ export function Autofill({
       const fields = [
         ...contacts,
         { question: "Current location", answer: profile.location },
+        ...extraFields(profile, defaults),
         ...suggested,
         ...answers,
       ]

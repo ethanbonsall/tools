@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Homebase Application Review",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Open a selected Greenhouse or Lever application, fill saved answers and attach the tailored PDF for review.",
   "permissions": ["scripting"],
   "host_permissions": [

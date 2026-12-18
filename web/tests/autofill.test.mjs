@@ -107,3 +107,34 @@ test("newsletter installer replaces only newsletter triggers, once per Eastern d
     ["create", undefined],
   ]);
 });
+
+import { extraFields } from "../lib/reviewFields.ts";
+test("Greenhouse extra questions use known education and both sponsorship answers", () => {
+  const profile = {
+    location: "Denver, CO, USA",
+    education: [
+      {
+        school: "Example College",
+        degree: "B.S.",
+        field: "Computer Science and Mathematics",
+        gradDate: "May 2027",
+      },
+    ],
+  };
+  const answers = [{ id: "screening-sponsorship-now", answer: "No" }];
+  const fields = () => extraFields(profile, answers);
+  assert.ok(!fields().some((q) => q.question.includes("sponsorship")));
+  answers.push({ id: "screening-sponsorship-future", answer: "No" });
+  assert.equal(
+    fields().find((q) => q.question.includes("sponsorship")).answer,
+    "No",
+  );
+  const mapped = Object.fromEntries(
+    fields().map((q) => [q.question, q.answer]),
+  );
+  assert.equal(mapped.Country, "United States");
+  assert.equal(mapped.Degree, "Bachelor's Degree");
+  assert.equal(mapped["End date year"], "2027");
+  assert.equal(mapped["Start date year"], undefined);
+  assert.equal(mapped["Are you Hispanic/Latino?"], undefined);
+});

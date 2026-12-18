@@ -75,7 +75,12 @@ export async function fill(url, fields, pdf, name) {
   );
   const transfer = new DataTransfer();
   transfer.items.add(file);
+  // Wait for the employer's controls to finish initializing before changing files.
+  await wait(850);
+  if (location.href !== url || !resume.isConnected || resume.files.length)
+    throw Error();
   resume.files = transfer.files;
+  resume.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
   resume.dispatchEvent(new Event("change", { bubbles: true }));
   // Lever parses the attachment asynchronously and can overwrite contact fields.
   await wait(700);
@@ -106,6 +111,12 @@ export async function fill(url, fields, pdf, name) {
       wanted = norm(value);
     if (!option || !wanted) return false;
     if (option === wanted) return true;
+    if (key === "country" && wanted === "united states")
+      return option === "united states +1";
+    if (key === "school") {
+      const campus = (s) => s.replace(/ (?:at|-) /g, " ").replace(/\s+/g, " ");
+      return campus(option) === campus(wanted);
+    }
     if (key === "veteran status" && wanted === "i am not a veteran")
       return /^(i am not a protected veteran|no|i am not a veteran)$/.test(
         option,
@@ -120,8 +131,12 @@ export async function fill(url, fields, pdf, name) {
       );
     if (key === "current location")
       return (
-        option.replace(", usa", "").replace("north carolina", "nc") ===
-        wanted.replace(", usa", "").replace("north carolina", "nc")
+        option
+          .replace(/, (usa|united states)$/, "")
+          .replace("north carolina", "nc") ===
+        wanted
+          .replace(/, (usa|united states)$/, "")
+          .replace("north carolina", "nc")
       );
     return false;
   };
@@ -221,8 +236,33 @@ export async function fill(url, fields, pdf, name) {
     ) {
       if (el.value) continue;
       el.focus();
-      write(el, value);
-      for (let i = 0; i < 10; i++) {
+      const search =
+        key === "current location"
+          ? value.split(",")[0]
+          : key === "school"
+            ? value.split(/ at | - /).pop()
+            : value;
+      if (
+        ![
+          "gender",
+          "veteran status",
+          "race",
+          "disability status",
+          "degree",
+          "end date month",
+        ].includes(key)
+      )
+        write(el, search);
+      if (el.getAttribute("role") === "combobox")
+        el.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "ArrowDown",
+            code: "ArrowDown",
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      for (let i = 0; i < 22; i++) {
         await wait(120);
         const list =
           document.getElementById(el.getAttribute("aria-controls")) ||
@@ -250,12 +290,19 @@ export async function fill(url, fields, pdf, name) {
       count++;
     }
   }
+  // A populated FileList alone does not mean that the employer accepted the PDF.
+  const attached = document.body.innerText
+    .toLowerCase()
+    .includes(name.toLowerCase());
   const notice = document.createElement("div");
   notice.setAttribute("role", "status");
   notice.style.cssText =
     "position:sticky;top:0;z-index:9999;padding:12px;background:#172333;color:white;text-align:center;font:14px system-ui";
-  notice.textContent =
-    "Homebase · Review all answers and check the résumé upload before submitting. Unmatched questions need your input.";
+  notice.textContent = attached
+    ? "Homebase · " +
+      name +
+      " is shown. Review all answers and remaining questions before submitting."
+    : "Homebase · Résumé upload unconfirmed. Check the attachment and all required fields before submitting.";
   document.body.prepend(notice);
-  return { count };
+  return { count, attached };
 }
