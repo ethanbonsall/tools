@@ -1,4 +1,4 @@
-import { fill, target, protectedPage } from "./review.mjs";
+import { inspectForm, fill, target, protectedPage } from "./review.mjs";
 
 chrome.runtime.onMessage.addListener((request, sender, respond) => {
   if (
@@ -37,13 +37,7 @@ async function openReview(data) {
     if (target(page.url) !== url) throw Error();
     const [check] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      func: () => ({
-        url: location.href,
-        ready: !!document.querySelector(
-          "input[type=file][name=resume],input[type=file]#resume,input#resume-upload-input",
-        ),
-        text: document.title + " " + document.body.innerText.slice(0, 100000),
-      }),
+      func: inspectForm,
     });
     if (!check.documentId || target(check.result.url) !== url) throw Error();
     if (!check.result.ready) continue;

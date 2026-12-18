@@ -191,6 +191,14 @@ export function suggestedAnswer(
     (a) => a.question.trim().toLowerCase() === q.question.toLowerCase(),
   );
   if (sensitive.test(label)) return "";
+  if (exact && q.multiple && q.choices) {
+    const selected = exact.answer
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (selected.length && selected.every((s) => q.choices?.includes(s)))
+      return selected.join("\n");
+  }
   if (exact && (!q.choices || q.choices.includes(exact.answer)))
     return exact.answer;
   const urls = links
@@ -251,7 +259,7 @@ export function suggestedAnswer(
     candidate =
       auth === "Yes" && now === "No" && future === "No" ? "Yes" : "No";
   if (
-    /^(will|do) you (now or in the future )?(require|need) (visa |employment )?sponsorship( now or in the future)?$/.test(
+    /^(will|do) you (now or in the future )?(require|need) (visa |employment )?sponsorship( for work authorization| now or in the future)?$/.test(
       label,
     ) &&
     label.includes("future") &&

@@ -40,6 +40,51 @@ export function protectedPage({ company, url, blocks }, text) {
   });
 }
 
+// Preserve all employer text, including questions and other select options.
+// Lever includes thousands of unrelated campus names in its school menu.
+export function inspectForm() {
+  const formText = [];
+  const schools = new Set();
+  if (location.hostname === "jobs.lever.co") {
+    for (const select of document.querySelectorAll(
+      ".application-question select",
+    )) {
+      const label =
+        select
+          .closest(".application-question")
+          .querySelector(".application-label")?.textContent || "";
+      if (
+        /^please select your college or university[:\s✱*]*$/i.test(label.trim())
+      )
+        schools.add(select);
+    }
+  }
+  if (!schools.size) formText.push(document.body.innerText);
+  else {
+    const walker = document.createTreeWalker(
+      document.body,
+      NodeFilter.SHOW_TEXT,
+    );
+    while (walker.nextNode()) {
+      const parent = walker.currentNode.parentElement;
+      if (
+        !parent ||
+        parent.closest("script,style,noscript") ||
+        schools.has(parent.closest("select"))
+      )
+        continue;
+      formText.push(walker.currentNode.textContent);
+    }
+  }
+  return {
+    url: location.href,
+    ready: !!document.querySelector(
+      "input[type=file][name=resume],input[type=file]#resume,input#resume-upload-input",
+    ),
+    text: document.title + " " + formText.join(" "),
+  };
+}
+
 // Injected in the isolated world of the verified top-level document only.
 export async function fill(url, fields, pdf, name) {
   if (location.href !== url) throw Error();
@@ -272,6 +317,9 @@ export async function fill(url, fields, pdf, name) {
       key = "veteran status";
     if (choice && el.closest('[class*="pronoun" i],[id*="pronoun" i]'))
       key = "pronouns";
+    if (key === "please select your college or university") key = "school";
+    if (/^are you hispanic(?: or |\/)latino$/.test(key))
+      key = "are you hispanic/latino";
     if (key === "linkedin profile") key = "linkedin url";
     if (key === "github profile") key = "github url";
     if (key === "portfolio") key = "portfolio url";
@@ -340,7 +388,7 @@ export async function fill(url, fields, pdf, name) {
           el.parentElement;
         const option = [
           ...list.querySelectorAll(
-            "[role=option],.dropdown-option,.location-option,.pac-item,li",
+            "[role=option],.dropdown-option,.dropdown-results > div,.location-option,.pac-item,li",
           ),
         ].find((o) => visible(o) && match(key, o.innerText, value));
         if (option && !option.closest("button,input,a")) {
@@ -348,6 +396,10 @@ export async function fill(url, fields, pdf, name) {
           count++;
           break;
         }
+      }
+      if (el.id === "location-input" && !match(key, el.value, value)) {
+        write(el, value);
+        missed.push("Confirm current location");
       }
       el.blur();
     } else if (

@@ -138,3 +138,75 @@ test("Greenhouse extra questions use known education and both sponsorship answer
   assert.equal(mapped["Start date year"], undefined);
   assert.equal(mapped["Are you Hispanic/Latino?"], undefined);
 });
+
+import { inspectForm } from "../extension/review.mjs";
+import { suggestedAnswer } from "../lib/employerQuestions.ts";
+test("a school option alone never determines the employer", () => {
+  const select = {
+    closest: () => ({
+      querySelector: () => ({
+        textContent: "Please select your college or University:✱",
+      }),
+    }),
+  };
+  const text = (value, school) => ({
+    textContent: value,
+    parentElement: {
+      closest: (selector) => (selector === "select" && school ? select : null),
+    },
+  });
+  const job = { company: "Example", blocks: ["Blocked Company"], url: lever };
+  const check = (body) => {
+    const nodes = [text("Blocked Company University", true), text(body, false)];
+    const document = {
+      title: "Job",
+      querySelectorAll: () => [select],
+      querySelector: () => true,
+      createTreeWalker: () => ({
+        nextNode() {
+          this.currentNode = nodes.shift();
+          return this.currentNode;
+        },
+      }),
+    };
+    const result = runInNewContext("(" + inspectForm.toString() + ")()", {
+      document,
+      location: new URL(lever),
+      NodeFilter: { SHOW_TEXT: 4 },
+    });
+    return protectedPage(job, result.text);
+  };
+  assert.equal(check("Engineering"), false);
+  assert.equal(check("A subsidiary of Blocked Company"), true);
+});
+test("saved multiple preferences require matching available choices", () => {
+  const q = {
+    question: "Choose areas",
+    multiple: true,
+    choices: ["A", "B", "C"],
+  };
+  assert.equal(
+    suggestedAnswer(q, [{ question: q.question, answer: "B\nA" }], []),
+    "B\nA",
+  );
+  assert.equal(
+    suggestedAnswer(q, [{ question: q.question, answer: "B\nD" }], []),
+    "",
+  );
+  assert.equal(
+    suggestedAnswer(
+      {
+        question:
+          "Will you now or in the future require sponsorship for work authorization?",
+        choices: ["Yes", "No"],
+      },
+      ["now", "future"].map((k) => ({
+        id: "screening-sponsorship-" + k,
+        question: k,
+        answer: "No",
+      })),
+      [],
+    ),
+    "No",
+  );
+});
