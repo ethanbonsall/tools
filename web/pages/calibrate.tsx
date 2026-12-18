@@ -37,30 +37,35 @@ const rounds = [
     title: "Blind Clock",
     short: "Clock",
     icon: Clock,
+    desc: "Press and hold the button until the set time passes and let go to lock in your time.",
   },
   {
     id: "color",
     title: "Hex Memory",
     short: "Color",
     icon: Eye,
+    desc: "A color will flash full-screen for 2 seconds, then a gradient appears. Hold and drag through the colors to match it, and as soon as you let go that color is selected.",
   },
   {
     id: "area",
     title: "Area Match",
     short: "Area",
     icon: Circle,
+    desc: "Resize the shape on the right so its area matches the circle on the left. Drag outward or inward, and as soon as you let go your guess is submitted.",
   },
   {
     id: "balance",
     title: "Center of Mass",
     short: "Balance",
     icon: Crosshair,
+    desc: "Find where the shape would balance flat. Tap or drag to place your dot, and as soon as you let go your guess is submitted.",
   },
   {
     id: "speed",
     title: "Blind Speed",
     short: "Speed",
     icon: Flag,
+    desc: "Press Start ball to roll the ball down the slope behind a cover toward the flag. Press Stop, or tap anywhere, as soon as the hidden ball reaches the flag.",
   },
 ] as const;
 
@@ -604,15 +609,16 @@ function HexMemory({
   seen: boolean;
   onSeen: () => void;
 }) {
-  const [stage, setStage] = useState<"ready" | "flash" | "pick">(
-    seen ? "pick" : "ready",
+  const [stage, setStage] = useState<"flash" | "pick">(
+    seen ? "pick" : "flash",
   );
   const [guess, setGuess] = useState<Color>({ x: 0.5, y: 0.5 });
   const [picking, setPicking] = useState(false);
   const fieldRef = useRef<HTMLDivElement>(null);
   const flashRef = useRef<HTMLDivElement>(null);
   const pointer = useRef<number | null>(null);
-
+  const markedSeen = useRef(seen);
+  const markSeen = useEffectEvent(() => onSeen());
 
   useInterruption(() => {
     if (stage === "flash") setStage("pick");
@@ -623,7 +629,10 @@ function HexMemory({
       fieldRef.current?.focus();
       return;
     }
-    if (stage !== "flash") return;
+    if (!markedSeen.current) {
+      markedSeen.current = true;
+      markSeen();
+    }
     flashRef.current?.focus();
     const timer = window.setTimeout(() => setStage("pick"), 2000);
     return () => window.clearTimeout(timer);
@@ -659,22 +668,6 @@ function HexMemory({
   }
 
   const targetHex = colorHex(target);
-
-  if (stage === "ready") {
-    return (
-      <div className={s.centered}>
-        <button
-          className="hb-primary"
-          onClick={() => {
-            onSeen();
-            setStage("flash");
-          }}
-        >
-          Show color
-        </button>
-      </div>
-    );
-  }
 
   if (stage === "flash") {
     return (
@@ -1309,7 +1302,7 @@ function BlindSpeed({
         {running ? "Stop" : "Start ball"}
       </button>
       {interrupted && (
-        <p className={s.note} role="status" style={{ position: "absolute", bottom: 64, left: 0, right: 0, textAlign: "center" }}>
+        <p className={s.speedStatus} role="status">
           Interrupted. Start again.
         </p>
       )}
@@ -1460,13 +1453,21 @@ function Summary({ run, back }: { run: Run; back?: () => void }) {
   const avg = average(run);
   const grade = gradeLetter(avg);
 
+  const siteUrl =
+    typeof window !== "undefined"
+      ? new URL("/calibrate", window.location.origin).toString()
+      : "";
+
   const share = [
     `Calibrate · ${run.date}`,
     `Score: ${avg}/100 (${grade}) · ${total(run)}/500`,
     run.results
       .map((result, index) => `${rounds[index].short} ${result.score}`)
       .join(" · "),
-  ].join("\n");
+    siteUrl,
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   useEffect(() => {
     if (manualCopy) {
@@ -1541,6 +1542,7 @@ function CalibrateGame() {
   const [date, setDate] = useState(localDate);
   const [runs, setRuns] = useState<Runs>(loadRuns);
   const [playing, setPlaying] = useState(false);
+  const [enteredRound, setEnteredRound] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [modal, setModal] = useState<"history" | "rules" | null>(null);
   const [storageError, setStorageError] = useState(false);
@@ -1577,6 +1579,7 @@ function CalibrateGame() {
       if (next === date) return;
       setDate(next);
       setPlaying(false);
+      setEnteredRound(null);
       setFeedback(null);
       close();
       locked.current = false;
@@ -1598,12 +1601,14 @@ function CalibrateGame() {
 
   function back() {
     setPlaying(false);
+    setEnteredRound(null);
     setFeedback(null);
     locked.current = false;
   }
 
   function startDaily() {
     if (!runs[date]) saveRuns({ ...runs, [date]: newRun(date) });
+    setEnteredRound(null);
     setFeedback(null);
     setPlaying(true);
     locked.current = false;
@@ -1826,9 +1831,22 @@ function CalibrateGame() {
             <span className={s.badge}>{index + 1} / 5</span>
           </div>
           <section className={"panel " + s.gameBox}>
-            <div key={`${run.seed}:${index}`} style={{ height: "100%" }}>
-              {trial()}
-            </div>
+            {enteredRound !== `${run.seed}:${index}` &&
+            !(rounds[index].id === "color" && run.colorSeen) ? (
+              <div className={s.centered}>
+                <p className={s.taskDesc}>{rounds[index].desc}</p>
+                <button
+                  className="hb-primary"
+                  onClick={() => setEnteredRound(`${run.seed}:${index}`)}
+                >
+                  Play {rounds[index].title}
+                </button>
+              </div>
+            ) : (
+              <div key={`${run.seed}:${index}`} style={{ height: "100%" }}>
+                {trial()}
+              </div>
+            )}
           </section>
         </div>
       )}
@@ -1847,10 +1865,6 @@ function CalibrateGame() {
               across all five skills.
             </p>
             <p>One scored daily run per browser.</p>
-            <p>
-              Challenges are generated from your local date and reset at local
-              midnight. Progress is saved in this browser.
-            </p>
             <p>
               The color flash is shown once. Leaving it or reloading does not
               grant another preview.
