@@ -29,8 +29,8 @@ function isMissingTable(error: { code?: string; message?: string } | null) {
   );
 }
 
-async function careerRequest(
-  action: "discover" | "tailor" | "parse-resume",
+export async function careerRequest(
+  action: "discover" | "tailor" | "parse-resume" | "pdf",
   payload: object,
 ) {
   const post = () =>

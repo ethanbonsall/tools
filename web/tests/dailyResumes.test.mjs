@@ -33,8 +33,8 @@ test("daily PDF fits Letter, retains extractable facts in reading order, fails c
       tools: ["Python", "SQL"],
       bullets: [
         "Built a Python pipeline to process daily transaction files and flag duplicate entries for review.",
-        ...Array(3).fill(
-          "Documented and tested service improvements with the engineering team across three different product lines to reduce support requests and improve reliability. Measured service performance across multiple systems with distributed tracing and profiling.",
+        ...Array(5).fill(
+          "Documented and tested service improvements with the engineering team across three different product lines to reduce support requests and improve reliability. Measured service performance across multiple systems with distributed tracing and profiling. ".repeat(2),
         ),
       ],
     })),
@@ -42,6 +42,7 @@ test("daily PDF fits Letter, retains extractable facts in reading order, fails c
       {
         id: "p",
         name: "Data Explorer",
+        url: "https://example.com/data",
         role: "",
         tools: ["TypeScript"],
         bullets: ["Created a searchable dashboard for open data."],
@@ -53,7 +54,7 @@ test("daily PDF fits Letter, retains extractable facts in reading order, fails c
     profile,
   );
   const { pdf, draft } = await onePage(profile, source);
-  assert.ok(draft.experiences.flatMap((e) => e.bullets).length < 16);
+  assert.ok(draft.experiences.flatMap((e) => e.bullets).length < 24);
   const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const task = getDocument({
     data: new Uint8Array(pdf),
@@ -76,10 +77,15 @@ test("daily PDF fits Letter, retains extractable facts in reading order, fails c
           i.transform[5] <= 758,
       ),
     );
+    assert.ok(
+      (await page.getAnnotations()).some(
+        (a) => a.url === "https://example.com/data",
+      ),
+    );
     const text = items.map((i) => i.str).join(" ");
     assert.match(
       text,
-      /Alex Jordan.*alex@example.org.*Education.*Technical Skills.*Experience.*Built a Python pipeline.*Data Explorer/,
+      /Alex Jordan.*alex@example.org.*EDUCATION.*WORK EXPERIENCE.*Built a Python pipeline.*PROJECTS.*Data Explorer.*SKILLS & INTERESTS/,
     );
     if (process.env.RENDER_SAMPLE) {
       const canvas = createCanvas(612, 792);

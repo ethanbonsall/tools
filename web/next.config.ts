@@ -3,6 +3,9 @@ import path from "path";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  outputFileTracingIncludes: {
+    "/api/career/*": ["./node_modules/@fontsource/eb-garamond/files/eb-garamond-latin-{400,700}-normal.woff"],
+  },
   devIndicators: false,
   poweredByHeader: false,
   turbopack: { root: path.join(__dirname) },

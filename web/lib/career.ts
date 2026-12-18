@@ -139,6 +139,7 @@ export type TailoredProject = {
 };
 
 export type ResumeSnapshot = {
+  layoutVersion?: number;
   version: number;
   generatedAt: string;
   mode: "deterministic" | "gemini" | "posting";
@@ -506,8 +507,8 @@ export function buildTailoredResume(
   options?: { priorities?:string[]; maxRoles?: number; maxProjects?: number; maxBullets?: number; version?: number },
 ): ResumeSnapshot {
   const maxRoles = options?.maxRoles ?? 4;
-  const maxProjects = options?.maxProjects ?? 2;
-  const maxBullets = options?.maxBullets ?? 4;
+  const maxProjects = options?.maxProjects ?? 3;
+  const maxBullets = options?.maxBullets ?? 6;
   const jdKeywords = extractKeywords(`${job.role} ${job.description ?? ""}`, 35);
   const jdSet = new Set(jdKeywords);
   const priorities = new Set((options?.priorities ?? []).flatMap(tokenize));
@@ -577,7 +578,7 @@ export function buildTailoredResume(
     bullets: proj.bullets
       .map((b, i) => ({ b, i, pts: scoreText(b) }))
       .sort((a, b) => b.pts - a.pts || a.i - b.i)
-      .slice(0, 3)
+      .slice(0, maxBullets)
       .map((item) => item.b),
   }));
 

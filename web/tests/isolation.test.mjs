@@ -364,6 +364,20 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     await db.exec(`set request.jwt.claim.sub='${first}'`);
     assert.deepEqual(await rows("select external_id from career_daily_resumes"),[{external_id:"listed"}]);
     await assert.rejects(rows("delete from career_daily_resumes"),{code:"42501"});
+    // A new layout can replace a legacy draft without losing it on failed runs.
+    const refresh=()=>db.exec(`reset role;
+      insert into career_private.discovery_requests(user_id,resume_day,digest)
+        select user_id,run_day,encode(sha256(convert_to('${token}','UTF8')),'hex') from career_shortlists;
+      set role anon`);
+    await refresh();
+    assert.equal((await exchange()).jobs.length,1);
+    assert.equal(await exchange(`'{"drafts":[]}'`),true);
+    await refresh();
+    assert.equal((await exchange()).jobs.length,1);
+    draft.snapshot.layoutVersion=2;
+    assert.equal(await exchange("'"+JSON.stringify({drafts:[draft]})+"'"),true);
+    await refresh();
+    assert.deepEqual((await exchange()).jobs,[]);
     await db.exec("reset role");
   });
 });

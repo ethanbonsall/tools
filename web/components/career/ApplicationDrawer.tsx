@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 import { useState } from "react";
-import { ArrowUpRight, Printer, Sparkles } from "lucide-react";
+import { ArrowUpRight, Download, Sparkles } from "lucide-react";
 import {
   CAREER_STATUSES,
   scoreJobFit,
@@ -10,7 +10,7 @@ import {
   type CareerStatus,
   type ResumeSnapshot,
 } from "@/lib/career";
-import { openResumePrint } from "@/lib/careerPdf";
+import { careerRequest } from "@/lib/useCareer";
 import { Modal } from "@/components/homebase/Modal";
 import s from "@/styles/career.module.css";
 
@@ -44,6 +44,25 @@ export function ApplicationDrawer({
   const [showDiff, setShowDiff] = useState(false);
 
   const snapshot = draft.resume_snapshot;
+
+  const [exporting, setExporting] = useState(false);
+  async function exportPdf() {
+    setExporting(true);
+    try {
+      const response = await careerRequest("pdf", { snapshot, profile });
+      if (!response.ok) throw Error();
+      const url = URL.createObjectURL(await response.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = [profile.full_name, draft.company, "Resume"].join("-").replace(/[^a-zA-Z0-9-]+/g, "_") + ".pdf";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch {
+      toast.error("Couldn’t create the one-page PDF. Check your contact details and résumé entries.");
+    } finally {
+      setExporting(false);
+    }
+  }
 
   async function runTailor() {
     setTailoring(true);
@@ -223,10 +242,11 @@ export function ApplicationDrawer({
                   <button
                     type="button"
                     className="hb-secondary"
-                    onClick={() => openResumePrint(snapshot, profile)}
+                    disabled={exporting}
+                    onClick={exportPdf}
                   >
-                    <Printer size={15} />
-                    Print / PDF
+                    <Download size={15} />
+                    {exporting ? "Preparing…" : "Download one-page PDF"}
                   </button>
                 </>
               )}
