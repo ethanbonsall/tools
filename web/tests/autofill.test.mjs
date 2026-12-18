@@ -210,3 +210,96 @@ test("saved multiple preferences require matching available choices", () => {
     "No",
   );
 });
+
+test("Veeva Lever questions map unrestricted work auth, GPA, graduation, post-grad experience, and Raleigh relocation", () => {
+  const answers = [
+    { id: "screening-us-authorization", question: "auth", answer: "Yes" },
+    { id: "screening-sponsorship-now", question: "now", answer: "No" },
+    { id: "screening-sponsorship-future", question: "future", answer: "No" },
+    { id: "screening-relocation", question: "reloc", answer: "Yes" },
+  ];
+  const hints = { location: "Raleigh, NC, USA", gpa: "3.85 / 4.0", gradDate: "May 2027" };
+  assert.equal(
+    suggestedAnswer(
+      {
+        question: "Do you have the unrestricted right to work in the United States?",
+        choices: ["Yes", "No"],
+      },
+      answers,
+      [],
+      [],
+      hints,
+    ),
+    "Yes",
+  );
+  assert.equal(
+    suggestedAnswer(
+      {
+        question: "Will you now or in the future require sponsorship for work authorization?",
+        choices: ["Yes", "No"],
+      },
+      answers,
+      [],
+      [],
+      hints,
+    ),
+    "No",
+  );
+  assert.equal(
+    suggestedAnswer(
+      {
+        question: "Please specify the overall average grade (GPA) for your last/current degree:",
+        choices: ["3.7 - 4.0", "3.3 - 3.69", "3.0 - 3.29", "2.7 - 2.99", "< 2.7"],
+      },
+      answers,
+      [],
+      [],
+      hints,
+    ),
+    "3.7 - 4.0",
+  );
+  assert.equal(
+    suggestedAnswer(
+      {
+        question: "What is Your Expected Graduation Date?",
+        choices: [
+          "December 2027 or later",
+          "Spring 2027",
+          "December 2026",
+          "Spring 2026",
+        ],
+      },
+      answers,
+      [],
+      [],
+      hints,
+    ),
+    "Spring 2027",
+  );
+  assert.equal(
+    suggestedAnswer(
+      {
+        question: "Please specify how many years of full-time, post-graduate work experience you have:",
+        choices: ["0 years", "1-2 years", "More than 2 years"],
+      },
+      answers,
+      [],
+      [],
+      hints,
+    ),
+    "0 years",
+  );
+  assert.equal(
+    suggestedAnswer(
+      {
+        question: "This position requires you to work 5 days/week for your first 3 years. Are you currently located in, or willing to relocate to Raleigh?",
+        choices: ["Yes", "No"],
+      },
+      answers,
+      [],
+      [],
+      hints,
+    ),
+    "Yes",
+  );
+});

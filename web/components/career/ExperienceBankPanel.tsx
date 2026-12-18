@@ -2,7 +2,7 @@ import { ScreeningFields } from "./ScreeningFields";
 import { TranscriptCard } from "./TranscriptCard";
 import { isScreening, screening, invalidNumber } from "@/lib/screening";
 import { useState } from "react";
-import { FileUp, Plus, Save, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, FileUp, Plus, Save, Trash2 } from "lucide-react";
 import type { CareerProfile } from "@/lib/career";
 import s from "@/styles/career.module.css";
 
@@ -14,6 +14,14 @@ function csvToList(text: string) {
   // Preserve the trailing comma and spaces while the user is typing.
   return text.split(",");
 }
+
+type SectionId =
+  | "profile"
+  | "screening"
+  | "targeting"
+  | "experience"
+  | "projects"
+  | "education";
 
 export function ExperienceBankPanel({
   initial,
@@ -27,6 +35,27 @@ export function ExperienceBankPanel({
   onOpenImport: () => void;
 }) {
   const [draft, setDraft] = useState<CareerProfile>(initial);
+  const [openSections, setOpenSections] = useState<Record<SectionId, boolean>>({
+    profile: true,
+    screening: true,
+    targeting: true,
+    experience: true,
+    projects: true,
+    education: true,
+  });
+  const toggleSection = (id: SectionId) =>
+    setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
+  const sectionToggle = (id: SectionId, title: string) => (
+    <button
+      type="button"
+      aria-expanded={openSections[id]}
+      onClick={() => toggleSection(id)}
+      className="flex items-center gap-2 text-left"
+    >
+      <h3 style={{ margin: 0 }}>{title}</h3>
+      {openSections[id] ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+    </button>
+  );
   const t = draft.targeting;
   const invalid = screening.some(field =>
     invalidNumber(field, draft.qa_defaults.find(q => q.id === field.id)?.answer ?? ""));
@@ -62,7 +91,7 @@ export function ExperienceBankPanel({
     <div className={s.bankGrid}>
       <section className={"panel " + s.bankSection}>
         <div className={s.sectionTitleRow}>
-          <h3>Master Profile & Contact</h3>
+          {sectionToggle("profile", "Master Profile & Contact")}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button
               type="button"
@@ -83,6 +112,8 @@ export function ExperienceBankPanel({
             </button>
           </div>
         </div>
+        {openSections.profile && (
+        <>
         <div className={s.formGrid}>
           <label className={s.field}>
             Full name
@@ -195,15 +226,19 @@ export function ExperienceBankPanel({
             </div>
           </div>
         ))}
+        </>
+        )}
       </section>
 
       <TranscriptCard owner={draft.user_id} />
 
       <section className={"panel " + s.bankSection}>
         <div className={s.sectionTitleRow}>
-          <h3>Screening questions</h3>
+          {sectionToggle("screening", "Screening questions")}
           <span className={s.note}>Review required</span>
         </div>
+        {openSections.screening && (
+        <>
         <small className={s.note}>
           Discover copies these answers into your draft for review. Nothing is submitted automatically.
           Set your private salary minimum and exclusions under Search &amp; Targeting.
@@ -275,10 +310,16 @@ export function ExperienceBankPanel({
               {saving ? "Saving…" : "Save Experience Bank"}
             </button>
         </div>
+        </>
+        )}
       </section>
 
       <section className={"panel " + s.bankSection}>
-        <h3>Search & Targeting Criteria</h3>
+        <div className={s.sectionTitleRow}>
+          {sectionToggle("targeting", "Search & Targeting Criteria")}
+        </div>
+        {openSections.targeting && (
+        <>
         <div className={s.formGrid}>
           <label className={s.field}>
             Target titles (comma-separated)
@@ -377,11 +418,14 @@ export function ExperienceBankPanel({
             />
           </label>
         </div>
+        </>
+        )}
       </section>
 
       <section className={"panel " + s.bankSection}>
         <div className={s.sectionTitleRow}>
-          <h3>Work &amp; leadership</h3>
+          {sectionToggle("experience", "Work & leadership")}
+          {openSections.experience && (
           <button
             type="button"
             className="hb-secondary"
@@ -409,7 +453,10 @@ export function ExperienceBankPanel({
             <Plus size={14} />
             Add role
           </button>
+          )}
         </div>
+        {openSections.experience && (
+        <>
         {draft.experiences.map((exp, idx) => (
           <div key={exp.id} className={s.subCard}>
             <div className={s.sectionTitleRow}>
@@ -551,11 +598,14 @@ export function ExperienceBankPanel({
             </div>
           </div>
         ))}
+        </>
+        )}
       </section>
 
       <section className={"panel " + s.bankSection}>
         <div className={s.sectionTitleRow}>
-          <h3>Projects & Skills</h3>
+          {sectionToggle("projects", "Projects & Skills")}
+          {openSections.projects && (
           <div style={{ display: "flex", gap: 8 }}>
             <button
               type="button"
@@ -598,7 +648,10 @@ export function ExperienceBankPanel({
               Add skill group
             </button>
           </div>
+          )}
         </div>
+        {openSections.projects && (
+        <>
         {draft.projects.map((proj, idx) => (
           <div key={proj.id} className={s.subCard}>
             <div className={s.sectionTitleRow}>
@@ -699,11 +752,14 @@ export function ExperienceBankPanel({
             </div>
           </div>
         ))}
+        </>
+        )}
       </section>
 
       <section className={"panel " + s.bankSection}>
         <div className={s.sectionTitleRow}>
-          <h3>Education</h3>
+          {sectionToggle("education", "Education")}
+          {openSections.education && (
           <div style={{ display: "flex", gap: 8 }}>
             <button
               type="button"
@@ -730,7 +786,10 @@ export function ExperienceBankPanel({
               Add education
             </button>
           </div>
+          )}
         </div>
+        {openSections.education && (
+        <>
         {draft.education.map((edu, idx) => (
           <div key={edu.id} className={s.subCard}>
             <div className={s.sectionTitleRow}>
@@ -799,6 +858,8 @@ export function ExperienceBankPanel({
             </div>
           </div>
         ))}
+        </>
+        )}
         <div style={{ display: "flex", justifyContent: "flex-end" }}>
           <button
             type="button"

@@ -1,12 +1,17 @@
 import { extraFields } from "@/lib/reviewFields";
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { CareerProfile, QaItem, ResumeSnapshot } from "@/lib/career";
 import { careerRequest } from "@/lib/useCareer";
 import { contactDraft, fillAnswers } from "@/lib/screening";
 import { mergeQuestions } from "@/lib/employerQuestions";
 import { employerGuard } from "@/lib/dailyDiscovery";
+import {
+  filterAnswerableQuestions,
+  type DraftAnswer,
+} from "@/lib/answerQuestions";
+import { supabase } from "@/lib/supabaseClient";
 import { useTranscriptStatus } from "./TranscriptCard";
 import { target } from "@/extension/review.mjs";
 import s from "@/styles/career.module.css";
@@ -81,11 +86,55 @@ export function Autofill({
   questions,
   loadPdf,
 }: Props) {
+  const client = useQueryClient();
   const [setup, showSetup] = useState(false);
-  const [attachTranscript, setAttachTranscript] = useState(false);
+  const [draftQa, setDraftQa] = useState<DraftAnswer[]>([]);
   const transcriptQuery = useTranscriptStatus(profile.user_id);
   const hasTranscript = Boolean(transcriptQuery.data?.exists);
   const destination = target(url);
+
+  const saveQa = useMutation({
+    mutationFn: async (items: DraftAnswer[]) => {
+      if (!profile.user_id) throw Error("Sign in required.");
+      const nextDefaults = profile.qa_defaults.slice();
+      for (const item of items) {
+        const cleanQ = item.question.trim();
+        const cleanA = item.answer.trim();
+        if (!cleanQ || !cleanA) continue;
+        const idx = nextDefaults.findIndex(
+          (d) => d.question.trim().toLowerCase() === cleanQ.toLowerCase(),
+        );
+        if (idx >= 0) {
+          nextDefaults[idx] = { ...nextDefaults[idx], answer: cleanA };
+        } else {
+          nextDefaults.push({
+            id: "qa-" + crypto.randomUUID(),
+            question: cleanQ,
+            answer: cleanA,
+          });
+        }
+      }
+      const { error } = await supabase
+        .from("career_profiles")
+        .update({
+          qa_defaults: nextDefaults,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("user_id", profile.user_id);
+      if (error) throw error;
+      return nextDefaults;
+    },
+    onSuccess: (nextDefaults) => {
+      client.setQueryData<CareerProfile>(
+        ["career", profile.user_id, "profile"],
+        (prev) => (prev ? { ...prev, qa_defaults: nextDefaults } : prev),
+      );
+      setDraftQa([]);
+      toast.success("Saved Q&A answers to your Experience Bank.");
+    },
+    onError: () =>
+      toast.error("Couldn’t save answers to Experience Bank. Please try again."),
+  });
   const fill = useMutation({
     gcTime: 0,
     retry: false,
@@ -127,13 +176,45 @@ export function Autofill({
           ...profile.experiences.flatMap((e) => e.tools),
           ...profile.projects.flatMap((p) => p.tools),
         ],
+        {
+          location: profile.location,
+          gpa: profile.education[0]?.gpa,
+          gradDate: profile.education[0]?.gradDate,
+        },
       );
-      const fields = [
+      const baseFields = [
         ...contacts,
         { question: "Current location", answer: profile.location },
         ...extraFields(profile, defaults),
         ...suggested,
         ...answers,
+      ].filter((q) => q.answer?.trim());
+      const answeredNorm = new Set(
+        baseFields.map((q) => q.question.trim().toLowerCase()),
+      );
+      const unanswered = filterAnswerableQuestions(
+        form.filter((q) => !answeredNorm.has(q.question.trim().toLowerCase())),
+      );
+      let aiDrafts: DraftAnswer[] = [];
+      if (unanswered.length > 0) {
+        const aiResp = await careerRequest("answer-questions", {
+          company,
+          role,
+          description: snapshot.summary || "",
+          profile,
+          questions: unanswered,
+        }).catch(() => null);
+        if (aiResp?.ok) {
+          const aiBody = (await aiResp.json().catch(() => ({}))) as {
+            answers?: DraftAnswer[];
+          };
+          if (Array.isArray(aiBody.answers)) aiDrafts = aiBody.answers;
+        }
+      }
+      if (aiDrafts.length) setDraftQa(aiDrafts);
+      const fields = [
+        ...baseFields,
+        ...aiDrafts,
       ]
         .filter((q) => q.answer?.trim())
         .map((q) => [q.question, q.answer.trim()]);
@@ -152,20 +233,16 @@ export function Autofill({
           .join("_")
           .replace(/[^a-z0-9-]+/gi, "_") + ".pdf";
       let transcript: { pdf: string; name: string } | undefined;
-      if (attachTranscript && hasTranscript) {
+      if (hasTranscript) {
         const tResp = await careerRequest("transcript", { action: "download" });
         const tBody = (await tResp.json().catch(() => ({}))) as {
           filename?: string;
           pdfBase64?: string;
           error?: string;
         };
-        if (!tResp.ok || !tBody.pdfBase64 || !tBody.filename) {
-          throw Error(tBody.error || "Couldn’t load your saved transcript.");
+        if (tResp.ok && tBody.pdfBase64?.startsWith("JVBER") && tBody.filename) {
+          transcript = { pdf: tBody.pdfBase64, name: tBody.filename };
         }
-        if (!tBody.pdfBase64.startsWith("JVBER")) {
-          throw Error("Check your saved transcript PDF before continuing.");
-        }
-        transcript = { pdf: tBody.pdfBase64, name: tBody.filename };
       }
       await send({
         url: destination,
@@ -203,19 +280,47 @@ export function Autofill({
       >
         {fill.isPending ? "Filling…" : "Open & autofill"}
       </button>
-      {hasTranscript && (
-        <label className="flex items-center gap-2 text-xs text-muted">
-          <input
-            type="checkbox"
-            checked={attachTranscript}
-            disabled={fill.isPending}
-            onChange={(e) => setAttachTranscript(e.target.checked)}
-          />
-          <span>
-            Attach saved transcript ({transcriptQuery.data?.filename}) if
-            requested
-          </span>
-        </label>
+      {draftQa.length > 0 && (
+        <div className="mt-2 space-y-2 rounded-xl border border-line bg-paper/60 p-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong>
+              Review Gemini-drafted answers ({draftQa.length})
+            </strong>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="hb-secondary"
+                disabled={saveQa.isPending}
+                onClick={() => setDraftQa([])}
+              >
+                Dismiss
+              </button>
+              <button
+                type="button"
+                className="hb-primary"
+                disabled={saveQa.isPending}
+                onClick={() => saveQa.mutate(draftQa)}
+              >
+                {saveQa.isPending ? "Saving…" : "Save to Experience Bank"}
+              </button>
+            </div>
+          </div>
+          {draftQa.map((item, idx) => (
+            <label key={item.id} className="block space-y-1">
+              <span className="font-medium text-ink">{item.question}</span>
+              <textarea
+                rows={item.answer.length > 140 ? 4 : 2}
+                value={item.answer}
+                onChange={(e) => {
+                  const next = draftQa.slice();
+                  next[idx] = { ...item, answer: e.target.value };
+                  setDraftQa(next);
+                }}
+                className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink outline-none focus:border-mint"
+              />
+            </label>
+          ))}
+        </div>
       )}
       {setup && (
         <small className={s.note}>

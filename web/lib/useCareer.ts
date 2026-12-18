@@ -36,7 +36,8 @@ export async function careerRequest(
     | "parse-resume"
     | "pdf"
     | "questions"
-    | "transcript",
+    | "transcript"
+    | "answer-questions",
   payload: object,
 ) {
   const post = () =>

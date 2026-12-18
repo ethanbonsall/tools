@@ -260,7 +260,11 @@ export async function fill(url, fields, pdf, name, transcript = null) {
   for (const el of document.querySelectorAll("input,textarea,select")) {
     if (location.href !== url) throw Error();
     if (
-      !visible(el) ||
+      !["checkbox", "radio"].includes(el.type) &&
+      !visible(el)
+    )
+      continue;
+    if (
       ![
         "text",
         "email",
@@ -277,14 +281,24 @@ export async function fill(url, fields, pdf, name, transcript = null) {
     )
       continue;
     const choice = ["checkbox", "radio"].includes(el.type);
-    const label =
-      el.labels?.[0]?.innerText ||
-      el.getAttribute("aria-label") ||
-      el.closest(".application-question")?.querySelector(".application-label")
-        ?.innerText;
+    const labelEl = choice ? el.closest("label") : null;
+    if (
+      !visible(el) &&
+      !(choice && labelEl && visible(labelEl) && !el.disabled)
+    )
+      continue;
+    const label = choice
+      ? labelEl?.querySelector(".application-answer-alternative")?.innerText ||
+        el.labels?.[0]?.innerText ||
+        labelEl?.innerText ||
+        el.getAttribute("aria-label")
+      : el.labels?.[0]?.innerText ||
+        el.getAttribute("aria-label") ||
+        el.closest(".application-question")?.querySelector(".application-label")
+          ?.innerText;
     const group = el
       .closest(".application-question,.question,fieldset,.select")
-      ?.querySelector(".application-label,legend,label")?.innerText;
+      ?.querySelector(".application-label,.text,legend,label")?.innerText;
     let key =
       aliases[el.id] ||
       aliases[el.name] ||
@@ -331,7 +345,15 @@ export async function fill(url, fields, pdf, name, transcript = null) {
     if (key === "linkedin profile") key = "linkedin url";
     if (key === "github profile") key = "github url";
     if (key === "portfolio") key = "portfolio url";
-    const value = answers.get(key);
+    let value = answers.get(key);
+    if (!value && key.length >= 25) {
+      for (const [k, v] of answers) {
+        if (k.length >= 25 && (key.startsWith(k) || k.startsWith(key))) {
+          value = v;
+          break;
+        }
+      }
+    }
     if (!value) continue;
     if (choice) {
       if (!el.checked && value.split("\n").some((v) => match(key, label, v))) {

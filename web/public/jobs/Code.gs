@@ -5,7 +5,7 @@ function setupJobs() {
   if (!props.getProperty("key"))
     props.setProperty(
       "key",
-      "HOMEBASE_OWNER:" + Utilities.getUuid() + Utilities.getUuid(),
+      "7717bda8-8ec1-4e9a-b60d-d44b11780730:" + Utilities.getUuid() + Utilities.getUuid(),
     );
   const hash = Utilities.computeDigest(
     Utilities.DigestAlgorithm.SHA_256,

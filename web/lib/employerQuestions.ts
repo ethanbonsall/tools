@@ -175,11 +175,83 @@ export async function readForm(url: string) {
     : employerQuestions(JSON.parse(raw));
 }
 
+export type ProfileHints = {
+  location?: string;
+  gpa?: string;
+  gradDate?: string;
+};
+
+function parseGradTerm(raw?: string): { year: number; month: number } | null {
+  if (!raw) return null;
+  const s = raw.trim().toLowerCase();
+  const months: Record<string, number> = {
+    jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3,
+    apr: 4, april: 4, may: 5, spring: 5,
+    jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8, summer: 7,
+    sep: 9, sept: 9, september: 9, oct: 10, october: 10, fall: 10,
+    nov: 11, november: 11, dec: 12, december: 12, winter: 12,
+  };
+  const m = s.match(/\b([a-z]+)\s+(\d{4})\b/);
+  if (!m || !months[m[1]]) return null;
+  return { month: months[m[1]], year: Number(m[2]) };
+}
+
+function matchGpaChoice(gpaRaw: string | undefined, choices: string[]): string {
+  if (!gpaRaw) return "";
+  const m = gpaRaw.match(/\d+(?:\.\d+)?/);
+  if (!m) return "";
+  const gpa = Number(m[0]);
+  if (!Number.isFinite(gpa) || gpa <= 0 || gpa > 4.5) return "";
+  for (const c of choices) {
+    const clean = c.trim();
+    const range = clean.match(/^(\d+(?:\.\d+)?)\s*[-–—to]+\s*(\d+(?:\.\d+)?)$/i);
+    if (range) {
+      const lo = Number(range[1]), hi = Number(range[2]);
+      if (gpa >= lo && gpa <= hi) return c;
+    }
+    const lt = clean.match(/^<\s*(\d+(?:\.\d+)?)$/);
+    if (lt && gpa < Number(lt[1])) return c;
+    const gt = clean.match(/^(?:>|>=|above|over)?\s*(\d+(?:\.\d+)?)\+$/i);
+    if (gt && gpa >= Number(gt[1])) return c;
+  }
+  return "";
+}
+
+function matchGradChoice(gradRaw: string | undefined, choices: string[]): string {
+  const grad = parseGradTerm(gradRaw);
+  if (!grad) return "";
+  const score = grad.year * 12 + grad.month;
+  const termRange = (c: string): [number, number] | null => {
+    const s = c.trim().toLowerCase();
+    const y = s.match(/\b(\d{4})\b/);
+    if (!y) return null;
+    const year = Number(y[1]);
+    if (/\bspring\b|\bmay\b/.test(s)) return [year * 12 + 1, year * 12 + 5];
+    if (/\bsummer\b|\bjune?\b|\bjuly?\b|\baug(?:ust)?\b/.test(s))
+      return [year * 12 + 6, year * 12 + 8];
+    if (/\bfall\b|\bdec(?:ember)?\b|\bnov(?:ember)?\b|\boct(?:ober)?\b|\bsep(?:t(?:ember)?)?\b/.test(s))
+      return [year * 12 + 9, year * 12 + 12];
+    const parsed = parseGradTerm(s);
+    return parsed ? [parsed.year * 12 + parsed.month, parsed.year * 12 + parsed.month] : null;
+  };
+  for (const c of choices) {
+    const range = termRange(c);
+    if (!range) continue;
+    const low = c.toLowerCase();
+    if (/or later|\+$|after/.test(low) && score >= range[0]) return c;
+    if (/or earlier|before/.test(low) && score <= range[1]) return c;
+    if (!/or later|or earlier/.test(low) && score >= range[0] && score <= range[1])
+      return c;
+  }
+  return "";
+}
+
 export function suggestedAnswer(
   q: QaItem,
   answers: QaItem[],
   links: { url: string }[],
   skills: string[] = [],
+  hints: ProfileHints = {},
 ) {
   const label = q.question
     .toLowerCase()
@@ -249,15 +321,21 @@ export function suggestedAnswer(
   )
     candidate = auth;
   if (
-    /^are you (legally )?authorized to work in the united states without current or future sponsorship$/.test(
-      label,
-    ) &&
-    auth &&
-    now &&
-    future
-  )
+    (label.includes("unrestricted right to work") ||
+      /^are you (legally )?authorized to work in the united states without current or future sponsorship$/.test(
+        label,
+      )) &&
+    auth
+  ) {
     candidate =
-      auth === "Yes" && now === "No" && future === "No" ? "Yes" : "No";
+      auth === "No"
+        ? "No"
+        : now && future
+          ? auth === "Yes" && now === "No" && future === "No"
+            ? "Yes"
+            : "No"
+          : "";
+  }
   if (
     /^(will|do) you (now or in the future )?(require|need) (visa |employment )?sponsorship( for work authorization| now or in the future)?$/.test(
       label,
@@ -273,6 +351,37 @@ export function suggestedAnswer(
     )
   )
     candidate = answer("relocation");
+  const cityReloc = label.match(
+    /(?:currently located in,\s*or\s+)?willing to relocate to\s+([a-z][a-z .'-]{1,40})$/,
+  );
+  if (cityReloc) {
+    const city = cityReloc[1].trim().replace(/[?.!]+$/, "");
+    const loc = (hints.location ?? "").toLowerCase();
+    if (city && loc.includes(city)) candidate = "Yes";
+    else candidate = answer("relocation");
+  }
+  if (q.choices && /\bgpa\b|overall average grade/.test(label)) {
+    const gpaMatch = matchGpaChoice(hints.gpa, q.choices);
+    if (gpaMatch) return gpaMatch;
+  }
+  if (q.choices && /expected graduation date/.test(label)) {
+    const gradMatch = matchGradChoice(hints.gradDate, q.choices);
+    if (gradMatch) return gradMatch;
+  }
+  if (
+    q.choices &&
+    /years of full-time,\s*post-graduate work experience/.test(label)
+  ) {
+    const grad = parseGradTerm(hints.gradDate);
+    if (grad) {
+      const today = new Date();
+      const gradTime = new Date(grad.year, grad.month - 1, 28).getTime();
+      if (gradTime > today.getTime()) {
+        const zero = q.choices.find((c) => /^0\b|^none\b|^less than 1/i.test(c.trim()));
+        if (zero) return zero;
+      }
+    }
+  }
   if (!candidate || !["Yes", "No"].includes(candidate)) return "";
   return q.choices
     ? (q.choices.find((c) => c.toLowerCase() === candidate?.toLowerCase()) ??
@@ -285,6 +394,7 @@ export function mergeQuestions(
   questions: QaItem[],
   links: { url: string }[] = [],
   skills: string[] = [],
+  hints: ProfileHints = {},
 ) {
   const result = answers.slice();
   for (const q of questions) {
@@ -292,7 +402,10 @@ export function mergeQuestions(
     const index = result.findIndex(
       (a) => a.question.toLowerCase() === q.question.toLowerCase(),
     );
-    const next = { ...q, answer: suggestedAnswer(q, answers, links, skills) };
+    const next = {
+      ...q,
+      answer: suggestedAnswer(q, answers, links, skills, hints),
+    };
     if (index < 0) result.push(next);
     else if (!result[index].id.startsWith("screening-")) result[index] = next;
   }

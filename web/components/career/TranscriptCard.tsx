@@ -1,6 +1,6 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, FileText, FileUp, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Download, FileText, FileUp, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { careerRequest } from "@/lib/useCareer";
 import {
@@ -50,6 +50,7 @@ export function useTranscriptStatus(owner: string | null | undefined) {
 export function TranscriptCard({ owner }: { owner?: string | null }) {
   const client = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(true);
   const query = useTranscriptStatus(owner);
   const status = query.data;
   const key = ["career", owner, "transcript"] as const;
@@ -133,89 +134,102 @@ export function TranscriptCard({ owner }: { owner?: string | null }) {
   return (
     <section className={"panel " + s.bankSection}>
       <div className={s.sectionTitleRow}>
-        <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <FileText size={16} />
-          Private Transcript (PDF)
-        </h3>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".pdf,application/pdf"
-            style={{ display: "none" }}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) upload.mutate(file);
-              e.target.value = "";
-            }}
-          />
-          <button
-            type="button"
-            className={status?.exists ? "hb-secondary" : "hb-primary"}
-            disabled={upload.isPending}
-            onClick={() => inputRef.current?.click()}
-          >
-            <FileUp size={15} />
-            {upload.isPending
-              ? "Uploading…"
-              : status?.exists
-                ? "Replace PDF"
-                : "Upload PDF"}
-          </button>
-          {status?.exists && (
-            <>
-              <button
-                type="button"
-                className="hb-secondary"
-                disabled={download.isPending}
-                onClick={() => download.mutate()}
-              >
-                <Download size={14} />
-                Download
-              </button>
-              <button
-                type="button"
-                className="hb-secondary"
-                disabled={remove.isPending}
-                onClick={() => {
-                  if (window.confirm("Remove your saved transcript PDF?")) {
-                    remove.mutate();
-                  }
-                }}
-              >
-                <Trash2 size={14} />
-                Remove
-              </button>
-            </>
-          )}
-        </div>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className="flex items-center gap-2 text-left"
+        >
+          <h3 style={{ display: "flex", alignItems: "center", gap: 8, margin: 0 }}>
+            <FileText size={16} />
+            Private Transcript (PDF)
+          </h3>
+          {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        </button>
+        {open && (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <input
+              ref={inputRef}
+              type="file"
+              accept=".pdf,application/pdf"
+              style={{ display: "none" }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) upload.mutate(file);
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              className={status?.exists ? "hb-secondary" : "hb-primary"}
+              disabled={upload.isPending}
+              onClick={() => inputRef.current?.click()}
+            >
+              <FileUp size={15} />
+              {upload.isPending
+                ? "Uploading…"
+                : status?.exists
+                  ? "Replace PDF"
+                  : "Upload PDF"}
+            </button>
+            {status?.exists && (
+              <>
+                <button
+                  type="button"
+                  className="hb-secondary"
+                  disabled={download.isPending}
+                  onClick={() => download.mutate()}
+                >
+                  <Download size={14} />
+                  Download
+                </button>
+                <button
+                  type="button"
+                  className="hb-secondary"
+                  disabled={remove.isPending}
+                  onClick={() => {
+                    if (window.confirm("Remove your saved transcript PDF?")) {
+                      remove.mutate();
+                    }
+                  }}
+                >
+                  <Trash2 size={14} />
+                  Remove
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
-      <p className={s.note} style={{ margin: 0 }}>
-        Stored privately in your account only (max 5 MB, PDF). Never attached
-        unless you explicitly check the transcript option on an application and
-        the employer form asks for one.
-      </p>
+      {open && (
+        <>
+          <p className={s.note} style={{ margin: 0 }}>
+            Stored privately in your account only (max 5 MB, PDF). Automatically
+            attached whenever an employer form requests a transcript.
+          </p>
 
-      {query.isError ? (
-        <p className={s.note} role="alert" style={{ color: "var(--rose)", margin: 0 }}>
-          {query.error instanceof Error
-            ? query.error.message
-            : "Could not check transcript status."}
-        </p>
-      ) : status?.exists ? (
-        <p className={s.note} style={{ margin: 0 }}>
-          <strong>{status.filename}</strong>
-          {status.sizeBytes ? ` · ${formatSize(status.sizeBytes)}` : ""}
-          {status.updatedAt
-            ? ` · Updated ${new Date(status.updatedAt).toLocaleDateString()}`
-            : ""}
-        </p>
-      ) : !query.isPending ? (
-        <p className={s.note} style={{ margin: 0 }}>
-          No transcript uploaded yet.
-        </p>
-      ) : null}
+          {query.isError ? (
+            <p className={s.note} role="alert" style={{ color: "var(--rose)", margin: 0 }}>
+              {query.error instanceof Error
+                ? query.error.message
+                : "Could not check transcript status."}
+            </p>
+          ) : status?.exists ? (
+            <p className={s.note} style={{ margin: 0 }}>
+              <strong>{status.filename}</strong>
+              {status.sizeBytes ? ` · ${formatSize(status.sizeBytes)}` : ""}
+              {status.updatedAt
+                ? ` · Updated ${new Date(status.updatedAt).toLocaleDateString()}`
+                : ""}
+            </p>
+          ) : !query.isPending ? (
+            <p className={s.note} style={{ margin: 0 }}>
+              No transcript uploaded yet.
+            </p>
+          ) : null}
+        </>
+      )}
     </section>
   );
 }
