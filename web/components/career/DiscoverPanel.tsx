@@ -1,3 +1,4 @@
+import { Autofill } from "./Autofill";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -21,6 +22,7 @@ export function DiscoverPanel({
   onQueueJob,
   blocked,
   protectedCount,
+  blocks,
   existingExternalIds,
 }: {
   profile: CareerProfile;
@@ -31,6 +33,7 @@ export function DiscoverPanel({
   ) => Promise<{ jobs: DiscoveredJob[]; errors: string[] }>;
   blocked: (job: DiscoveredJob) => boolean;
   protectedCount: number;
+  blocks: string[];
   onQueueJob: (job: DiscoveredJob, prepared?: ResumeSnapshot, cached?: QaItem[]) => Promise<void>;
   existingExternalIds: Set<string>;
 }) {
@@ -161,9 +164,7 @@ export function DiscoverPanel({
     },
     onError: () => toast.error("Couldn’t prepare the application draft."),
   });
-  const download = useMutation({
-    gcTime: 0,
-    mutationFn: async (job: DiscoveredJob) => {
+  async function loadPdf(job: DiscoveredJob): Promise<string> {
       const { data, error } = await supabase
         .from("career_daily_resumes")
         .select("pdf")
@@ -172,7 +173,12 @@ export function DiscoverPanel({
         .eq("external_id", job.externalId)
         .single();
       if (error) throw error;
-      const bytes = Uint8Array.from(atob(data.pdf), (v) => v.charCodeAt(0));
+      return data.pdf;
+  }
+  const download = useMutation({
+    gcTime: 0,
+    mutationFn: async (job: DiscoveredJob) => {
+      const bytes = Uint8Array.from(atob(await loadPdf(job)), (v) => v.charCodeAt(0));
       const url = URL.createObjectURL(
         new Blob([bytes], { type: "application/pdf" }),
       );
@@ -536,6 +542,9 @@ export function DiscoverPanel({
                       >
                         Download résumé
                       </button>
+                      {!saved && <Autofill profile={profile} url={job.url} company={job.company}
+                        role={job.role} blocks={blocks} snapshot={draft.snapshot}
+                        questions={daily.data?.review_forms[job.url]} loadPdf={()=>loadPdf(job)} />}
                     </div>
                   )}
                   <div className={s.jobActions}>

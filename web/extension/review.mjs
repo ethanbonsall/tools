@@ -1,0 +1,261 @@
+export function target(value) {
+  try {
+    const u = new URL(value);
+    if (u.username || u.password || u.protocol !== "https:" || u.port) return;
+    if (
+      u.hostname === "jobs.lever.co" &&
+      /^\/[\w-]+\/[a-f0-9-]{36}(?:\/apply)?\/?$/i.test(u.pathname)
+    )
+      return u.origin + u.pathname.replace(/(\/apply)?\/?$/, "") + "/apply";
+    if (
+      ["boards.greenhouse.io", "job-boards.greenhouse.io"].includes(
+        u.hostname,
+      ) &&
+      /^\/[\w-]+\/jobs\/\d+\/?$/.test(u.pathname)
+    )
+      return "https://job-boards.greenhouse.io" + u.pathname.replace(/\/$/, "");
+  } catch {
+    return;
+  }
+}
+
+export function protectedPage({ company, url, blocks }, text) {
+  const norm = (s) =>
+    s
+      .normalize("NFKD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
+  const identity = norm(company + " " + url).replaceAll(" ", "");
+  const words = " " + norm(company + " " + url + " " + text) + " ";
+  return blocks.some((item) => {
+    const key = norm(item),
+      compact = key.replaceAll(" ", "");
+    return (
+      key &&
+      (words.includes(" " + key + " ") ||
+        (compact.length >= 5 && identity.includes(compact)))
+    );
+  });
+}
+
+// Injected in the isolated world of the verified top-level document only.
+export async function fill(url, fields, pdf, name) {
+  if (location.href !== url) throw Error();
+  const resume = document.querySelector(
+    "input[type=file][name=resume],input[type=file]#resume,input#resume-upload-input",
+  );
+  if (!resume || resume.files.length || resume.disabled) throw Error();
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const norm = (s) =>
+    (s || "")
+      .toLowerCase()
+      .replace(/[✱*?:.]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  const answers = new Map(fields.map(([q, a]) => [norm(q), a]));
+  const visible = (el) =>
+    el.getClientRects().length && !el.disabled && !el.readOnly;
+  const write = (el, value) => {
+    const proto =
+      el instanceof HTMLSelectElement
+        ? HTMLSelectElement.prototype
+        : el instanceof HTMLTextAreaElement
+          ? HTMLTextAreaElement.prototype
+          : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
+    for (const type of ["input", "change"])
+      el.dispatchEvent(new Event(type, { bubbles: true }));
+  };
+  const file = new File(
+    [Uint8Array.from(atob(pdf), (v) => v.charCodeAt(0))],
+    name,
+    { type: "application/pdf" },
+  );
+  const transfer = new DataTransfer();
+  transfer.items.add(file);
+  resume.files = transfer.files;
+  resume.dispatchEvent(new Event("change", { bubbles: true }));
+  // Lever parses the attachment asynchronously and can overwrite contact fields.
+  await wait(700);
+  for (
+    let i = 0;
+    i < 60 && /analyzing resume|uploading/i.test(document.body.innerText);
+    i++
+  )
+    await wait(250);
+  const aliases = {
+    name: "full name",
+    first_name: "first name",
+    last_name: "last name",
+    email: "email",
+    phone: "phone",
+    "urls[LinkedIn]": "linkedin url",
+    "urls[GitHub]": "github url",
+    "urls[Portfolio]": "portfolio url",
+    location: "current location",
+    "location-input": "current location",
+    candidateLocation: "current location",
+    "eeo[gender]": "gender",
+    "eeo[race]": "race",
+    "eeo[veteran]": "veteran status",
+  };
+  const match = (key, label, value) => {
+    const option = norm(label),
+      wanted = norm(value);
+    if (!option || !wanted) return false;
+    if (option === wanted) return true;
+    if (key === "veteran status" && wanted === "i am not a veteran")
+      return /^(i am not a protected veteran|no|i am not a veteran)$/.test(
+        option,
+      );
+    if (key === "race" && wanted === "white")
+      return ["white / caucasian", "white (not hispanic or latino)"].includes(
+        option,
+      );
+    if (key === "disability status" && wanted === "no disability")
+      return (
+        option === "no" || option.startsWith("no, i do not have a disability")
+      );
+    if (key === "current location")
+      return (
+        option.replace(", usa", "").replace("north carolina", "nc") ===
+        wanted.replace(", usa", "").replace("north carolina", "nc")
+      );
+    return false;
+  };
+  let count = 0;
+  for (const el of document.querySelectorAll("input,textarea,select")) {
+    if (location.href !== url) throw Error();
+    if (
+      !visible(el) ||
+      ![
+        "text",
+        "email",
+        "tel",
+        "url",
+        "number",
+        "date",
+        "textarea",
+        "select-one",
+        "checkbox",
+        "radio",
+        "search",
+      ].includes(el.type)
+    )
+      continue;
+    const choice = ["checkbox", "radio"].includes(el.type);
+    const label =
+      el.labels?.[0]?.innerText ||
+      el.getAttribute("aria-label") ||
+      el.closest(".application-question")?.querySelector(".application-label")
+        ?.innerText;
+    const group = el
+      .closest(".application-question,.question,fieldset,.select")
+      ?.querySelector(".application-label,legend,label")?.innerText;
+    let key =
+      aliases[el.id] ||
+      aliases[el.name] ||
+      norm(choice ? group : label || group);
+    if (
+      typeof key !== "string" ||
+      /consent|signature|certify|agree|acknowledge|authorize us|privacy/.test(
+        key,
+      )
+    )
+      continue;
+    if (/^location \(city\)|^city of residence$/.test(key))
+      key = "current location";
+    if (
+      /^(please select your gender|gender identity|i identify my gender as)/.test(
+        key,
+      )
+    )
+      key = "gender";
+    if (
+      /^(race\/ethnicity|please select your race|i identify my ethnicity)/.test(
+        key,
+      )
+    )
+      key = "race";
+    if (
+      /^(please select your veteran|veteran status|if you believe you belong to any of the categories of protected veterans)/.test(
+        key,
+      )
+    )
+      key = "veteran status";
+    if (/^(disability status|please select your disability)/.test(key))
+      key = "disability status";
+    if (
+      choice &&
+      /^i am (not a protected veteran|a protected veteran)/.test(norm(label))
+    )
+      key = "veteran status";
+    if (choice && el.closest('[class*="pronoun" i],[id*="pronoun" i]'))
+      key = "pronouns";
+    if (key === "linkedin profile") key = "linkedin url";
+    if (key === "github profile") key = "github url";
+    if (key === "portfolio") key = "portfolio url";
+    const value = answers.get(key);
+    if (!value) continue;
+    if (choice) {
+      if (!el.checked && value.split("\n").some((v) => match(key, label, v))) {
+        el.click();
+        count++;
+      }
+    } else if (el.type === "select-one") {
+      const opt = [...el.options].find(
+        (o) => !o.disabled && match(key, o.text, value),
+      );
+      if (
+        opt &&
+        (!el.value || /select/i.test(el.selectedOptions[0]?.text || ""))
+      ) {
+        write(el, opt.value);
+        count++;
+      }
+    } else if (
+      el.getAttribute("role") === "combobox" ||
+      el.id === "location-input"
+    ) {
+      if (el.value) continue;
+      el.focus();
+      write(el, value);
+      for (let i = 0; i < 10; i++) {
+        await wait(120);
+        const list =
+          document.getElementById(el.getAttribute("aria-controls")) ||
+          el.parentElement.closest(
+            ".select,.application-field,.application-question",
+          ) ||
+          el.parentElement;
+        const option = [
+          ...list.querySelectorAll(
+            "[role=option],.dropdown-option,.location-option,.pac-item,li",
+          ),
+        ].find((o) => visible(o) && match(key, o.innerText, value));
+        if (option && !option.closest("button,input,a")) {
+          option.click();
+          count++;
+          break;
+        }
+      }
+      el.blur();
+    } else if (
+      !el.value ||
+      ["email", "phone", "first name", "last name", "full name"].includes(key)
+    ) {
+      write(el, value);
+      count++;
+    }
+  }
+  const notice = document.createElement("div");
+  notice.setAttribute("role", "status");
+  notice.style.cssText =
+    "position:sticky;top:0;z-index:9999;padding:12px;background:#172333;color:white;text-align:center;font:14px system-ui";
+  notice.textContent =
+    "Homebase · Review all answers and check the résumé upload before submitting. Unmatched questions need your input.";
+  document.body.prepend(notice);
+  return { count };
+}

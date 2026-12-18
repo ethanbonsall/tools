@@ -1,3 +1,4 @@
+import { Autofill } from "./Autofill";
 import { progress, fillAnswers, isScreening, screening, invalidNumber } from "@/lib/screening";
 import { ScreeningFields } from "./ScreeningFields";
 import { toast } from "sonner";
@@ -19,6 +20,8 @@ import s from "@/styles/career.module.css";
 
 export function ApplicationDrawer({
   app,
+  blocks,
+  allowFill,
   blocked,
   profile,
   saving,
@@ -29,6 +32,8 @@ export function ApplicationDrawer({
   aiMode,
 }: {
   app: CareerApplication;
+  blocks: string[];
+  allowFill: boolean;
   blocked: (job: {company:string;role:string;url:string;description:string})=>boolean;
   profile: CareerProfile;
   saving: boolean;
@@ -142,6 +147,10 @@ export function ApplicationDrawer({
     >
       <div className={s.drawerBody}>
         {restricted && draft.company && <strong role="alert">Employer protection is on. Application preparation and posting links are disabled for this record.</strong>}
+        {allowFill && !restricted && !invalid && snapshot && ["Saved","Ready"].includes(draft.status)
+          && draft.job_url===app.job_url && draft.company===app.company && draft.role===app.role &&
+          <Autofill profile={profile} url={draft.job_url} company={draft.company} role={draft.role}
+            snapshot={snapshot} answers={answers} blocks={blocks}/>}
         {review && <small className={s.note}>Review the résumé and answers below. Marking this draft ready only updates your private pipeline. Submit through the employer’s site.</small>}
         <div className={s.formGrid}>
           <label className={s.field}>

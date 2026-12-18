@@ -39,7 +39,7 @@ function syncSweList() {
 }
 
 function installSweList() {
-  if (!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==="syncSweList"))
-    ScriptApp.newTrigger("syncSweList").timeBased().everyHours(1).create();
-  syncSweList();
+  const old = ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==="syncSweList");
+  ScriptApp.newTrigger("syncSweList").timeBased().atHour(17).nearMinute(0).everyDays(1).inTimezone("America/New_York").create();
+  old.forEach(t=>ScriptApp.deleteTrigger(t));
 }

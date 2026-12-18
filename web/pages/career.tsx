@@ -358,6 +358,7 @@ export default function CareerPage() {
         <DiscoverPanel
           blocked={job=>blocked(job)||manual(job)}
           protectedCount={employerBlocks.length}
+          blocks={employerBlocks}
           profile={profile}
           onSaveBoards={(boards) =>
             saveProfile.mutate({
@@ -401,6 +402,8 @@ export default function CareerPage() {
         {selected && (
           <ApplicationDrawer
             blocked={blocked}
+            blocks={employerBlocks}
+            allowFill={!!inbox.data && !inbox.isError && !manual({company:selected.company,role:selected.role,externalId:selected.external_job_id})}
             aiMode={aiMode}
             key={selected.id}
             app={selected}
