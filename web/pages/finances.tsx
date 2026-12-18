@@ -1,12 +1,6 @@
 import { useRouter } from "next/router";
 import Head from "next/head";
-import {
-  useCallback,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react";
+import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -25,6 +19,7 @@ import {
 import { toast } from "sonner";
 import { useToday } from "@/lib/useToday";
 import { usePlaidSnapshot } from "@/lib/useBanks";
+import { ManualAccount } from "@/components/finance/ManualAccount";
 import BankConnections from "@/components/finance/BankConnections";
 import { Modal } from "@/components/homebase/Modal";
 import { FinancesSkeleton } from "@/components/tools/Skeleton";
@@ -35,6 +30,7 @@ import {
   formatMoney,
   listUpcomingEvents,
   withProjectedBalances,
+  manualKinds,
   type Account,
   type RecurringRule,
   type Transaction,
@@ -126,7 +122,9 @@ function CashflowChart({
       {hovered && (
         <div className={s.chartTooltip}>
           <span className="font-medium text-ink">{hovered.label}</span>
-          <span className="text-emerald-400">+{formatMoney(hovered.income)}</span>
+          <span className="text-emerald-400">
+            +{formatMoney(hovered.income)}
+          </span>
           <span className="text-ink/90">-{formatMoney(hovered.spending)}</span>
         </div>
       )}
@@ -339,9 +337,10 @@ export default function FinancesPage() {
   const client = useQueryClient();
   const today = useToday();
 
-  const router=useRouter();
-  const [selectedTab,setTab]=useState<TabId>("overview");
-  const tab=router.query.oauth_state_id?"connections":selectedTab;
+  const router = useRouter();
+  const [selectedTab, setTab] = useState<TabId>("overview");
+  const tab = router.query.oauth_state_id ? "connections" : selectedTab;
+  const [manual, setManual] = useState<Account | null>();
   const [rangeDays, setRangeDays] = useState<14 | 30 | 90>(30);
 
   // Statements & Forecast filters
@@ -398,8 +397,8 @@ export default function FinancesPage() {
     (appleAccount ? String(Number(appleAccount.starting_balance) || 0) : "");
 
   const accountSummary = useMemo(
-    () => summarizeAccounts(banks, appleState),
-    [appleState, banks],
+    () => summarizeAccounts(banks, appleState, accounts),
+    [appleState, banks, accounts],
   );
 
   const ledger = useMemo(
@@ -436,7 +435,8 @@ export default function FinancesPage() {
     const cutoff = addInterval(today, 30, "days");
     const within30 = upcoming.filter((ev) => ev.date <= cutoff);
     return within30.length
-      ? (within30[within30.length - 1].balance_after ?? accountSummary.netBalance)
+      ? (within30[within30.length - 1].balance_after ??
+          accountSummary.netBalance)
       : accountSummary.netBalance;
   }, [accountSummary.netBalance, today, upcoming]);
 
@@ -450,7 +450,8 @@ export default function FinancesPage() {
     const q = searchQuery.trim().toLowerCase();
     return ledger.filter((item) => {
       if (!includePayments && item.isPayment) return false;
-      if (accountFilter !== "all" && item.account !== accountFilter) return false;
+      if (accountFilter !== "all" && item.account !== accountFilter)
+        return false;
       if (stmtFlowFilter === "spending" && item.isIncome) return false;
       if (stmtFlowFilter === "income" && !item.isIncome) return false;
       if (
@@ -508,7 +509,8 @@ export default function FinancesPage() {
       toast.error("Enter a valid balance.");
       return;
     }
-    const nextDate = profile?.last_expense_prompt_date || DEFAULT_APPLE_TRUTH_DATE;
+    const nextDate =
+      profile?.last_expense_prompt_date || DEFAULT_APPLE_TRUTH_DATE;
     setSavingTruth(true);
     try {
       const target = await ensureAppleAccount(balance);
@@ -567,9 +569,7 @@ export default function FinancesPage() {
     }
     setImportingCsv(true);
     try {
-      const target = await ensureAppleAccount(
-        Number(balanceInputValue) || 0,
-      );
+      const target = await ensureAppleAccount(Number(balanceInputValue) || 0);
       if (!profile?.last_expense_prompt_date) {
         await supabase.from("finance_profiles").upsert({
           user_id: userId,
@@ -965,23 +965,32 @@ export default function FinancesPage() {
 
             {/* Accounts grid */}
             <section className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className={s.panelTitle}>Account balances</h2>
-                <button
-                  type="button"
-                  className="hb-secondary"
-                  onClick={() => setTab("connections")}
-                >
-                  Manage connections
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className="hb-secondary"
+                    onClick={() => setManual(null)}
+                  >
+                    <Plus size={15} /> Manual account
+                  </button>
+                  <button
+                    type="button"
+                    className="hb-secondary"
+                    onClick={() => setTab("connections")}
+                  >
+                    Manage connections
+                  </button>
+                </div>
               </div>
               {accountSummary.items.length === 0 ? (
                 <div className="panel flex flex-wrap items-center justify-between gap-4 p-6">
                   <div>
                     <h3 className="font-semibold">No accounts connected yet</h3>
                     <p className="mt-1 text-sm text-muted">
-                      Connect a bank via Plaid or add your Apple Card balance &
-                      CSV in Connections & CSV.
+                      Connect a bank, import Apple Card activity or enter a
+                      manual balance.
                     </p>
                   </div>
                   <button
@@ -998,12 +1007,24 @@ export default function FinancesPage() {
                     <article key={acc.id} className={`panel ${s.accCard}`}>
                       <div className={s.accTop}>
                         <span className={s.accBadge}>
-                          {acc.isAppleCard
-                            ? "Apple Card"
-                            : acc.kind === "bank"
-                              ? "Cash"
-                              : acc.kind}
+                          {acc.manual?.manual_kind
+                            ? manualKinds[acc.manual.manual_kind]
+                            : acc.isAppleCard
+                              ? "Apple Card"
+                              : acc.kind === "bank"
+                                ? "Cash"
+                                : acc.kind}
                         </span>
+                        {acc.manual && (
+                          <button
+                            className="hb-icon"
+                            aria-label={"Edit " + acc.name}
+                            disabled={acc.manual.id < 0}
+                            onClick={() => setManual(acc.manual)}
+                          >
+                            <Pencil size={15} />
+                          </button>
+                        )}
                         {acc.mask && (
                           <span className="text-xs text-muted tabular-nums">
                             ••{acc.mask}
@@ -1331,6 +1352,43 @@ export default function FinancesPage() {
               />
             )}
 
+            <section className="panel space-y-3 p-5 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-semibold">Manual accounts</h2>
+                <button
+                  className="hb-secondary"
+                  onClick={() => setManual(null)}
+                >
+                  <Plus size={15} /> Add account
+                </button>
+              </div>
+              <p className="text-muted">
+                Track student loans, other debts and cash without Plaid. Only
+                add accounts that aren’t already linked.
+              </p>
+              {accounts
+                .filter((a) => a.manual_kind)
+                .map((a) => (
+                  <button
+                    key={a.id}
+                    disabled={a.id < 0}
+                    onClick={() => setManual(a)}
+                    className="flex w-full items-center gap-3 border-t border-line pt-3 text-left"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{a.name}</div>
+                      <span className="text-xs text-muted">
+                        {manualKinds[a.manual_kind!]}
+                      </span>
+                    </div>
+                    <span className="tabular-nums">
+                      {formatMoney(Number(a.starting_balance))}
+                    </span>
+                    <Pencil size={15} />
+                  </button>
+                ))}
+            </section>
+
             {/* Apple Card Balance + CSV */}
             <section className="panel space-y-5 p-5 text-sm tabular-nums">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1459,6 +1517,14 @@ export default function FinancesPage() {
         )}
       </AnimatePresence>
 
+      {manual !== undefined && userId && (
+        <ManualAccount
+          key={userId}
+          owner={userId}
+          initial={manual}
+          close={() => setManual(undefined)}
+        />
+      )}
       {ruleDraft && (
         <Modal
           title={

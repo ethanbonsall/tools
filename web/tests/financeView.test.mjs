@@ -312,3 +312,38 @@ test("Plaid balances and posted spending replace earlier snapshots without count
     15,
   );
 });
+
+test("manual loans, cards and savings affect net balance once and ignore legacy rows", async () => {
+  const { accountType, adjustedBalance } = await import("../lib/finance.ts");
+  const accounts = [
+    ["student", 1000],
+    ["savings", 2000],
+    ["card", 25],
+    ["mortgage", 650],
+    ["auto", 200],
+    ["loan", 30],
+    ["cash", 80],
+    ["checking", 50],
+    [null, 9876],
+  ].map(([manual_kind, starting_balance], id) => ({
+    id,
+    manual_kind,
+    starting_balance,
+    account_type: accountType(manual_kind),
+    name: "Account " + id,
+  }));
+  const totals = summarizeAccounts(
+    [],
+    { configured: true, currentBalance: 20 },
+    accounts,
+  );
+  assert.equal(totals.cashTotal, 2130);
+  assert.equal(totals.debtTotal, 1925);
+  assert.equal(totals.netBalance, 205);
+  assert.equal(totals.items.length, 9);
+  assert.equal(adjustedBalance(1000, 35.99, "subtract"), 964.01);
+  assert.equal(adjustedBalance(0.1, 0.2, "add"), 0.3);
+  assert.equal(adjustedBalance(1000, 0, "set"), 0);
+  assert.throws(() => adjustedBalance(1000, -30, "subtract"));
+  assert.throws(() => adjustedBalance(1000, Infinity, "add"));
+});

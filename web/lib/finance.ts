@@ -1,3 +1,39 @@
+export const manualKinds = {
+  student: "Student loan",
+  auto: "Auto loan",
+  mortgage: "Mortgage",
+  loan: "Other loan",
+  card: "Credit card",
+  checking: "Checking",
+  savings: "Savings",
+  cash: "Cash",
+} as const;
+export type ManualKind = keyof typeof manualKinds;
+
+export function accountType(kind: ManualKind) {
+  return kind === "checking" || kind === "savings" || kind === "cash"
+    ? "bank"
+    : "debt";
+}
+
+export function adjustedBalance(
+  current: number,
+  amount: number,
+  mode: "set" | "add" | "subtract",
+) {
+  const before = Math.round(current * 100);
+  const cents = Math.round(amount * 100);
+  const after =
+    mode === "set" ? cents : before + (mode === "add" ? cents : -cents);
+  if (
+    !Number.isSafeInteger(after) ||
+    Math.abs(after) > 9999999999999 ||
+    (mode !== "set" && cents <= 0)
+  )
+    throw Error("Invalid amount");
+  return after / 100;
+}
+
 export type Account = {
   id: number;
   created_at: string;
@@ -5,6 +41,7 @@ export type Account = {
   name: string;
   account_type: "bank" | "debt";
   starting_balance: number;
+  manual_kind?: ManualKind | null;
 };
 
 export type RecurringRule = {

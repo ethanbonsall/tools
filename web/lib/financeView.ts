@@ -35,6 +35,7 @@ export type DisplayAccount = {
   currency: string;
   status: BankView["status"];
   isAppleCard?: boolean;
+  manual?: Account;
 };
 
 export type LedgerEntry = {
@@ -99,8 +100,11 @@ export function computeAppleCardState(
   profile: FinanceProfile | null,
   appleTxs: readonly Transaction[],
 ): AppleCardState {
-  const truthDate = profile?.last_expense_prompt_date || DEFAULT_APPLE_TRUTH_DATE;
-  const truthBalance = appleAccount ? Number(appleAccount.starting_balance) || 0 : 0;
+  const truthDate =
+    profile?.last_expense_prompt_date || DEFAULT_APPLE_TRUTH_DATE;
+  const truthBalance = appleAccount
+    ? Number(appleAccount.starting_balance) || 0
+    : 0;
 
   let postTruthDelta = 0;
   let postTruthCount = 0;
@@ -168,6 +172,7 @@ export function dedupeAppleImports(
 export function summarizeAccounts(
   banks: readonly BankView[],
   appleState: AppleCardState,
+  accounts: readonly Account[] = [],
 ): {
   items: DisplayAccount[];
   cashTotal: number;
@@ -204,6 +209,30 @@ export function summarizeAccounts(
     }
   }
 
+  for (const account of accounts) {
+    if (!account.manual_kind) continue;
+    const balance = Number(account.starting_balance);
+    const kind =
+      account.account_type === "bank"
+        ? "bank"
+        : account.manual_kind === "card"
+          ? "credit"
+          : "loan";
+    if (kind === "bank") cashTotal += balance;
+    else debtTotal += balance;
+    items.push({
+      id: "manual-" + account.id,
+      name: account.name,
+      institution: "Manual",
+      mask: null,
+      kind,
+      balance,
+      currency: "USD",
+      status: "ok",
+      manual: account,
+    });
+  }
+
   if (appleState.configured) {
     debtTotal += appleState.currentBalance;
     items.push({
@@ -229,7 +258,10 @@ export function summarizeAccounts(
   };
 }
 
-function looksLikeCardPaymentOrTransfer(name: string, category: string): boolean {
+function looksLikeCardPaymentOrTransfer(
+  name: string,
+  category: string,
+): boolean {
   const hay = `${name} ${category}`.toLowerCase();
   return (
     category.trim().toLowerCase() === "payment" ||
@@ -261,7 +293,8 @@ export function buildUnifiedLedger(
         signedFlow: roundMoney(-t.amount),
         amount: mag,
         isIncome,
-        isPayment: t.excluded || looksLikeCardPaymentOrTransfer(t.name, category),
+        isPayment:
+          t.excluded || looksLikeCardPaymentOrTransfer(t.name, category),
         category,
         pending: t.pending,
         currency: t.currency || "USD",
@@ -371,7 +404,13 @@ export function buildCategoryBreakdown(
   const totals = new Map<string, number>();
 
   for (const item of ledger) {
-    if (item.isIncome || item.isPayment || item.pending || item.currency !== "USD") continue;
+    if (
+      item.isIncome ||
+      item.isPayment ||
+      item.pending ||
+      item.currency !== "USD"
+    )
+      continue;
     if (item.date < startDay || item.date > today) continue;
     const bucket =
       item.category &&

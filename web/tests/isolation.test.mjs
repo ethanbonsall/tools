@@ -241,4 +241,20 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
       await restored.close();
     }
   });
+  await t.test("manual balances are owner-only and legacy accounts remain separate", async () => {
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${first}'`);
+    const insert = (name,kind) => rows(`insert into accounts(user_id,name,account_type,starting_balance,manual_kind)
+      values(auth.uid(),'${name}','debt',100,${kind}) returning id,manual_kind`);
+    const [legacy] = await insert("Apple Card","null");
+    assert.equal(legacy.manual_kind,null);
+    const [loan] = await insert("College","'student'");
+    await assert.rejects(insert("Apple Card","'student'"),{code:"23514"});
+    await assert.rejects(insert("Cash","'checking'"),{code:"23514"});
+    await db.exec(`set request.jwt.claim.sub = '${second}'`);
+    for (const statement of ["select * from accounts","update accounts set starting_balance=0","delete from accounts"]) {
+      assert.deepEqual(await rows(statement+` where id=${loan.id}`+(statement.startsWith("select")?"":" returning id")),[]);
+    }
+    await db.exec(`set request.jwt.claim.sub = '${first}'; delete from accounts where id in (${loan.id},${legacy.id}); reset role`);
+  });
+
 });
