@@ -211,7 +211,7 @@ export function suggestedAnswer(
       )
     )
       return github ?? "";
-    if (/^portfolio( url| website)?$/.test(label))
+    if (/^(portfolio( url| website)?|website|personal website)$/.test(label))
       return urls.find((u) => !/(linkedin\.com|github\.com)/i.test(u)) ?? "";
     if (/^(earliest (available )?start date|when can you start)$/.test(label))
       return answer("start-date") ?? "";

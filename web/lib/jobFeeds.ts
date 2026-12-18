@@ -1,12 +1,12 @@
 import type { BoardSource, DiscoveredJob } from "./career";
 const SLUG_RE = /^[a-zA-Z0-9_-]{1,80}$/;
 
-function stripHtml(html: string) {
+export function stripHtml(html: string) {
   return html
-    .replace(/<[^>]+>/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
+    .replace(/<[^>]+>/g, " ")
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&nbsp;/g, " ")

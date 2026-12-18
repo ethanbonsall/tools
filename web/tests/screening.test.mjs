@@ -200,3 +200,12 @@ test("contact details are editable draft copies and ambiguous names need review"
   assert.equal(p.full_name, "Example Q Person");
   assert.deepEqual(progress(lever), { total: 3, filled: 2, required: 0 });
 });
+
+import { stripHtml } from "../lib/jobFeeds.ts";
+test("Greenhouse website maps to a portfolio and encoded job markup is stripped", () => {
+  const q = { id: "website", question: "Website", answer: "" };
+  const links = [{ url: "https://github.com/demo" }];
+  assert.equal(suggestedAnswer(q, [], links), "");
+  assert.equal(suggestedAnswer(q, [], [...links, {url:"https://demo.example"}]), "https://demo.example");
+  assert.equal(stripHtml("&lt;p&gt;Cloud &amp; <strong>data</strong>&lt;/p&gt;"), "Cloud & data");
+});
