@@ -79,7 +79,66 @@
 .columns {
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   margin-top: var(--gap);
-  align-items: start;
+  align-items: stretch;
+}
+.rightStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  height: 100%;
+  min-width: 0;
+}
+.notesSection {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 140ms ease;
+}
+.notesSection:focus-within {
+  border-color: hsl(var(--ink) / 0.45);
+}
+.notesInput {
+  flex: 1;
+  width: 100%;
+  min-height: 76px;
+  padding: 2px 0 16px;
+  border: 0;
+  background: transparent;
+  color: hsl(var(--ink));
+  font-size: 13.5px;
+  line-height: 1.5;
+  resize: none;
+}
+.notesInput::placeholder {
+  color: var(--quiet);
+}
+.notesInput:focus {
+  outline: none;
+}
+.eyeBtn {
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--quiet);
+  flex: none;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.eyeBtn:hover {
+  background: hsl(var(--ink) / 0.08);
+  color: hsl(var(--ink));
+}
+.notesHidden {
+  flex: 1;
+  min-height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 16px;
+  font-size: 12.5px;
+  color: var(--quiet);
 }
 .section {
   min-width: 0;

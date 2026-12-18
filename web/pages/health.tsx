@@ -11,7 +11,7 @@ import { lookupBrands } from "@/components/health/FoodPicker";
 import { supabase } from "@/lib/supabaseClient";
 import Head from "next/head";
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
@@ -28,6 +28,8 @@ import {
   Sun,
   Sunset,
   Apple,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { useRequireAuth } from "@/lib/auth";
 import { useToday } from "@/lib/useToday";
@@ -89,6 +91,84 @@ function grouped<T>(rows: T[], key: (row: T) => number) {
     map.set(id, list);
   }
   return map;
+}
+
+function DayNotes({
+  initialNotes,
+  onSave,
+}: {
+  initialNotes: string;
+  onSave: (text: string) => void;
+}) {
+  const [text, setText] = useState(initialNotes);
+  const [visible, setVisible] = useState(true);
+  const lastSavedRef = useRef(initialNotes);
+  const latestTextRef = useRef(initialNotes);
+  const timerRef = useRef<number | null>(null);
+  const onSaveRef = useRef(onSave);
+
+  useEffect(() => {
+    onSaveRef.current = onSave;
+  }, [onSave]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        const clean = latestTextRef.current.trimEnd();
+        if (clean !== lastSavedRef.current.trimEnd()) {
+          lastSavedRef.current = clean;
+          onSaveRef.current(clean);
+        }
+      }
+    };
+  }, []);
+
+  function commit(val: string) {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    const clean = val.trimEnd();
+    if (clean === lastSavedRef.current.trimEnd()) return;
+    lastSavedRef.current = clean;
+    onSaveRef.current(clean);
+  }
+
+  return (
+    <section className={"panel " + s.section + " " + s.notesSection}>
+      <div className={s.row}>
+        <h2>Notes</h2>
+        <button
+          type="button"
+          className={s.eyeBtn}
+          aria-label={visible ? "Hide note" : "Show note"}
+          onClick={() => setVisible((v) => !v)}
+        >
+          {visible ? <Eye size={16} /> : <EyeOff size={16} />}
+        </button>
+      </div>
+      {visible ? (
+        <textarea
+          className={s.notesInput}
+          aria-label="Notes about the day"
+          placeholder="Notes about your day…"
+          maxLength={4000}
+          value={text}
+          onChange={(e) => {
+            const val = e.target.value;
+            latestTextRef.current = val;
+            setText(val);
+            if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+            timerRef.current = window.setTimeout(() => commit(val), 750);
+          }}
+          onBlur={() => commit(text)}
+        />
+      ) : (
+        <div className={s.notesHidden} aria-hidden="true" />
+      )}
+    </section>
+  );
 }
 export default function HealthPage() {
   const { userId } = useRequireAuth();
@@ -491,46 +571,58 @@ export default function HealthPage() {
                 </div>
               )}
             </section>
-            <section className={"panel " + s.section}>
-              <div className={s.row}>
-                <h2>Exercise</h2>
-                {minutes > 0 && <span>{formatDuration(minutes)}</span>}
-              </div>
-              {activity.map((ex) => (
-                <button
-                  key={ex.id}
-                  className={s.row}
-                  disabled={ex.id < 0}
-                  onClick={() => edit({ kind: "Exercise", row: ex })}
-                >
-                  <Dumbbell />
-                  <span>{ex.activity_type}</span>
-                  <small>{formatDuration(ex.duration_minutes)}</small>
-                  <ChevronRight />
-                </button>
-              ))}
-              <button
-                className={s.row}
-                onClick={() => edit({ kind: "Exercise" })}
-              >
-                <Plus />
-                <span>Add exercise</span>
-              </button>
-              {!activity.length && (
-                <div className={s.quick}>
-                  {commonActivities.map((name) => (
-                    <button
-                      key={name}
-                      onClick={() =>
-                        edit({ kind: "Exercise", suggestion: name })
-                      }
-                    >
-                      {name}
-                    </button>
-                  ))}
+            <div className={s.rightStack}>
+              <section className={"panel " + s.section}>
+                <div className={s.row}>
+                  <h2>Exercise</h2>
+                  {minutes > 0 && <span>{formatDuration(minutes)}</span>}
                 </div>
-              )}
-            </section>
+                {activity.map((ex) => (
+                  <button
+                    key={ex.id}
+                    className={s.row}
+                    disabled={ex.id < 0}
+                    onClick={() => edit({ kind: "Exercise", row: ex })}
+                  >
+                    <Dumbbell />
+                    <span>{ex.activity_type}</span>
+                    <small>{formatDuration(ex.duration_minutes)}</small>
+                    <ChevronRight />
+                  </button>
+                ))}
+                <button
+                  className={s.row}
+                  onClick={() => edit({ kind: "Exercise" })}
+                >
+                  <Plus />
+                  <span>Add exercise</span>
+                </button>
+                {!activity.length && (
+                  <div className={s.quick}>
+                    {commonActivities.map((name) => (
+                      <button
+                        key={name}
+                        onClick={() =>
+                          edit({ kind: "Exercise", suggestion: name })
+                        }
+                      >
+                        {name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+              <DayNotes
+                key={date}
+                initialNotes={day.activity ?? ""}
+                onSave={(notes) =>
+                  save.mutate({
+                    date,
+                    entry: { kind: "Notes", value: notes || null },
+                  })
+                }
+              />
+            </div>
           </div>
         </>
       ) : tab === "Trends" ? (

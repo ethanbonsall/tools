@@ -3,6 +3,7 @@ import type { DailyLog, Exercise, Meal, MealItem } from "./health";
 export type Rating = "Mood" | "Energy";
 export type Entry =
   | { kind: Rating | "Sleep" | "Weight"; value: number | null }
+  | { kind: "Notes"; value: string | null }
   | {
       kind: "Exercise";
       exercise: Omit<Exercise, "daily_log_id">;
@@ -34,6 +35,8 @@ export function dailyFields(entry: Entry) {
       return { sleep_hours: entry.value === null ? null : entry.value / 60 };
     case "Weight":
       return { weight: entry.value };
+    case "Notes":
+      return { activity: entry.value };
     default:
       return {};
   }

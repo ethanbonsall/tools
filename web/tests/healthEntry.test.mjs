@@ -88,3 +88,11 @@ test("a confirmed activity replaces its optimistic copy during refresh", () => {
     row,
   ]);
 });
+
+test("daily notes update day.activity optimistically without clearing other fields", () => {
+  const { day } = dayView(date, original, [], [], [
+    { kind: "Notes", value: "Felt energized after lunch walk" },
+  ]);
+  assert.equal(day.activity, "Felt energized after lunch walk");
+  assert.equal(day.weight, 155);
+});
