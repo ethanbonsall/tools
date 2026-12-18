@@ -221,15 +221,19 @@ export function GmailPanel({
     onError: () => toast.error("Couldn’t save changes. Refresh and try again."),
   });
   const [copied, setCopied] = useState("");
+  const [preview, setPreview] = useState({ name: "", source: "" });
   async function copy(name: string) {
     try {
       const response = await fetch("/jobs/" + name);
       if (!response.ok) throw Error();
       const source = (await response.text()).replace("HOMEBASE_OWNER", owner);
+      setPreview({ name, source });
+      setCopied("");
+      if (!navigator.clipboard) return;
       await navigator.clipboard.writeText(source);
       setCopied(name);
     } catch {
-      toast.error("Allow clipboard access and try again.");
+      toast.error("Copy failed. Select the file contents below or retry.");
     }
   }
   if (query.isPending) return <Skeleton className="h-64" />;
@@ -304,6 +308,20 @@ export function GmailPanel({
                 </button>
               ))}
             </div>
+            {preview.source && (
+              <details key={preview.name}>
+                <summary>View {preview.name} or copy manually</summary>
+                <label className={s.field}>
+                  {preview.name}
+                  <textarea
+                    readOnly
+                    rows={8}
+                    value={preview.source}
+                    onFocus={(event) => event.currentTarget.select()}
+                  />
+                </label>
+              </details>
+            )}
             <p>
               3. Run <b>setupJobs</b>, approve Google access and paste the
               private pairing code from the execution log here.
