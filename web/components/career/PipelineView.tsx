@@ -33,7 +33,6 @@ const KANBAN_GROUPS: { title: string; statuses: CareerStatus[] }[] = [
       "No response",
     ],
   },
-  { title: "Return offers", statuses: [] },
 ];
 
 export function PipelineView({
@@ -110,13 +109,10 @@ export function PipelineView({
           {!filtered.length && <p>No matching applications.</p>}
           {KANBAN_GROUPS.map((group) => {
             const colApps = filtered.filter((a) =>
-              isReturnOffer(a)
-                ? group.title === "Return offers"
-                : group.statuses.includes(a.status),
+              group.statuses.includes(a.status),
             );
             if (!colApps.length) return null;
-            const wide =
-              group.title === "Outcome" || group.title === "Return offers";
+            const wide = group.title === "Outcome";
             return (
               <section
                 key={group.title}
@@ -158,6 +154,7 @@ export function PipelineView({
                       </div>
                       <span className={s.appCompany}>
                         {app.company}
+                        {isReturnOffer(app) && " · Return offer"}
                         {app.location ? ` · ${app.location}` : ""}
                       </span>
                       <div className={s.appMetaRow}>

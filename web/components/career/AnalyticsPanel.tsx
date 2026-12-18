@@ -10,7 +10,6 @@ import {
 import {
   computeActivityTrend,
   computeFunnel,
-  isReturnOffer,
   type CareerApplication,
 } from "@/lib/career";
 import { CareerFlow } from "./CareerFlow";
@@ -23,8 +22,6 @@ export function AnalyticsPanel({
 }) {
   const funnel = computeFunnel(applications);
   const trend = computeActivityTrend(applications, 8);
-
-  const returns = applications.filter(isReturnOffer);
 
   return (
     <>
@@ -54,24 +51,6 @@ export function AnalyticsPanel({
             Assessment includes coding challenges and first interviews.
           </p>
           <CareerFlow applications={applications} />
-          {returns.length > 0 && (
-            <div className={s.returnSection}>
-              <h3>Return offers · {returns.length}</h3>
-              {returns.map((app) => (
-                <div key={app.id} className={s.returnRow}>
-                  <strong>{app.company}</strong>
-                  <span>{app.role}</span>
-                  <span aria-hidden="true" className={s.offerLink} />
-                  <span
-                    className={s.pill}
-                    data-tone={app.status === "Accepted" ? "good" : undefined}
-                  >
-                    {app.status}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
         </section>
 
         <section className={`panel ${s.chartCard} ${s.flowCard}`}>

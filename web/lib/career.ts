@@ -666,28 +666,31 @@ export function isSubmitted(app: CareerApplication) {
       .some(stage => stage !== "Saved" && stage !== "Ready"));
 }
 
-export type CareerPath = { steps: CareerStatus[]; outcome: CareerStatus; count: number };
+export type CareerPath = { source: "Submitted" | "Return offer"; steps: CareerStatus[]; outcome: CareerStatus; count: number };
 
 // Screening includes both coding assessments and first interviews. Group these
 // for the chart only, preserving the original milestones in the application.
 export function careerPaths(apps: readonly CareerApplication[]): CareerPath[] {
   const paths = new Map<string, CareerPath>();
   for (const app of apps) {
-    if (!isSubmitted(app)) continue;
+    const returning = isReturnOffer(app);
+    if (!returning && !isSubmitted(app)) continue;
+    const source = returning ? "Return offer" : "Submitted";
     const visited = new Set((app.stage_history ?? []).map(h => h.stage));
     const steps: CareerStatus[] = [];
-    if (app.status !== "Assessment" &&
+    if (!returning && app.status !== "Assessment" &&
         (visited.has("Interview") || visited.has("Assessment") || app.status === "Interview")) {
       steps.push("Assessment");
       if (visited.has("Interview") && app.status !== "Interview") steps.push("Interview");
     }
-    if (visited.has("Offer") && app.status !== "Offer") steps.push("Offer");
-    const key = [...steps, app.status].join("/");
-    const path = paths.get(key) ?? { steps, outcome: app.status, count: 0 };
+    if (!returning && visited.has("Offer") && app.status !== "Offer") steps.push("Offer");
+    const key = [source, ...steps, app.status].join("/");
+    const path = paths.get(key) ?? { source, steps, outcome: app.status, count: 0 };
     path.count++;
     paths.set(key, path);
   }
   return [...paths.values()].sort((a,b) =>
+    Number(a.source === "Return offer") - Number(b.source === "Return offer") ||
     a.steps.length - b.steps.length || b.count - a.count || a.outcome.localeCompare(b.outcome));
 }
 

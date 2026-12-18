@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   careerPaths,
+  isReturnOffer,
   type CareerApplication,
   type CareerStatus,
 } from "@/lib/career";
@@ -46,24 +47,65 @@ export function CareerFlow({
   const compact = width < 620;
   const endX = width - (compact ? 125 : 228);
   const paths = careerPaths(applications);
+  const returns = applications.filter(isReturnOffer);
   const total = paths.reduce((n, p) => n + p.count, 0);
   if (!total) return <div ref={container}>No submitted applications yet.</div>;
 
-  const { routes, ends, nodes, height, unit } = layoutPaths(paths, total, endX);
+  const submitted = total - returns.length;
+  const { routes, ends, nodes, height, unit, returnY } = layoutPaths(
+    paths,
+    total,
+    endX,
+  );
   const describe = (p: (typeof routes)[number]) =>
-    ["Submitted", ...p.steps, p.outcome].join(" → ") + " · " + p.count;
+    [p.source, ...p.steps, p.outcome].join(" → ") + " · " + p.count;
   return (
     <div ref={container} className={s.flowScroll}>
       <svg
         className={s.sankeySvg}
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={`Submitted ${total}. ${routes.map(describe).join(". ")}`}
+        aria-label={`Submitted ${submitted}. ${routes.map(describe).join(". ")}`}
       >
-        <text x={10} y={23} fontSize={14} fontWeight={600} fill={ink}>
-          Submitted · {total}
-        </text>
-        <rect x={10} y={42} width={14} height={220} rx={4} fill={ink} />
+        {submitted > 0 && (
+          <g>
+            <text x={10} y={23} fontSize={14} fontWeight={600} fill={ink}>
+              Submitted · {submitted}
+            </text>
+            <rect
+              x={10}
+              y={42}
+              width={14}
+              height={submitted * unit}
+              rx={4}
+              fill={ink}
+            />
+          </g>
+        )}
+        {returns.length > 0 && (
+          <g>
+            <title>
+              {returns.map((a) => a.company + " · " + a.role).join(", ")}
+            </title>
+            <rect
+              x={10}
+              y={returnY - 3}
+              width={14}
+              height={returns.length * unit + 6}
+              rx={3}
+              fill="var(--green)"
+            />
+            <text
+              x={10}
+              y={returnY - 12}
+              fontSize={compact ? 13 : 14}
+              fontWeight={600}
+              fill={ink}
+            >
+              Return offer · {returns.length}
+            </text>
+          </g>
+        )}
         {routes.map((route) => (
           <g key={describe(route)}>
             <title>{describe(route)}</title>
@@ -72,7 +114,11 @@ export function CareerFlow({
                 key={i}
                 d={band(route.points[i], point, route.width)}
                 fill={color(route.steps[i] ?? route.outcome)}
-                fillOpacity={route.steps.length ? 0.72 : 0.26}
+                fillOpacity={
+                  route.source === "Return offer" || route.steps.length
+                    ? 0.72
+                    : 0.26
+                }
                 stroke={color(route.outcome)}
                 strokeWidth={route.width < 1 ? 0.6 : 0}
               />
@@ -121,7 +167,10 @@ export function CareerFlow({
               {status}
               <tspan x={compact ? endX + 20 : undefined} dy={compact ? 16 : 0}>
                 {compact ? "" : " · "}
-                {end.count} ({Math.round((end.count / total) * 100)}%)
+                {end.count}
+                {end.submitted > 0 &&
+                  end.submitted === end.count &&
+                  ` (${Math.round((end.count / submitted) * 100)}%)`}
               </tspan>
             </text>
           </g>
@@ -140,15 +189,22 @@ function layoutPaths(
   const unit = 220 / total;
   const ends = new Map<
     CareerStatus,
-    { count: number; y: number; used: number }
+    { count: number; submitted: number; y: number; used: number }
   >();
   for (const path of paths) {
-    const end = ends.get(path.outcome) ?? { count: 0, y: 0, used: 0 };
+    const end = ends.get(path.outcome) ?? {
+      count: 0,
+      submitted: 0,
+      y: 0,
+      used: 0,
+    };
     end.count += path.count;
+    if (path.source === "Submitted") end.submitted += path.count;
     ends.set(path.outcome, end);
   }
   let endY = 42;
   for (const end of ends.values()) {
+    if (!end.submitted) continue;
     end.y = endY;
     endY += end.count * unit + 36;
   }
@@ -175,12 +231,22 @@ function layoutPaths(
     nodes.set(stage, { count, x, y, used: 0 });
     height = Math.max(height, y + count * unit + 36);
   }
+  const returnY = height + 20;
+  let offerY = returnY;
+  for (const end of ends.values()) {
+    if (end.submitted) continue;
+    end.y = offerY;
+    offerY += end.count * unit + 36;
+  }
+  if (paths.some((p) => p.source === "Return offer"))
+    height = Math.max(offerY, returnY + 36);
   let sourceY = 42;
-  const routes = paths.map(({ steps, outcome, count }) => {
+  let returnOffset = 0;
+  const routes = paths.map(({ source, steps, outcome, count }) => {
     const width = count * unit;
     const end = ends.get(outcome)!;
     const points = [
-      { x: 24, y: sourceY },
+      { x: 24, y: source === "Submitted" ? sourceY : returnY + returnOffset },
       ...steps.map((stage) => {
         const node = nodes.get(stage)!;
         const point = { x: node.x, y: node.y + node.used };
@@ -189,9 +255,17 @@ function layoutPaths(
       }),
       { x: endX, y: end.y + end.used },
     ];
-    sourceY += width;
+    if (source === "Submitted") sourceY += width;
+    else returnOffset += width;
     end.used += width;
-    return { steps, outcome, count, points, width };
+    return { source, steps, outcome, count, points, width };
   });
-  return { routes, ends, nodes, height, unit };
+  return {
+    routes,
+    ends,
+    nodes,
+    height: Math.max(height, returnOffset ? returnY + returnOffset + 20 : 0),
+    unit,
+    returnY,
+  };
 }

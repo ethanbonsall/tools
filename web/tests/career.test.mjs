@@ -421,7 +421,11 @@ test("Sankey counts each outcome once and keeps return offers separate", () => {
     app("Accepted",["Offer"],"Return offer"),
   ];
   const paths = careerPaths(apps);
-  assert.equal(paths.reduce((n,p)=>n+p.count,0),85);
+  assert.equal(paths.reduce((n,p)=>n+p.count,0),86);
+  assert.deepEqual(paths.filter(p=>p.source==="Return offer"),[
+    { source:"Return offer",steps:[],outcome:"Accepted",count:1 }
+  ]);
+  assert.equal(paths.filter(p=>p.source==="Submitted").reduce((n,p)=>n+p.count,0),85);
   assert.equal(paths.find(p=>p.outcome==="No response").count,49);
   const screened = paths.filter(p=>p.steps.includes("Assessment"));
   assert.equal(screened.reduce((n,p)=>n+p.count,0),4);
