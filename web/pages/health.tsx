@@ -431,6 +431,7 @@ export default function HealthPage() {
                       {items.length > 0 ? (
                         items.map((item, idx) => {
                           const kcal = itemMacros(item)[0];
+                          const sub = itemSubtitle(item);
                           return (
                             <button
                               type="button"
@@ -444,9 +445,9 @@ export default function HealthPage() {
                                 <span className={s.mealItemName}>
                                   {itemDisplayName(item)}
                                 </span>
-                                <span className={s.mealItemSub}>
-                                  {itemSubtitle(item)}
-                                </span>
+                                {sub && (
+                                  <span className={s.mealItemSub}>{sub}</span>
+                                )}
                               </span>
                               {kcal != null && (
                                 <span className={s.mealItemKcal}>

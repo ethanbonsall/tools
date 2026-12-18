@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { deflateSync } from "node:zlib";
 import {
   buildTailoredResume,
   computeActivityTrend,
@@ -15,6 +16,7 @@ import {
   writeCareerProfileEntry,
 } from "../lib/career.ts";
 import { renderResumeHtml } from "../lib/careerPdf.ts";
+import { extractPdfText } from "../lib/pdfText.ts";
 
 const sampleProfile = (() => {
   const p = emptyProfile("user-1");
@@ -270,4 +272,68 @@ AWS Certified Developer — Amazon (2023)
   const merged = mergeParsedIntoProfile(emptyProfile("u1"), parsed, "replace");
   assert.equal(merged.full_name, "Jordan Lee");
   assert.equal(merged.experiences.length, 2);
+});
+
+test("extractPdfText decodes compressed ToUnicode CMap hex CIDs, ObjStm fonts, and octal strings", () => {
+  const cmap = [
+    "beginbfchar",
+    "<0001> <004A>",
+    "<0002> <006F>",
+    "<0003> <0072>",
+    "<0004> <0064>",
+    "<0005> <0061>",
+    "<0006> <006E>",
+    "endbfchar",
+    "beginbfrange",
+    "<0010> <0012> <004C>",
+    "endbfrange",
+  ].join("\n");
+  const cmapDeflated = deflateSync(Buffer.from(cmap, "latin1"));
+
+  const obj5 = "<< /Type /Font /Subtype /Type0 /ToUnicode 4 0 R >>";
+  const obj6 = "<< /Font << /F1 5 0 R >> >>";
+  const stmHdr = `5 0 6 ${obj5.length} `;
+  const stmDeflated = deflateSync(
+    Buffer.from(stmHdr + obj5 + obj6, "latin1"),
+  );
+
+  const content = [
+    "BT",
+    "/F1 12 Tf",
+    "1 0 0 1 72 720 Tm",
+    "[<000100020003000400050006> -220 <0010> (ee)] TJ",
+    "0 -14 Td",
+    "(Senior \\050Backend\\051 Engineer) Tj",
+    "ET",
+  ].join("\n");
+  const contentDeflated = deflateSync(Buffer.from(content, "latin1"));
+
+  const pdfBuffer = Buffer.concat([
+    Buffer.from(
+      "%PDF-1.5\n1 0 obj\n<< /Type /Page /Resources 6 0 R /Contents 2 0 R >>\nendobj\n",
+      "latin1",
+    ),
+    Buffer.from(
+      `2 0 obj\n<< /Length ${contentDeflated.length} /Filter /FlateDecode >>\nstream\n`,
+      "latin1",
+    ),
+    contentDeflated,
+    Buffer.from("\nendstream\nendobj\n", "latin1"),
+    Buffer.from(
+      `4 0 obj\n<< /Length ${cmapDeflated.length} /Filter /FlateDecode >>\nstream\n`,
+      "latin1",
+    ),
+    cmapDeflated,
+    Buffer.from("\nendstream\nendobj\n", "latin1"),
+    Buffer.from(
+      `7 0 obj\n<< /Type /ObjStm /N 2 /First ${stmHdr.length} /Length ${stmDeflated.length} /Filter /FlateDecode >>\nstream\n`,
+      "latin1",
+    ),
+    stmDeflated,
+    Buffer.from("\nendstream\nendobj\n%%EOF", "latin1"),
+  ]);
+
+  const text = extractPdfText(pdfBuffer);
+  assert.match(text, /Jordan Lee/);
+  assert.match(text, /Senior \(Backend\) Engineer/);
 });

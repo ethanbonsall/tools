@@ -357,9 +357,8 @@ export default function FinancesPage() {
   const [ruleDraft, setRuleDraft] = useState<RuleDraft | null>(null);
   const [savingRule, setSavingRule] = useState(false);
 
-  // Apple Card Truth & CSV state
+  // Apple Card Balance & CSV state
   const [truthBalanceDraft, setTruthBalanceDraft] = useState<string>();
-  const [truthDateDraft, setTruthDateDraft] = useState<string>();
   const [savingTruth, setSavingTruth] = useState(false);
   const [csvPreview, setCsvPreview] = useState<{
     fileName: string;
@@ -392,8 +391,7 @@ export default function FinancesPage() {
     [appleAccount, appleTxs, profile],
   );
 
-  const truthDateInput = truthDateDraft ?? appleState.truthDate;
-  const truthBalanceInput =
+  const balanceInputValue =
     truthBalanceDraft ??
     (appleAccount ? String(Number(appleAccount.starting_balance) || 0) : "");
 
@@ -503,12 +501,12 @@ export default function FinancesPage() {
   async function saveAppleTruth(e: FormEvent) {
     e.preventDefault();
     if (!userId) return;
-    const balance = Number(truthBalanceInput);
+    const balance = Number(balanceInputValue);
     if (!Number.isFinite(balance)) {
       toast.error("Enter a valid balance.");
       return;
     }
-    const nextDate = truthDateInput || DEFAULT_APPLE_TRUTH_DATE;
+    const nextDate = profile?.last_expense_prompt_date || DEFAULT_APPLE_TRUTH_DATE;
     setSavingTruth(true);
     try {
       const target = await ensureAppleAccount(balance);
@@ -537,7 +535,6 @@ export default function FinancesPage() {
           last_expense_prompt_date: nextDate,
         },
       }));
-      setTruthDateDraft(undefined);
       setTruthBalanceDraft(undefined);
       toast.success("Apple Card balance updated");
     } catch {
@@ -569,12 +566,12 @@ export default function FinancesPage() {
     setImportingCsv(true);
     try {
       const target = await ensureAppleAccount(
-        Number(truthBalanceInput) || 0,
+        Number(balanceInputValue) || 0,
       );
       if (!profile?.last_expense_prompt_date) {
         await supabase.from("finance_profiles").upsert({
           user_id: userId,
-          last_expense_prompt_date: truthDateInput || DEFAULT_APPLE_TRUTH_DATE,
+          last_expense_prompt_date: DEFAULT_APPLE_TRUTH_DATE,
         });
       }
 
@@ -609,11 +606,11 @@ export default function FinancesPage() {
         profile: prev.profile ?? {
           user_id: userId,
           onboarded_at: null,
-          last_expense_prompt_date: truthDateInput || DEFAULT_APPLE_TRUTH_DATE,
+          last_expense_prompt_date: DEFAULT_APPLE_TRUTH_DATE,
         },
       }));
       toast.success(
-        `Saved ${inserted.length} Apple Card transaction${inserted.length === 1 ? "" : "s"} to Supabase`,
+        `Imported ${inserted.length} Apple Card transaction${inserted.length === 1 ? "" : "s"}`,
       );
       setCsvPreview(null);
     } catch {
@@ -804,12 +801,7 @@ export default function FinancesPage() {
       </Head>
 
       <header className={s.header}>
-        <div className={s.headerMeta}>
-          <h1>Finances</h1>
-          <p className={s.headerSub}>
-            Live Plaid balances, Apple Card tracking, and forward projections
-          </p>
-        </div>
+        <h1>Finances</h1>
 
         <nav className={s.tabBar} aria-label="Finances sections">
           {(
@@ -878,11 +870,7 @@ export default function FinancesPage() {
                 <span className={s.kpiValue}>
                   {formatMoney(accountSummary.debtTotal)}
                 </span>
-                <span className={s.kpiSub}>
-                  {appleState.configured
-                    ? `Includes Apple Card (${formatMoney(appleState.currentBalance)})`
-                    : "Credit & loans"}
-                </span>
+                <span className={s.kpiSub}>Credit & loans</span>
               </div>
               <div className={`panel ${s.kpiCard}`}>
                 <span className={s.kpiLabel}>{rangeDays}d Net cashflow</span>
@@ -1002,9 +990,7 @@ export default function FinancesPage() {
                       <div>
                         <div className={s.accName}>{acc.name}</div>
                         <div className={s.accInst}>
-                          {acc.isAppleCard
-                            ? `Truth ${appleState.truthDate.slice(5).replace("-", "/")}: ${formatMoney(appleState.truthBalance)}`
-                            : acc.institution}
+                          {acc.isAppleCard ? "Apple Card" : acc.institution}
                         </div>
                       </div>
                       <div className={s.accBal}>
@@ -1176,14 +1162,7 @@ export default function FinancesPage() {
             {/* Statements Ledger */}
             <section className={`panel ${s.panelCard}`}>
               <div className={s.panelHead}>
-                <div>
-                  <h2 className={s.panelTitle}>
-                    Statements & transactions ({filteredStatements.length})
-                  </h2>
-                  <p className="mt-0.5 text-xs text-muted">
-                    Combined Plaid feed and stored Apple Card CSV rows
-                  </p>
-                </div>
+                <h2 className={s.panelTitle}>Statements & transactions</h2>
                 <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
                   <input
                     type="checkbox"
@@ -1326,20 +1305,13 @@ export default function FinancesPage() {
               />
             )}
 
-            {/* Apple Card Date-of-Truth + CSV stored in Supabase */}
+            {/* Apple Card Balance + CSV */}
             <section className="panel space-y-5 p-5 text-sm tabular-nums">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="flex items-center gap-2 text-base font-semibold">
-                    <CreditCard size={17} />
-                    Apple Card & Wallet CSV
-                  </h2>
-                  <p className="mt-0.5 text-xs text-muted">
-                    Set your Date of Truth balance (default 12/17) and store Apple
-                    Card CSV transactions in Supabase. Only transactions after the
-                    Date of Truth adjust the reported balance.
-                  </p>
-                </div>
+                <h2 className="flex items-center gap-2 text-base font-semibold">
+                  <CreditCard size={17} />
+                  Apple Card
+                </h2>
                 {appleTxs.length > 0 && (
                   <button
                     type="button"
@@ -1347,78 +1319,40 @@ export default function FinancesPage() {
                     onClick={() => void clearAppleCsv()}
                   >
                     <Trash2 size={12} />
-                    Clear stored ({appleTxs.length})
+                    Clear CSV
                   </button>
                 )}
               </div>
 
               <div className="grid gap-4 lg:grid-cols-2">
-                {/* Date of Truth balance form */}
                 <form
                   onSubmit={saveAppleTruth}
-                  className="space-y-3 rounded-xl border border-line bg-paper/55 p-4"
+                  className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-paper/55 p-4"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold">Date of Truth Balance</span>
-                    <span className="text-xs text-muted">
-                      Live:{" "}
-                      <strong className="text-ink">
-                        {formatMoney(appleState.currentBalance)}
-                      </strong>
-                    </span>
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="block text-xs text-muted">
-                      Date of Truth
-                      <input
-                        type="date"
-                        required
-                        value={truthDateInput}
-                        onChange={(e) => setTruthDateDraft(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink"
-                      />
-                    </label>
-                    <label className="block text-xs text-muted">
-                      Balance on truth date ($)
-                      <input
-                        type="number"
-                        step="0.01"
-                        required
-                        placeholder="0.00"
-                        value={truthBalanceInput}
-                        onChange={(e) => setTruthBalanceDraft(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink"
-                      />
-                    </label>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted">
-                    <span>
-                      {appleState.postTruthCount} txn
-                      {appleState.postTruthCount === 1 ? "" : "s"} after{" "}
-                      {appleState.truthDate}:{" "}
-                      {appleState.postTruthDelta >= 0 ? "+" : ""}
-                      {formatMoney(appleState.postTruthDelta)}
-                    </span>
+                  <div className="font-semibold">Change balance</div>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      aria-label="Apple Card balance"
+                      placeholder="0.00"
+                      value={balanceInputValue}
+                      onChange={(e) => setTruthBalanceDraft(e.target.value)}
+                      className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink"
+                    />
                     <button
                       type="submit"
                       className="hb-primary"
                       disabled={savingTruth}
                     >
-                      {savingTruth ? "Saving…" : "Save balance"}
+                      {savingTruth ? "Saving…" : "Save"}
                     </button>
                   </div>
                 </form>
 
-                {/* CSV Uploader */}
                 <div className="space-y-3 rounded-xl border border-line bg-paper/55 p-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold">
-                      Import Apple Card Statement (CSV)
-                    </span>
-                    <span className="text-xs text-muted">
-                      {appleTxs.length} stored in Supabase
-                    </span>
-                  </div>
+                  <div className="font-semibold">Import Apple Card CSV</div>
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -1456,10 +1390,7 @@ export default function FinancesPage() {
                   >
                     <FileUp size={18} className="mx-auto mb-1.5 text-muted" />
                     <div className="text-xs font-medium">
-                      Click or drop an Apple Wallet CSV export
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-muted">
-                      Duplicates already in Supabase are skipped automatically
+                      Click or drop Apple Wallet CSV
                     </div>
                   </div>
 
@@ -1468,11 +1399,8 @@ export default function FinancesPage() {
                       <div>
                         <div className="font-medium">{csvPreview.fileName}</div>
                         <div className="text-muted">
-                          {csvPreview.parsed.length} rows parsed ·{" "}
-                          <strong className="text-ink">
-                            {csvPreview.toInsert.length} new
-                          </strong>{" "}
-                          to store
+                          {csvPreview.toInsert.length} new transaction
+                          {csvPreview.toInsert.length === 1 ? "" : "s"}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">

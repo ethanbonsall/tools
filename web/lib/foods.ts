@@ -220,7 +220,7 @@ export function itemDisplayName(entry: MealItemEntry): string {
 }
 
 export function itemSubtitle(entry: MealItemEntry): string {
-  if (entry.kind === "manual") return "Manual entry";
+  if (entry.kind === "manual") return "";
   const { food, portion, quantity } = entry.serving;
   return `${quantity} × ${portionLabel(portion, food.unit)}`;
 }

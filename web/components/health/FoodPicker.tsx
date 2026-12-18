@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { Skeleton } from "@/components/tools/Skeleton";
@@ -56,6 +56,18 @@ export function FoodPicker({
   const index = useMemo(() => indexFoods(foods), [foods]);
   const [query, setQuery] = useState("");
   const [brandsOnly, setBrandsOnly] = useState(false);
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const readyForFocusOpen = useRef(false);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      readyForFocusOpen.current = true;
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
+
   const text = query.trim().toLowerCase();
   const [debounced, setDebounced] = useState("");
 
@@ -63,6 +75,34 @@ export function FoodPicker({
     const timer = setTimeout(() => setDebounced(text), 220);
     return () => clearTimeout(timer);
   }, [text]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (
+        target &&
+        !menuRef.current?.contains(target) &&
+        !inputRef.current?.contains(target)
+      ) {
+        setOpen(false);
+        inputRef.current?.blur();
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+        inputRef.current?.blur();
+      }
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
 
   const ready = text.length >= 3 && debounced === text;
   const brands = useQuery({
@@ -83,9 +123,20 @@ export function FoodPicker({
   const products = brands.data ?? [];
   const results = [...generic.slice(0, 3), ...products, ...generic.slice(3)];
 
-  function select(food: Food) {
-    add({ food, portion: portionsFor(food)[0], quantity: "1" });
+  function closeAfterPick() {
     setQuery("");
+    setOpen(false);
+    inputRef.current?.blur();
+  }
+
+  function selectFood(food: Food) {
+    add({ food, portion: portionsFor(food)[0], quantity: "1" });
+    closeAfterPick();
+  }
+
+  function selectRecent(r: Recent) {
+    reuse(r);
+    closeAfterPick();
   }
 
   return (
@@ -93,109 +144,145 @@ export function FoodPicker({
       <label>
         Search foods
         <input
+          ref={inputRef}
           type="search"
           placeholder="Food, brand or barcode"
           autoComplete="off"
           data-focus
           maxLength={90}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onFocus={() => {
+            if (readyForFocusOpen.current) setOpen(true);
+          }}
+          onClick={() => setOpen(true)}
+          onBlur={(e) => {
+            const next = e.relatedTarget as Node | null;
+            if (!next || !menuRef.current?.contains(next)) {
+              setOpen(false);
+            }
+          }}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            if (!open) setOpen(true);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
-              if (results.length) select(results[0]);
+              if (results.length) selectFood(results[0]);
             }
           }}
         />
       </label>
 
-      <div className={s.sources}>
-        {["All foods", "Branded"].map((label, i) => (
-          <button
-            key={label}
-            type="button"
-            aria-pressed={brandsOnly === Boolean(i)}
-            onClick={() => setBrandsOnly(Boolean(i))}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      <div className={s.fixedResults} aria-label="Food matches">
-        {text.length >= 2 ? (
-          results.length > 0 ? (
-            <div className={s.results}>
-              {results.map((f) => (
-                <button key={f.id} type="button" onClick={() => select(f)}>
-                  <span>
-                    {f.name}
-                    <small>
-                      {f.branded ? "Branded · " : ""}
-                      {servingSummary({
-                        food: f,
-                        portion: portionsFor(f)[0],
-                        quantity: "1",
-                      })}
-                    </small>
-                  </span>
-                  <Plus />
-                </button>
-              ))}
-            </div>
-          ) : pending || loading ? (
-            <div className={s.fixedEmpty}>
-              <Skeleton className="h-12 w-full" />
-            </div>
-          ) : text.length < 3 && brandsOnly ? (
-            <div className={s.fixedEmpty}>
-              Enter at least 3 characters for branded foods.
-            </div>
-          ) : brands.isError && ready ? (
-            <div className={s.fixedEmpty}>
-              <span>
-                Product search unavailable.{" "}
+      {open && (
+        <div
+          ref={menuRef}
+          className={s.floatingMenu}
+          aria-label="Food matches"
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <div className={s.floatingBar}>
+            <span>{text.length >= 2 ? "Matches" : "Recently added"}</span>
+            <div className={s.sources}>
+              {["All foods", "Branded"].map((label, i) => (
                 <button
+                  key={label}
                   type="button"
-                  className="underline"
-                  onClick={() => brands.refetch()}
+                  aria-pressed={brandsOnly === Boolean(i)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setBrandsOnly(Boolean(i))}
                 >
-                  Retry
-                </button>
-              </span>
-            </div>
-          ) : (
-            <div className={s.fixedEmpty}>
-              No matches. Try another search or switch to Manual entry.
-            </div>
-          )
-        ) : recent.length > 0 ? (
-          <>
-            <div className={s.fixedHeader}>Recently added</div>
-            <div className={s.results}>
-              {recent.map((r) => (
-                <button key={r.key} type="button" onClick={() => reuse(r)}>
-                  <span>
-                    {r.name}
-                    <small>
-                      {"serving" in r
-                        ? servingSummary(r.serving)
-                        : r.manual?.calories != null
-                          ? r.manual.calories + " kcal"
-                          : "Manual entry"}
-                    </small>
-                  </span>
-                  <Plus />
+                  {label}
                 </button>
               ))}
             </div>
-          </>
-        ) : (
-          <div className={s.fixedEmpty}>
-            Type to search foods, or switch to Manual entry.
           </div>
-        )}
-      </div>
+
+          <div className={s.floatingList}>
+            {text.length >= 2 ? (
+              results.length > 0 ? (
+                <div className={s.results}>
+                  {results.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => selectFood(f)}
+                    >
+                      <span>
+                        {f.name}
+                        <small>
+                          {f.branded ? "Branded · " : ""}
+                          {servingSummary({
+                            food: f,
+                            portion: portionsFor(f)[0],
+                            quantity: "1",
+                          })}
+                        </small>
+                      </span>
+                      <Plus />
+                    </button>
+                  ))}
+                </div>
+              ) : pending || loading ? (
+                <div className={s.fixedEmpty}>
+                  <Skeleton className="h-12 w-full" />
+                </div>
+              ) : text.length < 3 && brandsOnly ? (
+                <div className={s.fixedEmpty}>
+                  Enter at least 3 characters for branded foods.
+                </div>
+              ) : brands.isError && ready ? (
+                <div className={s.fixedEmpty}>
+                  <span>
+                    Product search unavailable.{" "}
+                    <button
+                      type="button"
+                      className="underline"
+                      onClick={() => brands.refetch()}
+                    >
+                      Retry
+                    </button>
+                  </span>
+                </div>
+              ) : (
+                <div className={s.fixedEmpty}>
+                  No matches. Try another search or switch to Manual entry.
+                </div>
+              )
+            ) : recent.length > 0 ? (
+              <div className={s.results}>
+                {recent.map((r) => {
+                  const sub =
+                    "serving" in r
+                      ? servingSummary(r.serving)
+                      : r.manual?.calories != null
+                        ? r.manual.calories + " kcal"
+                        : "";
+                  return (
+                    <button
+                      key={r.key}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => selectRecent(r)}
+                    >
+                      <span>
+                        {r.name}
+                        {sub && <small>{sub}</small>}
+                      </span>
+                      <Plus />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className={s.fixedEmpty}>
+                Type at least 2 characters to search foods.
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {failed && (
         <p>

@@ -1,5 +1,10 @@
 .page {
+  --accent-color: hsl(var(--ink));
   max-width: 1180px;
+}
+.page :global(:focus-visible) {
+  outline: 2px solid hsl(var(--ink));
+  outline-offset: 2px;
 }
 .dateBar,
 .metric span,
@@ -287,8 +292,16 @@ button.row:hover {
   color: var(--rose);
   font-size: 13px;
 }
+.form {
+  --accent-color: hsl(var(--ink));
+}
+.form :is(input, textarea, select):focus {
+  border-color: hsl(var(--ink));
+  outline: none;
+}
 .form :is(input, textarea, select):focus-visible {
-  outline: 2px solid hsl(var(--ink) / 0.55);
+  border-color: hsl(var(--ink));
+  outline: 2px solid hsl(var(--ink));
   outline-offset: 1px;
 }
 .form :global(.hb-primary) {
@@ -454,47 +467,77 @@ button.row:hover {
   background: hsl(var(--paper) / 0.55);
 }
 .modeSwitch button {
+  position: relative;
   padding: 7px 10px;
   border-radius: 8px;
   font-size: 13px;
   font-weight: 560;
   color: var(--quiet);
-  transition: background-color 140ms ease, color 140ms ease;
+  z-index: 1;
+  transition: color 140ms ease;
 }
 .form .modeSwitch button[aria-pressed="true"] {
-  background: hsl(var(--ink));
+  background: transparent;
   color: hsl(var(--paper));
 }
-.fixedResults {
-  height: 214px;
-  margin-top: 8px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: hsl(var(--paper) / 0.4);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+.modeThumb {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  background: hsl(var(--ink));
+  z-index: -1;
+}
+.hbFormRoot {
+  overflow: visible;
+}
+.search {
+  position: relative;
+}
+.floatingMenu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  border: 1px solid hsl(var(--ink) / 0.22);
+  border-radius: 12px;
+  background: hsl(var(--surface));
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
-.fixedResults > .results {
-  margin-top: 0;
-  max-height: none;
-  border: 0;
-  border-radius: 0;
-  overflow: visible;
-}
-.fixedHeader {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 7px 12px;
+.floatingBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: hsl(var(--paper) / 0.5);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--quiet);
-  background: hsl(var(--surface) / 0.95);
-  border-bottom: 1px solid var(--border);
+}
+.floatingBar .sources {
+  margin-top: 0;
+  gap: 10px;
+}
+.floatingList {
+  height: 184px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+}
+.floatingList > .results {
+  margin-top: 0;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
 }
 .fixedEmpty {
   flex: 1;
@@ -509,15 +552,25 @@ button.row:hover {
   display: grid;
   gap: 12px;
 }
-.manualAddRow {
+.manualTopRow {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: flex-end;
   gap: 10px;
+}
+.manualTopRow > label {
+  flex: 1;
+  min-width: 0;
+}
+.manualTopRow > label input {
+  height: 41px;
+}
+.manualTopRow > button {
+  flex: none;
+  height: 41px;
 }
 .queuedSection {
   display: grid;
-  gap: 8px;
+  gap: 10px;
   border-top: 1px solid var(--border);
   padding-top: 12px;
 }
@@ -527,6 +580,17 @@ button.row:hover {
   justify-content: space-between;
   font-size: 12px;
   font-weight: 560;
+  color: var(--quiet);
+}
+.queuedPlaceholder {
+  min-height: 114px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  text-align: center;
+  font-size: 12.5px;
   color: var(--quiet);
 }
 .results span {

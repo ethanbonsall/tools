@@ -215,11 +215,11 @@ export default function BankConnections({
               </span>
             )}
           </h2>
-          <p className="mt-0.5 text-xs text-muted">
-            {data?.mode === "disabled"
-              ? "Plaid bank linking isn’t enabled for this account."
-              : "Live balances and up to 100 recent transactions per institution."}
-          </p>
+          {data?.mode === "disabled" && (
+            <p className="mt-0.5 text-xs text-muted">
+              Plaid bank linking isn’t enabled for this account.
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <button

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { AnimatePresence, motion } from "framer-motion";
 import { Plus, X } from "lucide-react";
 import { FoodPicker, lookupBrands } from "./FoodPicker";
 import { Skeleton } from "@/components/tools/Skeleton";
@@ -304,6 +305,13 @@ export function FoodFields({
           aria-pressed={mode === "search"}
           onClick={() => setModeOverride("search")}
         >
+          {mode === "search" && (
+            <motion.span
+              layoutId="health-food-mode"
+              className={s.modeThumb}
+              transition={{ type: "spring", stiffness: 520, damping: 36 }}
+            />
+          )}
           Search foods
         </button>
         <button
@@ -317,222 +325,39 @@ export function FoodFields({
             setModeOverride("manual");
           }}
         >
+          {mode === "manual" && (
+            <motion.span
+              layoutId="health-food-mode"
+              className={s.modeThumb}
+              transition={{ type: "spring", stiffness: 520, damping: 36 }}
+            />
+          )}
           Manual entry
         </button>
       </div>
 
-      {mode === "search" ? (
-        <>
-          <FoodPicker
-            foods={catalog.data ?? empty}
-            recent={recent}
-            loading={loading}
-            failed={failed}
-            add={addServing}
-            reuse={reuseRecent}
-          />
-          {isEditingSingle && activeSingle?.kind === "serving" && (
-            <div className={s.serving}>
-              <div>
-                <strong>{activeSingle.serving.food.name}</strong>
-              </div>
-              <div>
-                <label>
-                  Quantity
-                  <input
-                    type="number"
-                    min="0.001"
-                    step="any"
-                    required
-                    inputMode="decimal"
-                    value={activeSingle.serving.quantity}
-                    onChange={(e) =>
-                      setEditedSingle({
-                        ...activeSingle,
-                        overrideMacros: undefined,
-                        serving: {
-                          ...activeSingle.serving,
-                          quantity: e.target.value,
-                        },
-                      })
-                    }
-                  />
-                </label>
-                <label>
-                  Serving size
-                  <select
-                    value={portionsFor(activeSingle.serving.food).findIndex(
-                      (p) =>
-                        p[0] === activeSingle.serving.portion[0] &&
-                        p[1] === activeSingle.serving.portion[1],
-                    )}
-                    onChange={(e) => {
-                      const opts = portionsFor(activeSingle.serving.food);
-                      setEditedSingle({
-                        ...activeSingle,
-                        overrideMacros: undefined,
-                        serving: {
-                          ...activeSingle.serving,
-                          portion: opts[Number(e.target.value)],
-                        },
-                      });
-                    }}
-                  >
-                    {portionsFor(activeSingle.serving.food).map((p, j) => (
-                      <option key={j} value={j}>
-                        {portionLabel(p, activeSingle.serving.food.unit)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div className={s.nutrition}>
-                {labels.map((key, i) => (
-                  <label key={key}>
-                    {key}
-                    {i ? " (g)" : ""}
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      inputMode="decimal"
-                      value={singleServingMacros[i]}
-                      onChange={(e) => {
-                        const cur = itemMacros(activeSingle);
-                        const next = [...cur] as MacrosTuple;
-                        next[i] =
-                          e.target.value === "" ? null : Number(e.target.value);
-                        setEditedSingle({
-                          ...activeSingle,
-                          overrideMacros: next,
-                        });
-                      }}
-                    />
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
-        </>
-      ) : (
-        <div className={s.manualBox}>
-          <label>
-            Food name
-            <input
-              data-focus={!isEditingSingle || mode === "manual"}
-              maxLength={140}
-              placeholder="e.g. Homemade burrito, Latte"
-              value={displayedManualName}
-              onChange={(e) => setManualName(e.target.value)}
+      <AnimatePresence mode="wait" initial={false}>
+        {mode === "search" ? (
+          <motion.div
+            key="search"
+            className="grid gap-3"
+            initial={{ opacity: 0, x: -8 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -8 }}
+            transition={{ duration: 0.14, ease: "easeOut" }}
+          >
+            <FoodPicker
+              foods={catalog.data ?? empty}
+              recent={recent}
+              loading={loading}
+              failed={failed}
+              add={addServing}
+              reuse={reuseRecent}
             />
-          </label>
-          <div className={s.nutrition}>
-            {labels.map((key, i) => (
-              <label key={key}>
-                {key}
-                {i ? " (g)" : ""}
-                <input
-                  type="number"
-                  placeholder="—"
-                  min="0"
-                  step="any"
-                  inputMode="decimal"
-                  value={displayedManualMacros[i]}
-                  onChange={(e) => {
-                    const next = displayedManualMacros.slice();
-                    next[i] = e.target.value;
-                    setManualMacros(next);
-                  }}
-                />
-              </label>
-            ))}
-          </div>
-          {!isEditingSingle && (
-            <div className={s.manualAddRow}>
-              <small className="text-muted">
-                Add this item to queue another, or press Save.
-              </small>
-              <button
-                type="button"
-                className="hb-secondary"
-                disabled={
-                  !displayedManualName.trim() &&
-                  displayedManualMacros.every((v) => !v.trim())
-                }
-                onClick={queueManualItem}
-              >
-                <Plus size={15} />
-                Add to {mealLabel}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {!isEditingSingle && queued.length > 0 && (
-        <div className={s.queuedSection}>
-          <div className={s.queuedHead}>
-            <span>
-              Adding {queued.length} item{queued.length === 1 ? "" : "s"} to{" "}
-              {mealLabel}
-            </span>
-            <span>
-              {rounded(
-                queued.reduce(
-                  (acc, q) => acc + Number(itemMacros(q)[0] ?? 0),
-                  0,
-                ),
-                0,
-              )}{" "}
-              kcal
-            </span>
-          </div>
-          {queued.map((item, i) => {
-            const kcal = itemMacros(item)[0];
-            if (item.kind === "manual") {
-              return (
-                <div className={s.serving} key={item.id}>
-                  <div>
-                    <strong>{itemDisplayName(item)}</strong>
-                    <div className="flex items-center gap-2">
-                      {kcal != null && (
-                        <small className="text-muted">{kcal} kcal</small>
-                      )}
-                      <button
-                        className="hb-icon"
-                        type="button"
-                        aria-label={"Remove " + itemDisplayName(item)}
-                        onClick={() =>
-                          setQueued((prev) => prev.filter((_, j) => j !== i))
-                        }
-                      >
-                        <X />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            }
-            const options = portionsFor(item.serving.food);
-            return (
-              <div className={s.serving} key={item.id}>
+            {isEditingSingle && activeSingle?.kind === "serving" && (
+              <div className={s.serving}>
                 <div>
-                  <strong>{item.serving.food.name}</strong>
-                  <div className="flex items-center gap-2">
-                    <small className="text-muted">
-                      {Math.round(totals([item.serving])[0])} kcal
-                    </small>
-                    <button
-                      className="hb-icon"
-                      type="button"
-                      aria-label={"Remove " + item.serving.food.name}
-                      onClick={() =>
-                        setQueued((prev) => prev.filter((_, j) => j !== i))
-                      }
-                    >
-                      <X />
-                    </button>
-                  </div>
+                  <strong>{activeSingle.serving.food.name}</strong>
                 </div>
                 <div>
                   <label>
@@ -543,45 +368,252 @@ export function FoodFields({
                       step="any"
                       required
                       inputMode="decimal"
-                      value={item.serving.quantity}
+                      value={activeSingle.serving.quantity}
                       onChange={(e) =>
-                        updateQueued(i, { quantity: e.target.value })
+                        setEditedSingle({
+                          ...activeSingle,
+                          overrideMacros: undefined,
+                          serving: {
+                            ...activeSingle.serving,
+                            quantity: e.target.value,
+                          },
+                        })
                       }
                     />
                   </label>
                   <label>
                     Serving size
                     <select
-                      value={options.findIndex(
+                      value={portionsFor(activeSingle.serving.food).findIndex(
                         (p) =>
-                          p[0] === item.serving.portion[0] &&
-                          p[1] === item.serving.portion[1],
+                          p[0] === activeSingle.serving.portion[0] &&
+                          p[1] === activeSingle.serving.portion[1],
                       )}
-                      onChange={(e) =>
-                        updateQueued(i, {
-                          portion: options[Number(e.target.value)],
-                        })
-                      }
+                      onChange={(e) => {
+                        const opts = portionsFor(activeSingle.serving.food);
+                        setEditedSingle({
+                          ...activeSingle,
+                          overrideMacros: undefined,
+                          serving: {
+                            ...activeSingle.serving,
+                            portion: opts[Number(e.target.value)],
+                          },
+                        });
+                      }}
                     >
-                      {options.map((p, j) => (
+                      {portionsFor(activeSingle.serving.food).map((p, j) => (
                         <option key={j} value={j}>
-                          {portionLabel(p, item.serving.food.unit)}
+                          {portionLabel(p, activeSingle.serving.food.unit)}
                         </option>
                       ))}
                     </select>
                   </label>
                 </div>
+                <div className={s.nutrition}>
+                  {labels.map((key, i) => (
+                    <label key={key}>
+                      {key}
+                      {i ? " (g)" : ""}
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        inputMode="decimal"
+                        value={singleServingMacros[i]}
+                        onChange={(e) => {
+                          const cur = itemMacros(activeSingle);
+                          const next = [...cur] as MacrosTuple;
+                          next[i] =
+                            e.target.value === ""
+                              ? null
+                              : Number(e.target.value);
+                          setEditedSingle({
+                            ...activeSingle,
+                            overrideMacros: next,
+                          });
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
               </div>
-            );
-          })}
-        </div>
-      )}
+            )}
+          </motion.div>
+        ) : (
+          <motion.div
+            key="manual"
+            className={s.manualBox}
+            initial={{ opacity: 0, x: 8 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 8 }}
+            transition={{ duration: 0.14, ease: "easeOut" }}
+          >
+            <div className={s.manualTopRow}>
+              <label>
+                Food name
+                <input
+                  data-focus={!isEditingSingle || mode === "manual"}
+                  maxLength={140}
+                  placeholder="e.g. Homemade burrito, Latte"
+                  value={displayedManualName}
+                  onChange={(e) => setManualName(e.target.value)}
+                />
+              </label>
+              {!isEditingSingle && (
+                <button
+                  type="button"
+                  className="hb-secondary"
+                  disabled={
+                    !displayedManualName.trim() &&
+                    displayedManualMacros.every((v) => !v.trim())
+                  }
+                  onClick={queueManualItem}
+                >
+                  <Plus size={15} />
+                  Add to {mealLabel}
+                </button>
+              )}
+            </div>
+            <div className={s.nutrition}>
+              {labels.map((key, i) => (
+                <label key={key}>
+                  {key}
+                  {i ? " (g)" : ""}
+                  <input
+                    type="number"
+                    placeholder="—"
+                    min="0"
+                    step="any"
+                    inputMode="decimal"
+                    value={displayedManualMacros[i]}
+                    onChange={(e) => {
+                      const next = displayedManualMacros.slice();
+                      next[i] = e.target.value;
+                      setManualMacros(next);
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {!isEditingSingle && existingItems.length > 0 && !queued.length && (
-        <small className="text-muted">
-          {existingItems.length} item{existingItems.length === 1 ? "" : "s"}{" "}
-          already in {mealLabel} · New foods will be added separately.
-        </small>
+      {!isEditingSingle && (
+        <div className={s.queuedSection}>
+          <div className={s.queuedHead}>
+            <span>
+              {queued.length > 0
+                ? `Adding ${queued.length} item${queued.length === 1 ? "" : "s"} to ${mealLabel}`
+                : `Items for ${mealLabel}`}
+            </span>
+            {queued.length > 0 && (
+              <span>
+                {rounded(
+                  queued.reduce(
+                    (acc, q) => acc + Number(itemMacros(q)[0] ?? 0),
+                    0,
+                  ),
+                  0,
+                )}{" "}
+                kcal
+              </span>
+            )}
+          </div>
+          {queued.length === 0 ? (
+            <div className={s.queuedPlaceholder}>
+              Search above or switch to Manual entry to add items.
+            </div>
+          ) : (
+            queued.map((item, i) => {
+              const kcal = itemMacros(item)[0];
+              if (item.kind === "manual") {
+                return (
+                  <div className={s.serving} key={item.id}>
+                    <div>
+                      <strong>{itemDisplayName(item)}</strong>
+                      <div className="flex items-center gap-2">
+                        {kcal != null && (
+                          <small className="text-muted">{kcal} kcal</small>
+                        )}
+                        <button
+                          className="hb-icon"
+                          type="button"
+                          aria-label={"Remove " + itemDisplayName(item)}
+                          onClick={() =>
+                            setQueued((prev) => prev.filter((_, j) => j !== i))
+                          }
+                        >
+                          <X />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+              const options = portionsFor(item.serving.food);
+              return (
+                <div className={s.serving} key={item.id}>
+                  <div>
+                    <strong>{item.serving.food.name}</strong>
+                    <div className="flex items-center gap-2">
+                      <small className="text-muted">
+                        {Math.round(totals([item.serving])[0])} kcal
+                      </small>
+                      <button
+                        className="hb-icon"
+                        type="button"
+                        aria-label={"Remove " + item.serving.food.name}
+                        onClick={() =>
+                          setQueued((prev) => prev.filter((_, j) => j !== i))
+                        }
+                      >
+                        <X />
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <label>
+                      Quantity
+                      <input
+                        type="number"
+                        min="0.001"
+                        step="any"
+                        required
+                        inputMode="decimal"
+                        value={item.serving.quantity}
+                        onChange={(e) =>
+                          updateQueued(i, { quantity: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Serving size
+                      <select
+                        value={options.findIndex(
+                          (p) =>
+                            p[0] === item.serving.portion[0] &&
+                            p[1] === item.serving.portion[1],
+                        )}
+                        onChange={(e) =>
+                          updateQueued(i, {
+                            portion: options[Number(e.target.value)],
+                          })
+                        }
+                      >
+                        {options.map((p, j) => (
+                          <option key={j} value={j}>
+                            {portionLabel(p, item.serving.food.unit)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
       )}
 
       {/* Hidden inputs carrying complete merged meal totals & items */}
@@ -602,23 +634,24 @@ export function FoodFields({
         />
       )}
 
-      <small className={s.source}>
-        {isEditingSingle
-          ? `${itemDisplayName(activeSingle!)} · ${itemSubtitle(activeSingle!)}`
-          : "Estimates from "}
-        {!isEditingSingle && (
-          <>
-            <a
-              href="https://fdc.nal.usda.gov/download-datasets/"
-              target="_blank"
-              rel="noreferrer"
-            >
-              USDA FoodData Central
-            </a>{" "}
-            · Separate items per meal section
-          </>
-        )}
-      </small>
+      {(!isEditingSingle || activeSingle?.kind === "serving") && (
+        <small className={s.source}>
+          {isEditingSingle ? (
+            `${itemDisplayName(activeSingle!)} · ${itemSubtitle(activeSingle!)}`
+          ) : (
+            <>
+              Estimates from{" "}
+              <a
+                href="https://fdc.nal.usda.gov/download-datasets/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                USDA FoodData Central
+              </a>
+            </>
+          )}
+        </small>
+      )}
     </>
   );
 }

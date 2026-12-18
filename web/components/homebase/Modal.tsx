@@ -1,5 +1,15 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { motion, useIsPresent, useReducedMotion } from "framer-motion";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from "react";
+import {
+  animate,
+  motion,
+  useIsPresent,
+  useReducedMotion,
+} from "framer-motion";
 import { X } from "lucide-react";
 
 export function Modal({
@@ -18,8 +28,11 @@ export function Modal({
   actions?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const bodyWrapRef = useRef<HTMLDivElement>(null);
+  const bodyInnerRef = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const closing = !useIsPresent() && drawer;
+
   useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
@@ -31,6 +44,59 @@ export function Modal({
       document.body.style.overflow = previous;
     };
   }, []);
+
+  // Smoothly animate modal body height whenever content size changes
+  useEffect(() => {
+    if (drawer || reduced) return;
+    const outer = bodyWrapRef.current;
+    const inner = bodyInnerRef.current;
+    if (!outer || !inner || typeof ResizeObserver === "undefined") return;
+
+    let currentHeight: number | null = null;
+    let controls: { stop: () => void } | null = null;
+
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const targetHeight = Math.round(entry.contentRect.height);
+      if (currentHeight === null) {
+        currentHeight = targetHeight;
+        return;
+      }
+      const fromHeight = controls
+        ? outer.getBoundingClientRect().height
+        : currentHeight;
+      if (Math.abs(targetHeight - fromHeight) < 2) return;
+
+      controls?.stop();
+      outer.style.height = `${fromHeight}px`;
+      outer.style.overflow = "hidden";
+
+      controls = animate(fromHeight, targetHeight, {
+        duration: 0.24,
+        ease: [0.22, 1, 0.36, 1],
+        onUpdate: (latest) => {
+          outer.style.height = `${latest}px`;
+        },
+        onComplete: () => {
+          controls = null;
+          currentHeight = targetHeight;
+          outer.style.height = "auto";
+          outer.style.overflow = "visible";
+        },
+      });
+      currentHeight = targetHeight;
+    });
+
+    ro.observe(inner);
+    return () => {
+      ro.disconnect();
+      controls?.stop();
+      outer.style.height = "auto";
+      outer.style.overflow = "visible";
+    };
+  }, [drawer, reduced]);
+
   return (
     <dialog
       ref={ref}
@@ -76,7 +142,9 @@ export function Modal({
             <X />
           </button>
         </header>
-        {children}
+        <div ref={bodyWrapRef} style={{ overflow: "visible" }}>
+          <div ref={bodyInnerRef}>{children}</div>
+        </div>
       </motion.div>
     </dialog>
   );
