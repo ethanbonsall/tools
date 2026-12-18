@@ -38,18 +38,23 @@ export function Modal({
   useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
-    dialog.querySelector<HTMLElement>("[data-focus]")?.focus();
+    const initialFocus = dialog.querySelector<HTMLElement>("[data-focus]");
+    if (initialFocus) {
+      initialFocus.focus();
+    } else if (drawer || sheet) {
+      dialog.focus({ preventScroll: true });
+    }
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       dialog.close();
       document.body.style.overflow = previous;
     };
-  }, []);
+  }, [drawer, sheet]);
 
   // Smoothly animate modal body height whenever content size changes
   useEffect(() => {
-    if (drawer || reduced) return;
+    if (drawer || sheet || reduced) return;
     const outer = bodyWrapRef.current;
     const inner = bodyInnerRef.current;
     if (!outer || !inner || typeof ResizeObserver === "undefined") return;
@@ -97,7 +102,7 @@ export function Modal({
       outer.style.height = "auto";
       outer.style.overflow = "visible";
     };
-  }, [drawer, reduced]);
+  }, [drawer, sheet, reduced]);
 
   return (
     <dialog
@@ -129,17 +134,27 @@ export function Modal({
             ? false
             : drawer
               ? { x: "100%" }
-              : { y: sheet ? "100%" : 10, opacity: 0 }
+              : sheet
+                ? { y: "100%" }
+                : { y: 10, opacity: 0 }
         }
-        animate={{ x: drawer ? "0%" : 0, y: 0, opacity: 1 }}
+        animate={
+          drawer
+            ? { x: "0%" }
+            : sheet
+              ? { y: "0%" }
+              : { y: 0, opacity: 1 }
+        }
         exit={
           drawer && !reduced
             ? { x: "100%", transition: { duration: 0.2, ease: "easeIn" } }
-            : undefined
+            : sheet && !reduced
+              ? { y: "100%", transition: { duration: 0.2, ease: "easeIn" } }
+              : undefined
         }
         transition={
-          drawer
-            ? { duration: reduced ? 0 : 0.32, ease: [0.22, 0.8, 0.25, 1] }
+          drawer || sheet
+            ? { duration: reduced ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }
             : { type: "spring", stiffness: 440, damping: 40 }
         }
       >
