@@ -1,6 +1,7 @@
 import "@/lib/queryTimers";
 import { useEffect, useState, type ReactNode } from "react";
-import { accountPersister, day, lowRisk, maxAge, persistable, removeLegacyCaches, wipeStorage } from "@/lib/appCache";
+import { accountPersister, lowRisk, maxAge, persistable, removeLegacyCaches, wipeStorage } from "@/lib/appCache";
+import { useCrossDeviceSync } from "@/lib/sync";
 import { changeAccount, request } from "@/lib/supabaseClient";
 import { SessionUser, type Account } from "@/lib/auth";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
@@ -18,15 +19,37 @@ import AppNav from "@/components/tools/AppNav";
 function ScopedData({ id, children }: { id: string; children: ReactNode }) {
   const [client] = useState(() => {
     const instance = new QueryClient({
-      queryCache: new QueryCache({ onError: () => toast.error("Couldn’t load data. Please try again.") }),
-      defaultOptions: { queries: { staleTime: 60000, gcTime: Infinity, retry: 1 } },
+      queryCache: new QueryCache({
+        onError: (_error, query) => {
+          if (query.state.data === undefined) {
+            toast.error("Couldn’t load data. Please try again.");
+          }
+        },
+      }),
+      defaultOptions: {
+        queries: {
+          staleTime: 30_000,
+          gcTime: Infinity,
+          retry: 1,
+          refetchOnWindowFocus: true,
+          refetchOnReconnect: true,
+        },
+      },
     });
     for (const section of lowRisk) {
-      instance.setQueryDefaults([section], { staleTime: 7 * day, gcTime: typeof window === "undefined" ? Infinity : maxAge });
+      // Serve IndexedDB cache instantly while always revalidating fresh server state.
+      instance.setQueryDefaults([section], {
+        staleTime: 15_000,
+        gcTime: typeof window === "undefined" ? Infinity : maxAge,
+        refetchOnMount: "always",
+        refetchOnWindowFocus: true,
+        refetchOnReconnect: true,
+      });
     }
     return instance;
   });
   const [persister] = useState(() => accountPersister(id));
+  useCrossDeviceSync(client, id);
   useEffect(() => {
     const clear = () => client.clear();
     window.addEventListener("hb-clear", clear);
@@ -37,7 +60,7 @@ function ScopedData({ id, children }: { id: string; children: ReactNode }) {
   }, [client]);
   return (
     <PersistQueryClientProvider client={client} persistOptions={{
-      persister, maxAge, buster: "1", dehydrateOptions: {
+      persister, maxAge, buster: "2", dehydrateOptions: {
         shouldDehydrateQuery: q => persistable(q, id) && !client.isMutating({ mutationKey: [q.queryKey[0]] }),
         shouldDehydrateMutation: () => false,
       },

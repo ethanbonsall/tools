@@ -32,7 +32,14 @@ export type BankView = {
 };
 export type BankOverview = {
   mode: "production" | "sandbox" | "disabled";
+  source?: "user" | "server" | "none";
   banks: BankView[];
+};
+export type UserPlaidInput = {
+  mode: "production";
+  client_id: string;
+  secret: string;
+  redirect?: string;
 };
 type Credentials = {
   client_id: string;
@@ -95,6 +102,51 @@ export function settings(owner: string): Credentials | null {
   if (redirect && !/^https:\/\/[a-z0-9.-]+\/finances$/i.test(redirect))
     return null;
   return { mode, client_id, secret, key: Buffer.from(key, "hex"), redirect };
+}
+
+function resolveEnvKey(): Buffer | null {
+  const raw =
+    process.env.CREDENTIALS_KEY?.trim() ||
+    process.env.PLAID_TOKEN_KEY?.trim() ||
+    "";
+  if (!/^[a-f0-9]{64}$/i.test(raw)) return null;
+  return Buffer.from(raw, "hex");
+}
+
+export function resolvePlaidConfig(
+  owner: string,
+  userCreds?: UserPlaidInput | null,
+  keyOverride?: Buffer | null,
+): (Credentials & { source: "user" | "server" }) | null {
+  if (userCreds) {
+    const key = keyOverride ?? resolveEnvKey();
+    const { mode, client_id, secret, redirect } = userCreds;
+    if (
+      !key ||
+      mode !== "production" ||
+      !client_id?.trim() ||
+      !secret?.trim()
+    ) {
+      return null;
+    }
+    const cleanRedirect = redirect?.trim() || undefined;
+    if (
+      cleanRedirect &&
+      !/^https:\/\/[a-z0-9.-]+\/finances$/i.test(cleanRedirect)
+    ) {
+      return null;
+    }
+    return {
+      mode,
+      client_id: client_id.trim(),
+      secret: secret.trim(),
+      key,
+      redirect: cleanRedirect,
+      source: "user",
+    };
+  }
+  const srv = settings(owner);
+  return srv ? { ...srv, source: "server" } : null;
 }
 
 export function bankService(config: Credentials, owner: string, jwt: string) {

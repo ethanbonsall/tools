@@ -8,6 +8,7 @@ import { useRequireAuth } from "./auth";
 import { useEntries, type Entry } from "./entries";
 import { readIdea, revise, writeIdea, type Change, type Idea } from "./ideas";
 import { supabase } from "./supabaseClient";
+import { notifySync } from "./sync";
 
 type Edit = { id: number; change: Change };
 const tooLong = "This idea is too long. Shorten the description or step notes.";
@@ -59,6 +60,7 @@ export function useIdeas() {
       void client.invalidateQueries({
         queryKey: ["ideas", userId, "all", "summary"],
       });
+      notifySync(userId, "ideas");
     },
     onError: () => toast.error("Couldn’t save changes. Please try again."),
   });

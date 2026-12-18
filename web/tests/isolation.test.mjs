@@ -77,6 +77,23 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     await db.exec("reset role");
   });
 
+  await t.test("user_credentials envelopes are private and isolated per owner", async () => {
+    const insert = `insert into user_credentials(user_id,provider,envelope) values ('${first}','plaid',repeat('a',64))`;
+    await db.exec("set role anon");
+    await assert.rejects(rows("select * from user_credentials"), {code:"42501"});
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${second}'`);
+    await assert.rejects(rows(insert), {code:"42501"});
+    await db.exec(`set request.jwt.claim.sub = '${first}'`);
+    await rows(insert);
+    await assert.rejects(rows(`insert into user_credentials(user_id,provider,envelope) values ('${first}','other',repeat('a',64))`), {code:"23514"});
+    await db.exec(`set request.jwt.claim.sub = '${second}'`);
+    assert.deepEqual(await rows("select * from user_credentials"), []);
+    assert.deepEqual(await rows("delete from user_credentials returning provider"), []);
+    await db.exec(`set request.jwt.claim.sub = '${first}'`);
+    assert.deepEqual(await rows("delete from user_credentials returning provider"), [{provider:"plaid"}]);
+    await db.exec("reset role");
+  });
+
   await t.test("anonymous access and the public email lookup are disabled", async () => {
     await db.exec("set role anon");
     assert.deepEqual(await rows("select to_regprocedure('public.email_for_login(text)') as fn"), [{ fn: null }]);

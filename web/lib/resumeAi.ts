@@ -33,7 +33,42 @@ export function tailoringFacts(profile: CareerProfile) {
 }
 
 export type ResumeMode = "off" | "posting" | "profile";
+export type UserGeminiInput = {
+  api_key: string;
+  mode: "posting" | "profile";
+  model?: string;
+};
 export function resumeMode(owner: string): ResumeMode {
   if (!resumeKey(owner)) return "off";
   return process.env.GEMINI_RESUME_MODE === "profile" ? "profile" : "posting";
+}
+
+export function resolveResumeAi(
+  owner: string,
+  userCreds?: UserGeminiInput | null,
+): {
+  apiKey?: string;
+  mode: ResumeMode;
+  model: string;
+  source: "user" | "server" | "none";
+} {
+  const defaultModel = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  if (userCreds?.api_key?.trim()) {
+    return {
+      apiKey: userCreds.api_key.trim(),
+      mode: userCreds.mode === "profile" ? "profile" : "posting",
+      model: userCreds.model?.trim() || defaultModel,
+      source: "user",
+    };
+  }
+  const srvKey = resumeKey(owner);
+  if (!srvKey) {
+    return { mode: "off", model: defaultModel, source: "none" };
+  }
+  return {
+    apiKey: srvKey,
+    mode: resumeMode(owner),
+    model: defaultModel,
+    source: "server",
+  };
 }

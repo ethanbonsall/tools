@@ -4,6 +4,7 @@ import { useOptionalAuth } from "./auth";
 import { supabase } from "./supabaseClient";
 import { flushGameCheck, type GameCheck } from "./gameChecks";
 import type { Entry } from "./entries";
+import { notifySync } from "./sync";
 
 export const gameKey = (owner: string | null, day: string) =>
   ["games", owner, day, "full"] as const;
@@ -56,9 +57,11 @@ export function useGameCheck(title: string, day: string) {
       show(check.confirmed);
       toast.error("Couldn’t save changes. Please try again.");
     },
-    onSettled: () => {
-      if (client.isMutating({ mutationKey: key }) === 1)
+    onSettled: (_data, error) => {
+      if (client.isMutating({ mutationKey: key }) === 1) {
         void client.invalidateQueries({ queryKey: key });
+        if (!error) notifySync(userId, "games");
+      }
     },
   });
   return (desired: boolean) => {

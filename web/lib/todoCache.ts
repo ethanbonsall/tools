@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
+import { notifySync } from "@/lib/sync";
 
 export type TodoRow = {
   id: number;
@@ -89,8 +90,11 @@ export function useTasks(userId: string | null) {
       if (before) client.setQueryData(key, before);
       toast.error("Couldn’t save changes. Please try again.");
     },
-    onSettled: () => {
-      if (client.isMutating({ mutationKey: key }) === 1) void client.invalidateQueries({ queryKey: key });
+    onSettled: (_data, error) => {
+      if (client.isMutating({ mutationKey: key }) === 1) {
+        void client.invalidateQueries({ queryKey: key });
+        if (!error) notifySync(userId, "todos");
+      }
     },
   });
   function toggle(task: Pick<TodoRow, "id" | "completed">) {

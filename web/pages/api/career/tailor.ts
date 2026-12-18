@@ -4,7 +4,11 @@ import {
   outputSchema,
   validatedDraft,
 } from "@/lib/resumeSchema";
-import { resumeMode, resumeKey, tailoringFacts } from "@/lib/resumeAi";
+import { resolveResumeAi, tailoringFacts } from "@/lib/resumeAi";
+import {
+  getUserCredential,
+  type GeminiUserCreds,
+} from "@/lib/credentialsServer";
 import type { NextApiRequest, NextApiResponse } from "next";
 import {
   buildTailoredResume,
@@ -20,9 +24,15 @@ export default async function handler(
   const user = await requireApiSession(req, res);
   if (!user) return;
 
-  const mode = resumeMode(user.id);
+  const userCreds = await getUserCredential<GeminiUserCreds>(
+    user.id,
+    "gemini",
+    req.cookies["__Host-hb-access"],
+  );
+  const ai = resolveResumeAi(user.id, userCreds);
+  const mode = ai.mode;
   if (req.body?.action === "availability") {
-    return res.json({ mode });
+    return res.json({ mode, source: ai.source });
   }
   const { job, profile: rawProfile, version } = req.body ?? {};
   if (!job || typeof job.role !== "string" || typeof job.company !== "string") {
@@ -40,7 +50,7 @@ export default async function handler(
     { version: typeof version === "number" ? version : 1 },
   );
 
-  const apiKey = resumeKey(user.id);
+  const apiKey = ai.apiKey;
   if (!apiKey || mode === "off" || req.body.aiMode !== mode) {
     return res.json({ snapshot: baseline, aiUsed: false });
   }
@@ -66,7 +76,7 @@ export default async function handler(
 
     if (prompt.length > 45000)
       return res.json({ snapshot: baseline, aiUsed: false });
-    const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+    const model = ai.model;
     const aiResp = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {

@@ -2,6 +2,7 @@ import { progress, fillAnswers, isScreening, screening, invalidNumber } from "@/
 import { ScreeningFields } from "./ScreeningFields";
 import { toast } from "sonner";
 import { useState } from "react";
+import Link from "next/link";
 import { ArrowUpRight, Download, Sparkles } from "lucide-react";
 import {
   CAREER_STATUSES,
@@ -281,7 +282,15 @@ export function ApplicationDrawer({
             </div>
           </div>
 
-          {aiMode !== "off" && (
+          {aiMode === "off" ? (
+            <p className="text-xs text-muted">
+              Want AI-assisted tailoring? Add your own Gemini API key in{" "}
+              <Link href="/profile" className="underline hover:text-ink">
+                Settings
+              </Link>
+              .
+            </p>
+          ) : (
             <label className="flex items-start gap-2 text-sm">
               <input
                 type="checkbox"

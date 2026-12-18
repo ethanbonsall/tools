@@ -2,6 +2,7 @@ import {
   SectionControls,
   StyleControls,
 } from "@/components/homebase/Preferences";
+import { IntegrationsSettings } from "@/components/homebase/IntegrationsSettings";
 import Head from "next/head";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
@@ -197,6 +198,7 @@ export default function ProfilePage() {
           <h2 className="mb-4 font-semibold">Sections and dock</h2>
           <SectionControls />
         </section>
+        {userId && <IntegrationsSettings owner={userId} />}
         <form onSubmit={saveProfile} className="panel mt-5 space-y-4 p-5">
           <h2 className="font-semibold">Profile</h2>
           <div>

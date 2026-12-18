@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/router";
 import {
@@ -174,10 +175,19 @@ export default function BankConnections({
                 Sandbox
               </span>
             )}
+            {data?.source === "user" && (
+              <span className="rounded-full border border-line px-2 py-0.5 text-[11px] font-medium text-muted">
+                Your Plaid key
+              </span>
+            )}
           </h2>
           {data?.mode === "disabled" && (
             <p className="mt-0.5 text-xs text-muted">
-              Plaid bank linking isn’t enabled for this account.
+              Add your Plaid production credentials in{" "}
+              <Link href="/profile" className="underline hover:text-ink">
+                Settings
+              </Link>{" "}
+              to connect your bank accounts.
             </p>
           )}
         </div>
@@ -218,7 +228,7 @@ export default function BankConnections({
         <p role="alert" className="text-xs text-red-400">
           Couldn’t refresh linked accounts. Try refreshing again.
         </p>
-      ) : data && data.banks.length === 0 ? (
+      ) : data?.mode === "disabled" ? null : data && data.banks.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-xs text-muted">
           No institutions connected yet. Click Connect bank to link checking,
           savings, or credit accounts via Plaid.

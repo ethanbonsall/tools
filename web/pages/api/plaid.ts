@@ -1,7 +1,11 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { serialize } from "cookie";
 import { requireApiSession } from "@/lib/serverAuth";
-import { bankService, settings } from "@/lib/plaidServer";
+import {
+  getUserCredential,
+  type PlaidUserCreds,
+} from "@/lib/credentialsServer";
+import { bankService, resolvePlaidConfig } from "@/lib/plaidServer";
 
 export const config = { api: { bodyParser: { sizeLimit: "4kb" } } };
 const cookieName = "__Host-hb-plaid";
@@ -19,18 +23,20 @@ export default async function handler(
     expires <= Date.now() / 1000
   )
     return res.status(403).end();
-  const config = settings(user.id);
+  const jwt = req.cookies["__Host-hb-access"]!;
+  const userCreds = await getUserCredential<PlaidUserCreds>(
+    user.id,
+    "plaid",
+    jwt,
+  );
+  const config = resolvePlaidConfig(user.id, userCreds);
   if (!config)
     return action === "snapshot"
-      ? res.json({ mode: "disabled", banks: [] })
+      ? res.json({ mode: "disabled", source: "none", banks: [] })
       : res.status(403).end();
   if (config.redirect && new URL(config.redirect).origin !== req.headers.origin)
     return res.status(403).end();
-  const service = bankService(
-    config,
-    user.id,
-    req.cookies["__Host-hb-access"]!,
-  );
+  const service = bankService(config, user.id, jwt);
   const cookie = req.cookies[cookieName] || "";
   function setLink(value = "") {
     res.setHeader(
@@ -47,7 +53,7 @@ export default async function handler(
   try {
     switch (action) {
       case "snapshot":
-        return res.json(await service.snapshot());
+        return res.json({ ...(await service.snapshot()), source: config.source });
       case "start": {
         const result = await service.start(id);
         setLink(result.cookie);

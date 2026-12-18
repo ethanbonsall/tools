@@ -7,6 +7,7 @@ import {
 import { toast } from "sonner";
 import { useOptionalAuth } from "./auth";
 import { supabase } from "./supabaseClient";
+import { notifySync } from "./sync";
 import {
   categories,
   normalizeGoal,
@@ -155,6 +156,7 @@ export function useGoals(enabled = true) {
           goalKey(userId, category),
           (old) => old && updated.filter((g) => g.category === category),
         );
+      notifySync(userId, "goals");
     },
     onError: () => toast.error("Couldn’t save goal changes. Please try again."),
     onSettled: () => {

@@ -4,6 +4,7 @@ import { supabase } from "./supabaseClient";
 import { useOptionalAuth } from "./auth";
 import { gameKey } from "./useGameCheck";
 import { dateKey } from "./workspace";
+import { notifySync } from "./sync";
 
 export type EntryType = "calendar" | "career" | "ideas" | "games";
 export const stages = [
@@ -84,6 +85,7 @@ export function useEntries(type: EntryType, enabled = true, summary = false) {
         client.setQueryData<Entry[]>(key, (rows) =>
           rows?.map((row) => (row.id === item.id ? { ...row, id } : row)),
         );
+      notifySync(userId, type);
     },
     onMutate: async ({ item, remove }) => {
       await client.cancelQueries({ queryKey: key });

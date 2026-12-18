@@ -1,4 +1,8 @@
-import { resumeKey, resumeMode } from "@/lib/resumeAi";
+import { resolveResumeAi } from "@/lib/resumeAi";
+import {
+  getUserCredential,
+  type GeminiUserCreds,
+} from "@/lib/credentialsServer";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { parseResumeText, type ParsedResume } from "@/lib/career";
 import { extractPdfText } from "@/lib/pdfText";
@@ -112,8 +116,14 @@ export default async function handler(
     return res.status(400).json({ error: "Provide resume text or a PDF file." });
   }
 
-  const apiKey = resumeKey(user.id);
-  if (apiKey && resumeMode(user.id)==="profile") {
+  const userCreds = await getUserCredential<GeminiUserCreds>(
+    user.id,
+    "gemini",
+    req.cookies["__Host-hb-access"],
+  );
+  const ai = resolveResumeAi(user.id, userCreds);
+  const apiKey = ai.apiKey;
+  if (apiKey && ai.mode === "profile") {
     try {
       const prompt = [
         "Extract structured career profile data from this resume.",
@@ -132,7 +142,7 @@ export default async function handler(
         parts.push({ text: cleanText });
       }
 
-      const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+      const model = ai.model;
       const aiResp = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
