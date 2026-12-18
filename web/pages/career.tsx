@@ -24,6 +24,8 @@ import type {
   DiscoveredJob,
   ResumeSnapshot,
 } from "@/lib/career";
+import { employerGuard } from "@/lib/dailyDiscovery";
+import type { QaItem } from "@/lib/career";
 import { boardEndpoint, mergeQuestions } from "@/lib/employerQuestions";
 import { toast } from "sonner";
 import { careerRequest, useCareer } from "@/lib/useCareer";
@@ -79,6 +81,7 @@ export default function CareerPage() {
   const reduced = useReducedMotion();
   const {
     userId,
+    employerBlocks,
     loading,
     isError,
     refetch,
@@ -105,10 +108,16 @@ export default function CareerPage() {
       .filter((id): id is string => Boolean(id)),
   );
 
+  const blocked = employerGuard(employerBlocks);
   async function queueDiscoveredJob(
     job: DiscoveredJob,
     prepared?: ResumeSnapshot,
+    cached?: QaItem[],
   ) {
+    if (blocked(job)) {
+      toast.error("Your employer blocklist prevents preparing this application.");
+      return;
+    }
     const { snapshot } = prepared
       ? { snapshot: prepared }
       : await tailorResume(
@@ -123,9 +132,21 @@ export default function CareerPage() {
     let answers = fillAnswers([], profile.qa_defaults);
     if (boardEndpoint(job.url)) {
       try {
-        const form = await careerRequest("questions", { url: job.url });
-        if (!form.ok) throw Error();
-        answers = mergeQuestions(answers, await form.json(), profile.links);
+        let fields = cached;
+        if (!fields) {
+          const form = await careerRequest("questions", { url: job.url });
+          if (!form.ok) throw Error();
+          fields = await form.json() as QaItem[];
+        }
+        if (blocked({...job, description: fields.map(f=>f.question).join(" ")})) {
+          toast.error("This form mentions an excluded employer.");
+          return;
+        }
+        answers = mergeQuestions(answers, fields, profile.links, [
+          ...profile.skills.flatMap(g => g.items),
+          ...profile.experiences.flatMap(e => e.tools),
+          ...profile.projects.flatMap(e => e.tools),
+        ]);
       } catch {
         toast.error("Couldn’t load employer questions. Check the original posting.");
       }
@@ -302,6 +323,8 @@ export default function CareerPage() {
         )
       ) : tab === "discover" ? (
         <DiscoverPanel
+          blocked={blocked}
+          protectedCount={employerBlocks.length}
           profile={profile}
           onSaveBoards={(boards) =>
             saveProfile.mutate({
@@ -344,6 +367,7 @@ export default function CareerPage() {
       <AnimatePresence>
         {selected && (
           <ApplicationDrawer
+            blocked={blocked}
             aiMode={aiMode}
             key={selected.id}
             app={selected}

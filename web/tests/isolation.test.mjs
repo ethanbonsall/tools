@@ -326,6 +326,7 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     assert.equal(await exchange(save),null);
     const context=await exchange();
     assert.equal(context.region,"us");
+    assert.deepEqual(context.employerBlocks,[]);
     assert.ok(!JSON.stringify(context).includes("Alice"));
     assert.equal(await exchange(),null);
     assert.equal(await exchange(save),true);
@@ -336,6 +337,8 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     await db.exec(`set request.jwt.claim.sub='${first}'`);
     assert.equal((await rows("select * from career_shortlists")).length,1);
     await assert.rejects(rows("delete from career_shortlists"),{code:"42501"});
+    await assert.rejects(rows("update career_discovery set employer_blocks='{}'"),{code:"42501"});
+    await assert.rejects(rows("update career_shortlists set review_forms='{}'"),{code:"42501"});
     assert.equal((await rows("update career_discovery set enabled=false returning enabled"))[0].enabled,false);
     await db.exec("reset role");
   });
@@ -353,6 +356,7 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     await db.exec("reset role;update career_discovery set daily_resumes=true;set role anon");
     const request=await exchange();
     assert.equal(request.profile.full_name,"Alice");
+    assert.deepEqual(request.employerBlocks,[]);
     assert.equal(request.profile.qa_defaults,undefined);
     assert.equal(await exchange(),null);
     const draft={externalId:"listed",description:"a".repeat(200),pdf:"JVBERi0x",snapshot:{mode:"posting"}};

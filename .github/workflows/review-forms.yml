@@ -1,0 +1,32 @@
+name: Prepare review forms
+on:
+  schedule:
+    - cron: '42 12 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/review-forms.yml'
+      - 'web/supabase/functions/review-forms/**'
+permissions:
+  id-token: write
+concurrency:
+  group: prepare-review-forms
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main' && github.repository == 'ethanbonsall/tools'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Trigger private review preparation
+        shell: bash
+        run: |
+          set -euo pipefail
+          jwt=$(curl -fsS --max-time 15 \
+            -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=homebase-review-forms" | jq -er .value)
+          echo "::add-mask::$jwt"
+          curl --fail --silent --show-error --max-time 80 --retry 1 \
+            --request POST --header "Authorization: Bearer $jwt" \
+            --output /dev/null https://tclvofuwnfrwbvfsqgly.supabase.co/functions/v1/review-forms

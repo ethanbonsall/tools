@@ -18,6 +18,7 @@ import s from "@/styles/career.module.css";
 
 export function ApplicationDrawer({
   app,
+  blocked,
   profile,
   saving,
   onClose,
@@ -27,6 +28,7 @@ export function ApplicationDrawer({
   aiMode,
 }: {
   app: CareerApplication;
+  blocked: (job: {company:string;role:string;url:string;description:string})=>boolean;
   profile: CareerProfile;
   saving: boolean;
   onClose: () => void;
@@ -47,6 +49,8 @@ export function ApplicationDrawer({
 
   const snapshot = draft.resume_snapshot;
   const answers = draft.qa_answers ?? [];
+  const restricted = blocked({company:draft.company, role:draft.role, url:draft.job_url, description:draft.job_description}) ||
+    (!!app.company && blocked({company:app.company, role:app.role, url:app.job_url, description:app.job_description}));
   const invalid = screening.some(field =>
     invalidNumber(field, answers.find(q => q.id === field.id)?.answer ?? ""));
   const review = !draft.id && !!draft.external_job_id;
@@ -121,7 +125,7 @@ export function ApplicationDrawer({
       drawer
       close={onClose}
       actions={
-        draft.job_url ? (
+        draft.job_url && !restricted ? (
           <a
             href={draft.job_url}
             target="_blank"
@@ -135,6 +139,7 @@ export function ApplicationDrawer({
       }
     >
       <div className={s.drawerBody}>
+        {restricted && draft.company && <strong role="alert">Employer protection is on. Application preparation and posting links are disabled for this record.</strong>}
         {review && <small className={s.note}>Review the résumé and answers below. Marking this draft ready only updates your private pipeline. Submit through the employer’s site.</small>}
         <div className={s.formGrid}>
           <label className={s.field}>
@@ -249,7 +254,7 @@ export function ApplicationDrawer({
                   <button
                     type="button"
                     className="hb-secondary"
-                    disabled={exporting}
+                    disabled={restricted || exporting}
                     onClick={exportPdf}
                   >
                     <Download size={15} />
@@ -261,7 +266,7 @@ export function ApplicationDrawer({
                 type="button"
                 className="hb-primary"
                 disabled={
-                  tailoring || !draft.role.trim() || !draft.company.trim()
+                  restricted || tailoring || !draft.role.trim() || !draft.company.trim()
                 }
                 onClick={runTailor}
               >
@@ -399,7 +404,7 @@ export function ApplicationDrawer({
         <section className={s.drawerSection}>
           <div className={s.sectionTitleRow}>
             <strong>Screening answers</strong>
-            {profile.qa_defaults.length > 0 && (
+            {!restricted && profile.qa_defaults.length > 0 && (
               <button
                 type="button"
                 className="hb-secondary"
@@ -440,7 +445,8 @@ export function ApplicationDrawer({
               </select> : <textarea rows={3} value={answer.answer} onChange={e => update(e.target.value)} />}
             </label>;
           })}
-          {review && <small className={s.note}>Check the employer’s form for additional questions, disclosures and signatures before submitting.</small>}
+          {restricted && draft.company && <strong role="alert">Employer protection is on. Application preparation and posting links are disabled for this record.</strong>}
+        {review && <small className={s.note}>Check the employer’s form for additional questions, disclosures and signatures before submitting.</small>}
         </section>
         <section className={s.drawerSection}>
           <label className={s.field}>
@@ -483,7 +489,7 @@ export function ApplicationDrawer({
               <button
                 type="button"
                 className="hb-secondary"
-                disabled={invalid || saving || !draft.company.trim() || !draft.role.trim()}
+                disabled={restricted || invalid || saving || !draft.company.trim() || !draft.role.trim()}
                 onClick={async () => {
                   await onSave(transitionStatus(draft, "Ready"));
                   onClose();
@@ -495,7 +501,7 @@ export function ApplicationDrawer({
             <button
               type="button"
               className="hb-primary"
-              disabled={invalid || saving || !draft.company.trim() || !draft.role.trim()}
+              disabled={restricted || invalid || saving || !draft.company.trim() || !draft.role.trim()}
               onClick={async () => {
                 await onSave(draft);
                 onClose();

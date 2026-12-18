@@ -29,3 +29,15 @@ test("repo feed ignores closed, invisible and undated jobs, uses original public
  const jobs=parseRepo([row,{...row,active:false},{...row,is_visible:false},{...row,date_posted:undefined,date_updated:now/1000}],"Simplify",now-DAY);
  assert.equal(shortlist(jobs,prefs).length,1);
 });
+
+import {employerGuard} from "../lib/dailyDiscovery.ts";
+test("account-specific blocks apply to subsidiaries, URLs, and descriptions before ranking",()=>{
+ const employerBlocks=["Example Partners","Sample Brokerage","XYZ"];
+ const blocked=employerGuard(employerBlocks);
+ for (const patch of [{company:"Example-Partners LLC"},{url:"https://jobs.lever.co/samplebrokerage/1"},{company:"Confidential"},{description:"A subsidiary of XYZ."}]) {
+  assert.equal(blocked(job(1,patch)),true);
+  assert.equal(shortlist([job(1,patch)],{...prefs,employerBlocks}).length,0);
+ }
+ assert.equal(blocked(job(1)),false);
+ assert.equal(employerGuard([])(job(1,{company:"Example Partners"})),false);
+});

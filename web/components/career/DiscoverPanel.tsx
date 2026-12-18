@@ -10,6 +10,7 @@ import {
   type CareerProfile,
   type DiscoveredJob,
   type ResumeSnapshot,
+  type QaItem,
 } from "@/lib/career";
 import s from "@/styles/career.module.css";
 
@@ -18,6 +19,8 @@ export function DiscoverPanel({
   onSaveBoards,
   onDiscover,
   onQueueJob,
+  blocked,
+  protectedCount,
   existingExternalIds,
 }: {
   profile: CareerProfile;
@@ -26,7 +29,9 @@ export function DiscoverPanel({
     boards: BoardSource[],
     profile: CareerProfile,
   ) => Promise<{ jobs: DiscoveredJob[]; errors: string[] }>;
-  onQueueJob: (job: DiscoveredJob, prepared?: ResumeSnapshot) => Promise<void>;
+  blocked: (job: DiscoveredJob) => boolean;
+  protectedCount: number;
+  onQueueJob: (job: DiscoveredJob, prepared?: ResumeSnapshot, cached?: QaItem[]) => Promise<void>;
   existingExternalIds: Set<string>;
 }) {
   const [kind, setKind] = useState<BoardSource["kind"]>("greenhouse");
@@ -79,7 +84,7 @@ export function DiscoverPanel({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("career_shortlists")
-        .select("created_at,sources,jobs")
+        .select("created_at,sources,jobs,review_forms")
         .eq("user_id", owner)
         .eq("run_day", selected)
         .single();
@@ -87,6 +92,7 @@ export function DiscoverPanel({
       return data as {
         created_at: string;
         sources: number;
+        review_forms: Record<string, QaItem[]>;
         jobs: DiscoveredJob[];
       };
     },
@@ -150,9 +156,8 @@ export function DiscoverPanel({
   const queue = useMutation({
     mutationFn: (job: DiscoveredJob) => {
       const draft = prepared(job);
-      return draft
-        ? onQueueJob({ ...job, description: draft.description }, draft.snapshot)
-        : onQueueJob(job);
+      const form = manual.data ? undefined : daily.data?.review_forms[job.url];
+      return onQueueJob(draft ? { ...job, description: draft.description } : job, draft?.snapshot, form);
     },
     onError: () => toast.error("Couldn’t prepare the application draft."),
   });
@@ -183,7 +188,11 @@ export function DiscoverPanel({
     onError: () =>
       toast.error("Couldn’t download this résumé. Please try again."),
   });
-  const jobs = manual.data?.jobs ?? daily.data?.jobs ?? [];
+  const jobs = (manual.data?.jobs ?? daily.data?.jobs ?? []).filter(job => {
+    const form = !manual.data && daily.data?.review_forms[job.url];
+    return !blocked({...job, description: [job.description, prepared(job)?.description,
+      form ? form.map(q=>q.question).join(" ") : ""].join(" ")});
+  });
   const errors = manual.data?.errors ?? config.data?.last_errors ?? [];
   const loading = manual.isPending;
   const searched = !!manual.data || !!daily.data;
@@ -231,6 +240,7 @@ export function DiscoverPanel({
               {config.data.enabled ? "Every morning at 7 AM Eastern" : "Paused"}{" "}
               · Last 24 hours
             </small>
+            {protectedCount > 0 && <small className={s.note}>Employer protection on · {protectedCount.toLocaleString()} private names and aliases</small>}
             <div className={s.checkboxBlock}>
               <label className={s.checkboxRow}>
                 <input
@@ -507,6 +517,9 @@ export function DiscoverPanel({
                   )}
                   {job.description && (
                     <p className={s.jobSnippet}>{job.description}</p>
+                  )}
+                  {!manual.data && daily.data?.review_forms[job.url] && (
+                    <small className={s.note}>Form ready for review · {daily.data.review_forms[job.url].length} questions</small>
                   )}
                   {draft && (
                     <div className={s.jobActions}>

@@ -55,6 +55,17 @@ export function useCareer() {
   const profileKey = ["career", userId, "profile"];
   const appsKey = ["career", userId, "applications"];
 
+  const guard = useQuery({
+    queryKey: ["career", userId, "employer-blocks"],
+    enabled: !!userId,
+    refetchOnMount: "always",
+    queryFn: async () => {
+      const { data, error } = await supabase.from("career_discovery")
+        .select("employer_blocks").eq("user_id",userId!).maybeSingle();
+      if (error) throw error;
+      return (data?.employer_blocks ?? []) as string[];
+    },
+  });
   const resumeAI = useQuery<"posting" | "off" | "profile">({
     queryKey: ["career", userId, "resume-ai"],
     enabled: !!userId,
@@ -318,7 +329,7 @@ export function useCareer() {
     boards: BoardSource[],
     profile: CareerProfile,
   ): Promise<{ jobs: DiscoveredJob[]; errors: string[] }> {
-    const resp = await careerRequest("discover", { boards, profile });
+    const resp = await careerRequest("discover", { boards, profile, employerBlocks: guard.data });
     if (!resp.ok) throw new Error("Discovery failed");
     return (await resp.json()) as { jobs: DiscoveredJob[]; errors: string[] };
   }
@@ -371,9 +382,11 @@ export function useCareer() {
   return {
     userId,
     aiMode: resumeAI.data ?? "off",
-    loading: authLoading || profileQuery.isPending || appsQuery.isPending,
-    isError: profileQuery.isLoadingError || appsQuery.isLoadingError,
+    employerBlocks: guard.data ?? [],
+    loading: guard.isPending || authLoading || profileQuery.isPending || appsQuery.isPending,
+    isError: guard.isError || profileQuery.isLoadingError || appsQuery.isLoadingError,
     refetch: () => {
+      void guard.refetch();
       void profileQuery.refetch();
       void appsQuery.refetch();
     },

@@ -121,3 +121,63 @@ test("public form lookup only uses Greenhouse paths and drops tracking, credenti
   assert.equal(answers[1].answer, "");
   assert.equal(answers[1].required, true);
 });
+
+import { leverQuestions, suggestedAnswer } from "../lib/employerQuestions.ts";
+test("Lever allows only public forms, skips demographics, never guesses authorization", () => {
+  const url = "https://jobs.lever.co/demo/12345678-1234-1234-1234-123456789abc";
+  assert.equal(boardEndpoint(url + "?src=a"), url + "/apply");
+  assert.equal(boardEndpoint(url.replace(".co/", ".co.attacker.org/")), null);
+  const fields = ["Why this role?", "I identify my ethnicity as"].map(
+    (text, i) => ({ text, id: String(i), type: "textarea", required: true }),
+  );
+  const html =
+    '<input name="resume"><input name="email"><input name="urls[GitHub]"><input type="hidden" value="' +
+    JSON.stringify({ fields }).replaceAll('"', "&quot;") +
+    '" name="cards[1][baseTemplate]">';
+  const questions = leverQuestions(html);
+  assert.deepEqual(
+    questions.map((q) => q.question),
+    ["Why this role?", "GitHub URL"],
+  );
+  assert.equal(
+    mergeQuestions([], questions, [{ url: "https://github.com/test" }])[1]
+      .answer,
+    "https://github.com/test",
+  );
+  const q = {
+    question:
+      "Are you legally authorized to work in the United States without current or future sponsorship?",
+    choices: ["Yes", "No"],
+  };
+  const incomplete = setAnswer(setAnswer([], authorized, "Yes"), now, "No");
+  assert.equal(suggestedAnswer(q, incomplete, []), "");
+  assert.equal(
+    suggestedAnswer(q, setAnswer(incomplete, future, "No"), []),
+    "Yes",
+  );
+  assert.equal(
+    suggestedAnswer(q, setAnswer(incomplete, future, "Yes"), []),
+    "No",
+  );
+  assert.equal(
+    suggestedAnswer(
+      { ...q, question: q.question + " Also certify citizenship" },
+      incomplete,
+      [],
+    ),
+    "",
+  );
+  assert.equal(
+    suggestedAnswer(
+      {
+        question: "Which of the following technologies have you used?",
+        multiple: true,
+        choices: ["SQL", "Java", "JavaScript"],
+      },
+      [],
+      [],
+      ["JavaScript", "SQL"],
+    ),
+    "SQL\nJavaScript",
+  );
+});

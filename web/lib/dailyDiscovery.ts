@@ -2,6 +2,7 @@ import type { Listing } from "./jobFeeds";
 import type { DiscoveredJob, TargetingPrefs } from "./career";
 
 export type DiscoveryInput = {
+  employerBlocks?: string[];
   region: "us" | "local_remote" | "local";
   focus: "both" | "data" | "software";
   targeting: TargetingPrefs;
@@ -84,6 +85,7 @@ export function shortlist(
         .filter((s) => typeof s === "string" && s.length > 1),
     ),
   ];
+  const blocked = employerGuard(input.employerBlocks ?? []);
   const candidates: DiscoveredJob[] = [];
   for (const j of listings) {
     const { role, company, location, description } = j;
@@ -103,6 +105,7 @@ export function shortlist(
     const url = link(j.url);
     if (
       !url ||
+      blocked(j) ||
       url.length > 2048 ||
       senior.test(role) ||
       doctorate.test(description) ||
@@ -236,4 +239,57 @@ export function shortlist(
     )
     .filter((j) => !duplicate(j))
     .slice(0, 10);
+}
+
+// Keep restricted employer names in the owner's database, never in the public bundle.
+export function employerGuard(blocks: string[]) {
+  const norm = (text: string) =>
+    text
+      .normalize("NFKD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
+  const keys = [...new Set(blocks.map(norm).filter(Boolean))].map((key) => ({
+    key: " " + key + " ",
+    compact: key.replaceAll(" ", ""),
+  }));
+  return (job: {
+    company: string;
+    role?: string;
+    url?: string;
+    description?: string;
+  }) => {
+    if (!keys.length) return false;
+    const company = norm(job.company || "");
+    if (
+      !company ||
+      /^(confidential|unknown|undisclosed|private company|stealth)( |$)/.test(
+        company,
+      )
+    )
+      return true;
+    let url = job.url || "";
+    try {
+      url = decodeURIComponent(url);
+    } catch {
+      return true;
+    }
+    const identity = norm(company + " " + url);
+    const companyId = company.replaceAll(" ", "");
+    const words =
+      " " +
+      identity +
+      " " +
+      norm((job.role || "") + " " + (job.description || "")) +
+      " ";
+    const flat = identity.replaceAll(" ", "");
+    return keys.some(
+      ({ key, compact }) =>
+        words.includes(key) ||
+        (compact.length >= 5 &&
+          (flat.includes(compact) || companyId.startsWith(compact))) ||
+        (compact.length >= 3 && companyId === compact),
+    );
+  };
 }
