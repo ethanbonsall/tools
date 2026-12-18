@@ -3,6 +3,7 @@ import type { DiscoveredJob, TargetingPrefs } from "./career";
 
 export type DiscoveryInput = {
   employerBlocks?: string[];
+  manualKeys?: string[];
   region: "us" | "local_remote" | "local";
   focus: "both" | "data" | "software";
   targeting: TargetingPrefs;
@@ -86,6 +87,7 @@ export function shortlist(
     ),
   ];
   const blocked = employerGuard(input.employerBlocks ?? []);
+  const manual = manualGuard(input.manualKeys ?? []);
   const candidates: DiscoveredJob[] = [];
   for (const j of listings) {
     const { role, company, location, description } = j;
@@ -106,6 +108,7 @@ export function shortlist(
     if (
       !url ||
       blocked(j) ||
+      manual(j) ||
       url.length > 2048 ||
       senior.test(role) ||
       doctorate.test(description) ||
@@ -292,4 +295,18 @@ export function employerGuard(blocks: string[]) {
         (compact.length >= 3 && companyId === compact),
     );
   };
+}
+
+export function newsKey(company: string, role: string) {
+  return (company + "|" + role)
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^a-z0-9|]/g, "");
+}
+
+export function manualGuard(keys: string[]) {
+  const seen = new Set(keys);
+  return (j: { company: string; role: string; externalId?: string | null }) =>
+    seen.has(newsKey(j.company, j.role)) ||
+    seen.has(j.externalId?.split(":").pop() ?? "");
 }

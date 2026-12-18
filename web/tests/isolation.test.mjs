@@ -299,6 +299,18 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     assert.equal(await send([]),false);
     await db.exec("reset role");
   });
+  await t.test("newsletter jobs are owner-only and enforce the score threshold",async()=>{
+    await db.exec(`reset role;insert into career_swelist values('${first}','${first}',current_date,'{manual}','{"score":60}');`);
+    await assert.rejects(rows(`insert into career_swelist values('${first}','${second}',current_date,'{manual}','{"score":59}')`));
+    await db.exec(`set role authenticated;set request.jwt.claim.sub='${second}'`);
+    assert.deepEqual(await rows("select * from career_swelist"),[]);
+    await db.exec(`set request.jwt.claim.sub='${first}'`);
+    assert.equal((await rows("select * from career_swelist")).length,1);
+    await assert.rejects(rows("delete from career_swelist"),{code:"42501"});
+    await db.exec("set role anon");
+    await assert.rejects(rows("select * from career_swelist"),{code:"42501"});
+    await db.exec("reset role");
+  });
   await t.test("daily discovery is owner-only, tickets expire and successful runs cannot replay",async()=>{
     let key="a".repeat(72);
     await db.exec(`reset role;
@@ -326,6 +338,7 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     assert.equal(await exchange(save),null);
     const context=await exchange();
     assert.equal(context.region,"us");
+    assert.ok(context.manualKeys.includes("manual"));
     assert.deepEqual(context.employerBlocks,[]);
     assert.ok(!JSON.stringify(context).includes("Alice"));
     assert.equal(await exchange(),null);

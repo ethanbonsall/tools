@@ -1,4 +1,4 @@
-import { employerGuard } from "./dailyDiscovery";
+import { employerGuard, manualGuard } from "./dailyDiscovery";
 import {
   buildTailoredResume,
   normalizeProfile,
@@ -13,6 +13,7 @@ import { jobText } from "./postingText";
 export type ResumeRequest = {
   kind: "resumes";
   employerBlocks: string[];
+  manualKeys?: string[];
   profile: CareerProfile;
   jobs: DiscoveredJob[];
 };
@@ -96,7 +97,10 @@ export async function dailyResumes(input: ResumeRequest) {
   const profile = normalizeProfile(input.profile);
   const key = resumeKey(profile.user_id);
   const blocked = employerGuard(input.employerBlocks);
-  const jobs = input.jobs.filter((job) => !blocked(job)).slice(0, 10);
+  const manual = manualGuard(input.manualKeys ?? []);
+  const jobs = input.jobs
+    .filter((job) => !blocked(job) && !manual(job))
+    .slice(0, 10);
   const descriptions = await Promise.all(
     jobs.map(async (job) => {
       const description = await jobText(job).catch(() => "");

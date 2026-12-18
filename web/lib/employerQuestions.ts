@@ -197,12 +197,12 @@ export function suggestedAnswer(
     .map((l) => l.url)
     .filter((url) => /^https?:\/\/[^@\s]+$/i.test(url));
   const github = urls.find((u) =>
-    /^https:\/\/(www\.)?github\.com\/[\w-]+\/?$/i.test(u),
+    /^https?:\/\/(www\.)?github\.com\/[\w-]+\/?$/i.test(u),
   );
   if (!q.choices) {
     if (/^linkedin (profile|url|profile url)$/.test(label))
       return (
-        urls.find((u) => /^https:\/\/(www\.)?linkedin\.com\/in\//i.test(u)) ??
+        urls.find((u) => /^https?:\/\/(www\.)?linkedin\.com\/in\//i.test(u)) ??
         ""
       );
     if (

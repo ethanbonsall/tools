@@ -9,6 +9,7 @@ import {
   FileUp,
   FileUser,
   Mail,
+  Newspaper,
 } from "lucide-react";
 import { GmailPanel } from "@/components/career/GmailPanel";
 import { AnalyticsPanel } from "@/components/career/AnalyticsPanel";
@@ -24,19 +25,23 @@ import type {
   DiscoveredJob,
   ResumeSnapshot,
 } from "@/lib/career";
-import { employerGuard } from "@/lib/dailyDiscovery";
+import { SweList, type InboxRow } from "@/components/career/SweList";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/lib/supabaseClient";
+import { employerGuard, manualGuard } from "@/lib/dailyDiscovery";
 import type { QaItem } from "@/lib/career";
 import { boardEndpoint, mergeQuestions } from "@/lib/employerQuestions";
 import { toast } from "sonner";
 import { careerRequest, useCareer } from "@/lib/useCareer";
 import s from "@/styles/career.module.css";
 
-type CareerTab = "gmail" | "pipeline" | "discover" | "analytics" | "bank";
+type CareerTab = "swelist" | "gmail" | "pipeline" | "discover" | "analytics" | "bank";
 
 const TABS: { id: CareerTab; label: string; icon: typeof BriefcaseBusiness }[] =
   [
     { id: "pipeline", label: "Pipeline", icon: BriefcaseBusiness },
     { id: "discover", label: "Discover", icon: Compass },
+    { id: "swelist", label: "SWE List", icon: Newspaper },
     { id: "analytics", label: "Analytics", icon: BarChart3 },
     { id: "gmail", label: "Gmail", icon: Mail },
     { id: "bank", label: "Experience Bank", icon: FileUser },
@@ -108,12 +113,34 @@ export default function CareerPage() {
       .filter((id): id is string => Boolean(id)),
   );
 
+  const inbox = useQuery({
+    queryKey:["career",userId,"swelist"],
+    enabled:!!userId,
+    refetchInterval:60000,
+    queryFn:async()=>{
+      const since=new Date(Date.now()-45*86400000).toISOString().slice(0,10);
+      const result: InboxRow[]=[];
+      for(let start=0;;start+=500){
+        const {data,error}=await supabase.from("career_swelist")
+          .select("listing_id,received,manual_keys,details").eq("user_id",userId!)
+          .gte("received",since).order("received",{ascending:false}).order("listing_id").range(start,start+499);
+        if(error)throw error;
+        result.push(...data as InboxRow[]);
+        if(data.length<500)return result;
+      }
+    }
+  });
   const blocked = employerGuard(employerBlocks);
+  const manual=manualGuard((inbox.data??[]).flatMap(r=>[...r.manual_keys,r.listing_id]));
   async function queueDiscoveredJob(
     job: DiscoveredJob,
     prepared?: ResumeSnapshot,
     cached?: QaItem[],
   ) {
+    if (!inbox.data || inbox.isError || manual(job)) {
+      toast.error("Check SWE List before preparing this job.");
+      return;
+    }
     if (blocked(job)) {
       toast.error("Your employer blocklist prevents preparing this application.");
       return;
@@ -321,9 +348,15 @@ export default function CareerPage() {
             </button>
           </div>
         )
+      ) : (tab==="discover" || tab==="swelist") && inbox.isError ? (
+        <button className="hb-secondary" onClick={()=>inbox.refetch()}>Retry loading SWE List</button>
+      ) : (tab==="discover" || tab==="swelist") && !inbox.data ? (
+        <Skeleton className="h-64" />
+      ) : tab==="swelist" ? (
+        <SweList rows={inbox.data??[]} blocked={blocked}/>
       ) : tab === "discover" ? (
         <DiscoverPanel
-          blocked={blocked}
+          blocked={job=>blocked(job)||manual(job)}
           protectedCount={employerBlocks.length}
           profile={profile}
           onSaveBoards={(boards) =>

@@ -1,6 +1,6 @@
 // A signed Actions job can trigger a refresh. The runner receives no account data.
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.3";
-import { employerGuard } from "../../../lib/dailyDiscovery.ts";
+import { employerGuard, manualGuard } from "../../../lib/dailyDiscovery.ts";
 import { boardEndpoint, readForm } from "../../../lib/employerQuestions.ts";
 
 const issuer = "https://token.actions.githubusercontent.com";
@@ -64,12 +64,22 @@ Deno.serve(async (request) => {
     let failed = false;
     for (const row of rows) {
       const blocked = employerGuard(row.career_discovery.employer_blocks);
+      const manualRows = await rest(
+        "career_swelist?select=manual_keys,listing_id&user_id=eq." +
+          encodeURIComponent(row.user_id) +
+          "&received=gte." +
+          new Date(Date.now() - 45 * 86400000).toISOString().slice(0, 10),
+      );
+      const manual = manualGuard(
+        manualRows.flatMap((item) => [item.listing_id, ...item.manual_keys]),
+      );
       const forms = { ...row.review_forms };
       let changed = false;
       await Promise.all(
         row.jobs.slice(0, 10).map(async (job) => {
           if (
             blocked(job) ||
+            manual(job) ||
             !boardEndpoint(job.url) ||
             Object.hasOwn(forms, job.url)
           )
