@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/tools/Skeleton";
 import {
   indexFoods,
   searchFoods,
+  searchSavedFoods,
   portionLabel,
   portionsFor,
   type Food,
@@ -41,6 +42,7 @@ function servingSummary({ food, portion, quantity }: Serving) {
 export function FoodPicker({
   foods,
   recent,
+  saved = recent,
   add,
   reuse,
   loading,
@@ -48,6 +50,7 @@ export function FoodPicker({
 }: {
   foods: Food[];
   recent: Recent[];
+  saved?: Recent[];
   add: (s: Serving) => void;
   reuse: (r: Recent) => void;
   loading: boolean;
@@ -114,6 +117,11 @@ export function FoodPicker({
     queryFn: ({ signal }) => lookupBrands({ query: text }, signal),
   });
 
+  const savedMatches = useMemo(() => {
+    if (brandsOnly) return [];
+    const customOnly = saved.filter((r) => "manual" in r);
+    return searchSavedFoods(customOnly, text);
+  }, [saved, text, brandsOnly]);
   const generic = useMemo(
     () => (brandsOnly ? [] : searchFoods(index, text)),
     [index, text, brandsOnly],
@@ -122,6 +130,7 @@ export function FoodPicker({
     text.length >= 3 && !brands.data && (!ready || brands.isPending);
   const products = brands.data ?? [];
   const results = [...generic.slice(0, 3), ...products, ...generic.slice(3)];
+  const hasAnyMatches = savedMatches.length > 0 || results.length > 0;
 
   function closeAfterPick() {
     setQuery("");
@@ -168,7 +177,8 @@ export function FoodPicker({
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
-              if (results.length) selectFood(results[0]);
+              if (savedMatches.length) selectRecent(savedMatches[0]);
+              else if (results.length) selectFood(results[0]);
             }
           }}
         />
@@ -200,8 +210,33 @@ export function FoodPicker({
 
           <div className={s.floatingList}>
             {text.length >= 2 ? (
-              results.length > 0 ? (
+              hasAnyMatches ? (
                 <div className={s.results}>
+                  {savedMatches.map((r) => {
+                    const cal = "manual" in r ? r.manual?.calories : null;
+                    const pro = "manual" in r ? r.manual?.protein : null;
+                    const sub = [
+                      "Your food",
+                      cal != null ? cal + " kcal" : null,
+                      pro != null ? pro + "g P" : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
+                    return (
+                      <button
+                        key={r.key}
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => selectRecent(r)}
+                      >
+                        <span>
+                          {r.name}
+                          <small>{sub}</small>
+                        </span>
+                        <Plus />
+                      </button>
+                    );
+                  })}
                   {results.map((f) => (
                     <button
                       key={f.id}

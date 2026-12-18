@@ -105,10 +105,11 @@ export function FoodFields({
 }) {
   const { catalog, foods, loading, failed } = useFoodData(meal, history);
 
-  const recent = useMemo(
-    () => (loading ? [] : recentFoods(history, foods)),
+  const savedFoods = useMemo(
+    () => (loading ? [] : recentFoods(history, foods, Infinity)),
     [history, foods, loading],
   );
+  const recent = useMemo(() => savedFoods.slice(0, 10), [savedFoods]);
 
   const existingItems = useMemo(
     () => parseMealItems(meal, foods),
@@ -349,6 +350,7 @@ export function FoodFields({
             <FoodPicker
               foods={catalog.data ?? empty}
               recent={recent}
+              saved={savedFoods}
               loading={loading}
               failed={failed}
               add={addServing}

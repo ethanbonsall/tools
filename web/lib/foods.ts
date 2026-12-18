@@ -331,7 +331,11 @@ export type Recent = { key: string; name: string } & (
   | { serving: Serving }
   | { manual: Pick<Meal, "calories" | "protein" | "carbs" | "fat"> | null }
 );
-export function recentFoods(history: Meal[], foods: Food[]) {
+export function recentFoods(
+  history: Meal[],
+  foods: Food[],
+  limit = 10,
+) {
   const seen = new Set<string>();
   const recent: Recent[] = [];
   for (const meal of history) {
@@ -369,8 +373,37 @@ export function recentFoods(history: Meal[], foods: Food[]) {
                   : null,
             },
       );
-      if (recent.length === 10) return recent;
+      if (recent.length === limit) return recent;
     }
   }
   return recent;
+}
+
+export function searchSavedFoods(saved: Recent[], query: string): Recent[] {
+  const text = normalize(query);
+  if (text.length < 2) return [];
+  const terms = text.split(" ").map(stem);
+  return saved
+    .flatMap((item, order) => {
+      const words = normalize(item.name).split(" ").map(stem);
+      let rank = 0;
+      for (const term of terms) {
+        const i = words.findIndex((w) => w.startsWith(term));
+        if (i < 0) return [];
+        rank += i + (words[i] === term ? 0 : 3);
+      }
+      return [
+        {
+          item,
+          score:
+            rank * 10 +
+            (words[0] === terms[0] ? 0 : 24) +
+            ("manual" in item ? -5 : 0) +
+            order * 0.01,
+        },
+      ];
+    })
+    .sort((a, b) => a.score - b.score)
+    .slice(0, 8)
+    .map((r) => r.item);
 }

@@ -13,6 +13,7 @@ import {
   recentFoods,
   rounded,
   searchFoods,
+  searchSavedFoods,
   serializeMealItems,
   totals,
 } from "../lib/foods.ts";
@@ -93,4 +94,26 @@ test("multi-item meals serialize and parse individual catalog and manual item nu
   const recent = recentFoods([{ ...saved, id: 9, daily_log_id: 1, meal_type: "breakfast", energy: null }], foods);
   const manualRecent = recent.find((r) => r.name === "Protein coffee");
   assert.equal(manualRecent && "manual" in manualRecent && manualRecent.manual?.calories, 140);
+});
+
+test("user-added manual foods beyond 10 recent entries remain searchable", () => {
+  const meals = Array.from({ length: 12 }, (_, i) => ({
+    id: 12 - i,
+    daily_log_id: 1,
+    meal_type: "lunch",
+    description: i === 11 ? "Chalupa Supreme [M 360|13|31|21]" : `Meal ${i} [M 200|10|20|5]`,
+    calories: i === 11 ? 360 : 200,
+    protein: i === 11 ? 13 : 10,
+    carbs: i === 11 ? 31 : 20,
+    fat: i === 11 ? 21 : 5,
+    energy: null,
+  }));
+  assert.equal(recentFoods(meals, foods).some((r) => r.name === "Chalupa Supreme"), false);
+  const all = recentFoods(meals, foods, Infinity);
+  const matches = searchSavedFoods(all, "chalupa");
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].name, "Chalupa Supreme");
+  assert.equal("manual" in matches[0] && matches[0].manual?.calories, 360);
+  assert.equal(searchSavedFoods(all, "supreme").length, 1);
+  assert.equal(searchSavedFoods(all, "c").length, 0);
 });
