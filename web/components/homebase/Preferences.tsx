@@ -1,40 +1,48 @@
 import { TodoMark } from "@/components/homebase/TodoMark";
-import { Moon, Sun, PanelsTopLeft, Layers, Pin, PinOff } from "lucide-react";
+import { Monitor, Moon, Sun, PanelsTopLeft, Layers, Pin, PinOff } from "lucide-react";
 import { useWorkspace, sections } from "@/lib/workspace";
 import { useAppearance } from "@/context/themecontext";
-import { APPEARANCE_PRESETS, isLightAppearance } from "@/lib/appearance";
+import { APPEARANCE_PRESETS, type ThemeMode } from "@/lib/appearance";
 
 export function StyleControls() {
-  const { style, update, ai } = useWorkspace();
+  const { update, ai } = useWorkspace();
   const { appearance, setAppearance } = useAppearance();
-  const light = isLightAppearance(appearance);
+  const modeOptions: { id: ThemeMode; label: string; icon: typeof Monitor }[] = [
+    { id: "system", label: "System", icon: Monitor },
+    { id: "dark", label: "Dark", icon: Moon },
+    { id: "light", label: "Light", icon: Sun },
+  ];
   return (
     <div className="hb-preferences">
       <h3>Color mode</h3>
       <div className="hb-choice">
-        {APPEARANCE_PRESETS.map((p) => {
-          const Icon = p.id === "dark" ? Moon : Sun;
-          return (
-            <button
-              key={p.id}
-              aria-pressed={light === (p.id === "light")}
-              onClick={() => setAppearance(p.colors)}
-            >
-              <Icon />
-              {p.label}
-            </button>
-          );
-        })}
+        {modeOptions.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            aria-pressed={appearance.mode === id}
+            onClick={() => {
+              if (id === "system") {
+                setAppearance({ mode: "system" });
+              } else {
+                const preset = APPEARANCE_PRESETS.find((p) => p.id === id)!;
+                setAppearance({ ...preset.colors, mode: id });
+              }
+            }}
+          >
+            <Icon />
+            {label}
+          </button>
+        ))}
       </div>
       <h3>Surface style</h3>
       <div className="hb-choice">
-        {(["minimal", "glass"] as const).map((s) => {
+        {(["glass", "minimal"] as const).map((s) => {
           const Icon = s === "minimal" ? PanelsTopLeft : Layers;
           return (
             <button
               key={s}
-              aria-pressed={style === s}
-              onClick={() => update({ style: s })}
+              aria-pressed={appearance.style === s}
+              onClick={() => setAppearance({ style: s })}
             >
               <Icon />
               {s === "minimal" ? "Minimalist" : "Soft glass"}

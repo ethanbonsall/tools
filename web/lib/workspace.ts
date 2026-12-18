@@ -40,7 +40,7 @@ const defaults: Preferences = {
   hidden: [],
   pins: ["todo", "calendar", "finances"],
   collapsed: false,
-  style: "minimal",
+  style: "glass",
   ai: false,
 };
 

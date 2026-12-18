@@ -11,7 +11,7 @@ import { ArrowLeft, LogOut, Trash2 } from "lucide-react";
 import { ProfileSkeleton } from "@/components/tools/Skeleton";
 import { signOut, useRequireAuth } from "@/lib/auth";
 import { useAppearance } from "@/context/themecontext";
-import { DEFAULT_APPEARANCE } from "@/lib/appearance";
+import { DEFAULT_APPEARANCE, isLightAppearance } from "@/lib/appearance";
 import { useProfile } from "@/lib/userCache";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -297,7 +297,14 @@ export default function ProfilePage() {
               <input
                 type="color"
                 value={appearance.background}
-                onChange={(e) => setAppearance({ background: e.target.value })}
+                onChange={(e) =>
+                  setAppearance({
+                    background: e.target.value,
+                    mode: isLightAppearance({ background: e.target.value })
+                      ? "light"
+                      : "dark",
+                  })
+                }
                 className="h-12 w-12 cursor-pointer rounded-full border border-line bg-transparent p-0.5"
               />
             </label>
@@ -308,7 +315,12 @@ export default function ProfilePage() {
               <input
                 type="color"
                 value={appearance.accent}
-                onChange={(e) => setAppearance({ accent: e.target.value })}
+                onChange={(e) =>
+                  setAppearance({
+                    accent: e.target.value,
+                    mode: isLightAppearance(appearance) ? "light" : "dark",
+                  })
+                }
                 className="h-12 w-12 cursor-pointer rounded-full border border-line bg-transparent p-0.5"
               />
             </label>
@@ -319,7 +331,12 @@ export default function ProfilePage() {
               <input
                 type="color"
                 value={appearance.text}
-                onChange={(e) => setAppearance({ text: e.target.value })}
+                onChange={(e) =>
+                  setAppearance({
+                    text: e.target.value,
+                    mode: isLightAppearance(appearance) ? "light" : "dark",
+                  })
+                }
                 className="h-12 w-12 cursor-pointer rounded-full border border-line bg-transparent p-0.5"
               />
             </label>
@@ -330,7 +347,12 @@ export default function ProfilePage() {
               <input
                 type="color"
                 value={appearance.boxes}
-                onChange={(e) => setAppearance({ boxes: e.target.value })}
+                onChange={(e) =>
+                  setAppearance({
+                    boxes: e.target.value,
+                    mode: isLightAppearance(appearance) ? "light" : "dark",
+                  })
+                }
                 className="h-12 w-12 cursor-pointer rounded-full border border-line bg-transparent p-0.5"
               />
             </label>

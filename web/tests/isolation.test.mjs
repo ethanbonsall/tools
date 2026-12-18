@@ -113,6 +113,20 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     await db.exec("reset role");
   });
 
+  await t.test("user theme_mode and surface_style default to system/glass and enforce constraints", async () => {
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${first}'`);
+    await rows(`insert into users(user_id) values ('${first}') on conflict (user_id) do nothing`);
+    assert.deepEqual(await rows(`select theme_mode, surface_style from users where user_id='${first}'`), [
+      { theme_mode: "system", surface_style: "glass" },
+    ]);
+    await rows(`update users set theme_mode='light', surface_style='minimal' where user_id='${first}'`);
+    await assert.rejects(rows(`update users set theme_mode='invalid' where user_id='${first}'`), { code: "23514" });
+    await assert.rejects(rows(`update users set surface_style='invalid' where user_id='${first}'`), { code: "23514" });
+    await db.exec(`set request.jwt.claim.sub = '${second}'`);
+    assert.deepEqual(await rows(`select theme_mode, surface_style from users where user_id='${first}'`), []);
+    await db.exec("reset role; delete from public.users");
+  });
+
   await t.test("anonymous access and the public email lookup are disabled", async () => {
     await db.exec("set role anon");
     assert.deepEqual(await rows("select to_regprocedure('public.email_for_login(text)') as fn"), [{ fn: null }]);

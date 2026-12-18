@@ -38,6 +38,7 @@ import {
 } from "@/lib/workspace";
 import { useOptionalAuth } from "@/lib/auth";
 import { useProfile } from "@/lib/userCache";
+import { useAppearance } from "@/context/themecontext";
 import { Modal } from "@/components/homebase/Modal";
 import { Brand } from "@/components/homebase/Brand";
 import { SectionControls } from "@/components/homebase/Preferences";
@@ -206,7 +207,8 @@ export default function AppNav({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { user } = useOptionalAuth();
   const { data: profile } = useProfile(user);
-  const { collapsed, enabled, hidden, pins, update, style, toggle } =
+  const { appearance } = useAppearance();
+  const { collapsed, enabled, hidden, pins, update, toggle } =
     useWorkspace();
   const [panel, open] = useState<Overlay>(null);
   const [pending, setPending] = useState<string | null>(null);
@@ -265,7 +267,7 @@ export default function AppNav({ children }: { children: ReactNode }) {
   return (
     <MotionConfig reducedMotion="user">
       <Controls.Provider value={open}>
-        <div className="hb-shell" data-style={style} data-rail={collapsed}>
+        <div className="hb-shell" data-style={appearance.style} data-rail={collapsed}>
           <LayoutGroup id="homebase-nav">
             <aside className="hb-side">
               <div className="hb-brand-row">
