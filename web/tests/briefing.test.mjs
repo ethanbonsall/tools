@@ -65,3 +65,49 @@ test("task suggestions need unfinished work and a nearby event", () => {
   assert.match(beforeEvent(1, now, after(15)), /last to-do/);
   assert.match(beforeEvent(3, now, after(60)), /3 remaining/);
 });
+
+import { focusPlan } from "../lib/focusPlan.ts";
+const day = "2026-12-19";
+const plan = {
+  today: day,
+  minute: 9 * 60,
+  events: [],
+  tasks: [
+    { title: "Backlog", task_date: null },
+    { title: "Already done", completed: true },
+    { title: "Due", due_date: day },
+  ],
+  ideas: [
+    {
+      title: "Garden",
+      steps: [{ title: "Choose seeds", done: true }, { title: "Plant" }],
+    },
+  ],
+  goals: ["Read"],
+};
+
+test("suggestions fit around overnight and adjacent meetings and do not repeat booked tasks", () => {
+  const result = focusPlan({
+    ...plan,
+    events: [
+      { title: "Due", day: "2026-12-18", endDay: day, endTime: "09:40" },
+      { title: "Call", day, startTime: "10:00", endTime: "10:30" },
+    ],
+  });
+  assert.equal(result.start, 630);
+  assert.equal(result.end, 660);
+  assert.deepEqual(
+    result.choices.map((c) => c.title),
+    ["Plant", "Read", "Backlog"],
+  );
+});
+
+test("a full day, an empty bank, or late evening never suggests a calendar block", () => {
+  assert.equal(
+    focusPlan({ ...plan, events: [{ day, title: "Away", allDay: true }] }),
+    null,
+  );
+  assert.equal(focusPlan({ ...plan, minute: 20 * 60 }), null);
+  assert.equal(focusPlan({ ...plan, tasks: [], ideas: [], goals: [] }), null);
+  assert.equal(focusPlan(plan).choices[0].title, "Due");
+});

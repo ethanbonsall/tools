@@ -1465,3 +1465,28 @@ body {
   .hb-drawer .hb-dialog header:has(label) h2 { flex-basis: calc(100% - 54px); }
   .hb-drawer header label { order: 1; }
 }
+
+.hb-focus {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  padding: 14px 18px;
+  margin-bottom: var(--gap);
+  background: var(--tile);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.hb-focus > div { min-width: 0; flex: 1; }
+.hb-focus small { color: var(--accent-color); font-size: 12px; font-weight: 550; }
+.hb-focus > div > div { display:flex; gap:10px; align-items:baseline; margin-top:3px; }
+.hb-focus strong, .hb-focus > div span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hb-focus strong { font-size:15px; font-weight:550; }
+.hb-focus > div span { font-size:12px; color:var(--quiet); }
+.hb-focus button { flex:none; }
+@media (max-width: 620px) {
+  .hb-focus { padding:10px 12px; gap:6px; }
+  .hb-focus > div span { display:none; }
+  .hb-focus button { padding: 0 10px; }
+  .hb-focus button span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+}

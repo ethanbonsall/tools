@@ -1,6 +1,11 @@
 import { usePlaidSnapshot } from "@/lib/useBanks";
 import { fetchFinanceSnapshot } from "@/lib/financeCache";
-import { buildUnifiedLedger, buildDailyCashflow, findAppleAccount } from "@/lib/financeView";
+import {
+  buildUnifiedLedger,
+  buildDailyCashflow,
+  findAppleAccount,
+} from "@/lib/financeView";
+import { followUpDays } from "@/lib/applicationTiming";
 import { beforeEvent } from "@/lib/briefing";
 import Head from "next/head";
 import Link from "next/link";
@@ -16,12 +21,20 @@ import {
 } from "lucide-react";
 import { useRequireAuth } from "@/lib/auth";
 import { useProfile } from "@/lib/userCache";
-import { useTasks } from "@/lib/todoCache";
+import { FocusPlan, usePlanningSources } from "@/components/homebase/FocusPlan";
+import {
+  addDaysISO,
+  expandRecurringEvents,
+  formatShortTime,
+  readCalendarEvent,
+  writeCalendarEvent,
+} from "@/lib/calendar";
+import { readIdea } from "@/lib/ideas";
 import { burstConfetti } from "@/lib/confetti";
 import { supabase } from "@/lib/supabaseClient";
 import { dateKey, section, useWorkspace, type Section } from "@/lib/workspace";
 import { games, playedGames } from "@/lib/games";
-import { useGoals } from "@/lib/useGoals";
+
 import { progress as goalProgress } from "@/lib/goals";
 import { useEntries } from "@/lib/entries";
 import { useControls } from "@/components/tools/AppNav";
@@ -121,11 +134,33 @@ export default function Dashboard() {
     (_, i) =>
       new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6 + i),
   );
-  const tasks = useTasks(on("todo") ? userId : null);
-  const calendar = useEntries("calendar", on("calendar"), true);
-  const career = useEntries("career", on("career"), true);
-  const ideas = useEntries("ideas", on("ideas"), true);
-  const goals = useGoals(on("goals"));
+  const sources = usePlanningSources();
+  const { tasks, ideas, goals } = sources;
+  const calendar = useEntries("calendar", on("calendar"));
+  const events = useMemo(
+    () =>
+      expandRecurringEvents(
+        calendar.items.map(readCalendarEvent),
+        today,
+        addDaysISO(today, 90),
+      ),
+    [calendar.items, today],
+  );
+  const career = useQuery({
+    queryKey: ["career", userId, "applications", "home"],
+    enabled: on("career"),
+    refetchInterval: 60000,
+    refetchOnMount: "always",
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("career_applications")
+        .select("status,applied_at,last_activity_at,last_email_at,source")
+        .eq("user_id", userId)
+        .in("status", ["Applied", "Assessment", "Interview", "Offer"]);
+      if (error) throw error;
+      return data;
+    },
+  });
   const played = useEntries("games", on("games"));
   const checked = playedGames(played.items);
   const plaid = usePlaidSnapshot(on("finances") ? userId : null);
@@ -146,9 +181,11 @@ export default function Dashboard() {
       plaid.data.banks,
       apple ? finance.data.txs.filter((t) => t.account_id === apple.id) : [],
     );
-    return buildDailyCashflow(ledger, Number(today.slice(8)), today).series.map(
-      (d) => d.spending,
-    );
+    return buildDailyCashflow(
+      ledger,
+      Math.max(15, Number(today.slice(8))),
+      today,
+    ).series.map((d) => d.spending);
   }, [finance.data, plaid.data, today]);
   const health = useQuery({
     queryKey: ["home", userId, "health", today],
@@ -172,54 +209,95 @@ export default function Dashboard() {
   );
   const done = todos.filter((t) => t.completed).length;
   const left = todos.length - done;
-  const upcoming = calendar.items.filter(
-    (e) =>
-      e.day! > today ||
-      (e.day === today && e.starts_at! >= now.toTimeString().slice(0, 5)),
-  );
-  const jobs = career.items.filter(
-    (e) => e.stage !== "Closed" && e.title !== "__career_profile__",
-  );
-  const interviews = jobs.filter((j) => j.stage === "Interview").length;
+  const clock = now.toTimeString().slice(0, 5);
+  const upcoming = events
+    .filter(
+      (e) =>
+        e.day > today ||
+        (e.day === today && (e.allDay || e.startTime >= clock)),
+    )
+    .sort(
+      (a, b) =>
+        a.day.localeCompare(b.day) || a.startTime.localeCompare(b.startTime),
+    );
+  const next = upcoming.find((e) => !e.allDay && e.day === today);
+  const jobs = career.data ?? [];
+  const interviews = jobs.filter((j) => j.status === "Interview").length;
+  const followUps = jobs.filter((j) => followUpDays(j, now.getTime())).length;
+  const openIdeas = ideas.items
+    .map(readIdea)
+    .filter((i) => i.status !== "Done");
+  const due = on("todo")
+    ? (tasks.query.data?.todos ?? []).filter(
+        (t) => !t.completed && t.due_date && t.due_date <= today,
+      ).length
+    : 0;
   const goal =
     goals.items.find((g) => !goalProgress(g, today).done) ?? goals.items[0];
   const progress = goal ? goalProgress(goal, today).percent : 0;
   const logs = new Set(health.data);
   const highlights: Highlight[] = [];
-  const suggestion =
-    on("todo") && on("calendar") && upcoming[0]?.day === today
-      ? beforeEvent(left, now, new Date(today + "T" + upcoming[0].starts_at))
-      : null;
-  if (suggestion) highlights.push({ id: "todo", text: suggestion });
-  else {
-    if (on("todo") && todos.length)
+  if (due)
+    highlights.push({
+      id: "todo",
+      text:
+        due +
+        (due === 1 ? " task is" : " tasks are") +
+        " due today or overdue.",
+    });
+  if (on("calendar") && next) {
+    const suggestion =
+      on("todo") && !due
+        ? beforeEvent(left, now, new Date(today + "T" + next.startTime))
+        : null;
+    highlights.push({
+      id: suggestion ? "todo" : "calendar",
+      text:
+        suggestion ||
+        "Your next event starts at " + formatShortTime(next.startTime) + ".",
+    });
+  }
+  if (on("career") && followUps)
+    highlights.push({
+      id: "career",
+      text:
+        followUps +
+        (followUps === 1 ? " application has" : " applications have") +
+        " gone a week without an update.",
+    });
+  if (
+    !due &&
+    on("todo") &&
+    todos.length &&
+    !highlights.some((h) => h.id === "todo")
+  )
+    highlights.push({
+      id: "todo",
+      text: left
+        ? left +
+          (left === 1 ? " task remains" : " tasks remain") +
+          " on today’s list."
+        : "Today’s to-dos are complete.",
+    });
+  if (on("finances") && spending && spending.length >= 15) {
+    const previous = spending.slice(-15, -8).reduce((a, b) => a + b, 0);
+    const recent = spending.slice(-8, -1).reduce((a, b) => a + b, 0);
+    if (
+      previous > 0 &&
+      Math.abs(recent - previous) >= 25 &&
+      Math.abs(recent / previous - 1) >= 0.15
+    )
       highlights.push({
-        id: "todo",
-        text: left
-          ? "You have " +
-            left +
-            " to-do" +
-            (left === 1 ? "" : "s") +
-            " left today."
-          : "Today’s to-dos are complete.",
-      });
-    if (on("calendar") && upcoming.length)
-      highlights.push({
-        id: "calendar",
+        id: "finances",
         text:
-          upcoming[0].day === today
-            ? "Your next event starts at " +
-              upcoming[0].starts_at?.slice(0, 5) +
-              "."
-            : "Your next event is on " +
-              new Date(upcoming[0].day + "T12:00").toLocaleDateString("en-US", {
-                month: "long",
-                day: "numeric",
-              }) +
-              ".",
+          "Spending over the last seven full days was " +
+          Math.round(Math.abs(recent / previous - 1) * 100) +
+          "% " +
+          (recent > previous ? "higher" : "lower") +
+          " than the week before.",
       });
   }
-  if (on("career") && interviews)
+  if (on("career") && interviews && !followUps)
     highlights.push({
       id: "career",
       text:
@@ -243,7 +321,7 @@ export default function Dashboard() {
   const pending = [
     tasks.query,
     calendar.query,
-    career.query,
+    career,
     health,
     goals.query,
   ].some((q) => q.isLoading);
@@ -297,6 +375,19 @@ export default function Dashboard() {
         </div>
       </header>
       <Briefing highlights={highlights} pending={pending} />
+      {on("calendar") &&
+        calendar.query.isSuccess &&
+        !calendar.query.isError && (
+          <FocusPlan
+            sources={sources}
+            now={now}
+            events={events}
+            saving={calendar.save.isPending}
+            onAdd={(event) =>
+              calendar.save.mutate({ item: writeCalendarEvent(event) })
+            }
+          />
+        )}
       <div className="hb-grid">
         {on("todo") && (
           <Widget id="todo" title="Today’s to-dos" query={tasks.query}>
@@ -333,12 +424,9 @@ export default function Dashboard() {
               <p>No upcoming events. Add one to your calendar.</p>
             )}
             {upcoming.slice(0, 3).map((e) => (
-              <div className="hb-event" key={e.id}>
+              <div className="hb-event" key={e.id + "-" + e.day}>
                 <time>
-                  {new Date(e.day + "T" + e.starts_at).toLocaleTimeString(
-                    "en-US",
-                    { hour: "numeric", minute: "2-digit" },
-                  )}
+                  {e.allDay ? "All day" : formatShortTime(e.startTime)}
                 </time>
                 <span>{e.title}</span>
                 <small>
@@ -362,7 +450,7 @@ export default function Dashboard() {
             }}
           >
             {spending ? (
-              <Spending amounts={spending} />
+              <Spending amounts={spending.slice(-Number(today.slice(8)))} />
             ) : (
               <p>Check bank status in Finances.</p>
             )}
@@ -385,13 +473,13 @@ export default function Dashboard() {
           </Widget>
         )}
         {on("career") && (
-          <Widget id="career" query={career.query}>
+          <Widget id="career" query={career}>
             <strong>{jobs.length}</strong>
             <p>Active opportunities</p>
             <div className="hb-stages">
-              {["Applied", "Interview", "Offer"].map((stage) => (
+              {["Applied", "Assessment", "Interview", "Offer"].map((stage) => (
                 <span key={stage}>
-                  <b>{jobs.filter((j) => j.stage === stage).length}</b>
+                  <b>{jobs.filter((j) => j.status === stage).length}</b>
                   {stage}
                 </span>
               ))}
@@ -400,15 +488,19 @@ export default function Dashboard() {
         )}
         {on("ideas") && (
           <Widget id="ideas" query={ideas.query}>
-            {ideas.items.length ? (
-              ideas.items.slice(0, 2).map((i) => (
+            {openIdeas.length ? (
+              openIdeas.slice(0, 2).map((i) => (
                 <div className="hb-note" key={i.id}>
                   <FileText />
                   <span>{i.title}</span>
                 </div>
               ))
             ) : (
-              <p>Capture your first idea.</p>
+              <p>
+                {ideas.items.length
+                  ? "All ideas completed."
+                  : "Capture your first idea."}
+              </p>
             )}
           </Widget>
         )}

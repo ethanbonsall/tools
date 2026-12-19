@@ -20,7 +20,10 @@ export function activeApplication(app: CareerApplication, now: number) {
   return !expired(history[0]?.postedAt, now, app.created_at || history[0]?.at);
 }
 
-export function followUpDays(app: CareerApplication, now: number) {
+export function followUpDays(
+  app: Pick<CareerApplication, "status" | "source" | "applied_at" | "last_activity_at" | "last_email_at">,
+  now: number,
+) {
   if (
     !["Applied", "Assessment", "Interview"].includes(app.status) ||
     app.source.trim().toLowerCase() === "return offer"

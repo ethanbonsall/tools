@@ -1,4 +1,5 @@
 import Head from "next/head";
+import { CalendarSuggestion } from "@/components/homebase/FocusPlan";
 import {
   useCallback,
   useEffect,
@@ -1112,6 +1113,14 @@ export default function CalendarPage() {
         </button>
       </header>
 
+      {days.includes(today) && query.isSuccess && !query.isError && (
+        <CalendarSuggestion events={weekEvents} onAdd={(event)=>{
+          setEditingSeries(null);
+          setMoreOptions(false);
+          setConfirmAction(null);
+          setDraft(event);
+        }} />
+      )}
       {loading || query.isPending ? (
         <Skeleton className="h-96" />
       ) : query.isLoadingError ? (
