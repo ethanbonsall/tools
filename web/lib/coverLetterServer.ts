@@ -31,9 +31,12 @@ export async function generateCoverLetter(
     };
   }
   const profile = normalizeProfile(rawProfile, user.id);
+  const cleanRole = role
+    .replace(/^(?:application|apply(?:ing)?(?:\s+for|\s+to)?)\s*[:–—-]\s*/i, "")
+    .trim();
   const prompt = buildCoverLetterPrompt({
     company,
-    role,
+    role: cleanRole || role,
     description,
     profile,
   });
@@ -56,17 +59,15 @@ export async function generateCoverLetter(
             responseJsonSchema: {
               type: "object",
               properties: {
-                greeting: { type: "string" },
                 paragraphs: {
                   type: "array",
                   items: { type: "string" },
                 },
-                signoff: { type: "string" },
               },
-              required: ["greeting", "paragraphs", "signoff"],
+              required: ["paragraphs"],
               additionalProperties: false,
             },
-            maxOutputTokens: 2000,
+            maxOutputTokens: 1600,
           },
         }),
         signal: AbortSignal.timeout(timeout),
@@ -86,20 +87,23 @@ export async function generateCoverLetter(
         error: "Draft wasn’t usable. Try adding more job description detail.",
       };
     }
-    const { pdf } = await coverLetterPdf(profile, company, role, validated);
+    const { pdf } = await coverLetterPdf(
+      profile,
+      cleanRole || role,
+      validated,
+    );
+    const label = /\.(com|io|co|org|net|work|ai|dev)$/i.test(company.trim())
+      ? "Application"
+      : company;
     const name =
-      (profile.full_name + "_" + company + "_Cover_Letter").replace(
+      (profile.full_name + "_" + label + "_Cover_Letter").replace(
         /[^a-z0-9-]+/gi,
         "_",
       ) + ".pdf";
     return {
       name,
       pdf: Buffer.from(pdf).toString("base64"),
-      text: [
-        validated.greeting,
-        ...validated.paragraphs,
-        validated.signoff + " " + profile.full_name,
-      ].join("\n\n"),
+      text: validated.paragraphs.join("\n\n"),
       source: description.trim()
         ? "Tailored from your Experience Bank & job description"
         : "Drafted from your Experience Bank (add a job description to tailor further)",

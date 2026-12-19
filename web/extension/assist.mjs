@@ -99,16 +99,23 @@ export async function applicationPage(request = null) {
   const heading = document.querySelector("h1")?.innerText?.trim() || "";
   const lever = location.hostname === "jobs.lever.co";
   const greenhouse = /^(job-)?boards\.greenhouse\.io$/.test(location.hostname);
-  const company =
-    lever || greenhouse
-      ? location.pathname.split("/")[1]?.replace(/[-_]+/g, " ")
+  const ripplingHost = location.hostname === "ats.rippling.com";
+  const slugCompany =
+    lever || greenhouse || ripplingHost
+      ? location.pathname.split("/")[1]?.replace(/[-_]+/g, " ") || ""
       : "";
-  const role =
+  const company = /^(jobs?|apply|careers?)$/i.test(slugCompany)
+    ? ""
+    : slugCompany;
+  const rawRole =
     (lever
       ? document.querySelector(".posting-headline h2")?.innerText
       : amazon
         ? document.querySelector('a[href*="/jobs/job/"]')?.innerText
         : heading) || document.title;
+  const role = rawRole
+    .replace(/^(?:application|apply(?:ing)?(?:\s+for|\s+to)?)\s*[:–—-]\s*/i, "")
+    .trim();
   const isPlaceholderLabel = (s) =>
     /^(?:select|choose|please select|search|textbox|type your response|enter)[.…]*$/i.test(
       (s || "").trim(),

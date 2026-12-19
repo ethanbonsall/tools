@@ -756,6 +756,8 @@ test("Rippling résumé and cover letter inputs are detected via label aria-labe
   });
 
   const page = await run();
+  assert.equal(page.company, "disco");
+  assert.equal(page.role, "Junior AI Product Engineer");
   assert.equal(page.hasResume, true);
   assert.equal(page.hasCoverLetter, true);
   assert.equal(page.hasDescription, false);
@@ -771,4 +773,37 @@ test("Rippling résumé and cover letter inputs are detected via label aria-labe
   assert.equal(cov.input.files[0].name, covPdf.name);
   assert.equal(res.input.files.length, 0);
   assert.deepEqual(cov.events, ["input", "change"]);
+});
+
+test("cover letter prompt omits headers/cliches and strips accidental salutations or signoffs", async () => {
+  const { buildCoverLetterPrompt, validateCoverLetter } = await import(
+    "../lib/coverLetter.ts"
+  );
+  const prompt = buildCoverLetterPrompt({
+    company: "ats.rippling.com",
+    role: "Application: Junior AI Product Engineer",
+    description: "Build AI workflows for customer onboarding.",
+    profile: {
+      full_name: "Ethan Bonsall",
+      location: "Raleigh, NC",
+      headline: "",
+      summary: "",
+      education: [],
+      experiences: [],
+      projects: [],
+      skills: [],
+    },
+  });
+  assert.match(prompt, /Target Role: Junior AI Product Engineer/);
+  assert.doesNotMatch(prompt, /Company: ats\.rippling\.com/);
+  const cleaned = validateCoverLetter({
+    paragraphs: [
+      "Dear Hiring Team,",
+      "Your onboarding AI workflow work stands out because I built Homebase to rank job descriptions with Gemini.",
+      "At Sheetz I rewrote Python API integrations and automated validation in GitLab CI/CD.",
+      "Sincerely, Ethan Bonsall",
+    ],
+  });
+  assert.deepEqual(cleaned.paragraphs.length, 2);
+  assert.ok(!cleaned.paragraphs.some((p) => /Dear |Sincerely/i.test(p)));
 });
