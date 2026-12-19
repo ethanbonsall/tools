@@ -1,7 +1,12 @@
+import { postingAddress, recordPlan } from "@/lib/recordApplication";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { requireApiSession } from "@/lib/serverAuth";
 import { draftAnswers } from "@/lib/draftAnswersServer";
-import { filterAnswerableQuestions } from "@/lib/answerQuestions";
+import {
+  filterAnswerableQuestions,
+  validateAiAnswers,
+  type DraftAnswer,
+} from "@/lib/answerQuestions";
 import { employerGuard } from "@/lib/dailyDiscovery";
 import { onePage } from "@/lib/onePage";
 import {
@@ -68,6 +73,88 @@ export default async function handler(
         employerGuard(blocks)({ company, role })
       )
         return res.status(403).end();
+      if (action === "applied") {
+        let url;
+        try {
+          url = postingAddress(req.body.jobUrl || "");
+        } catch {
+          return res.status(400).end();
+        }
+        if (employerGuard(blocks)({ company, role, url }))
+          return res.status(403).end();
+        const endpoint = new URL(
+          "/rest/v1/career_applications",
+          process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        );
+        const headers = {
+          apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+          Authorization: "Bearer " + req.cookies["__Host-hb-access"],
+        };
+        endpoint.searchParams.set("user_id", "eq." + user.id);
+        endpoint.searchParams.set(
+          "select",
+          "id,company,role,status,applied_at,updated_at,job_url,stage_history",
+        );
+        const response = await fetch(endpoint, {
+          headers,
+          cache: "no-store",
+          redirect: "error",
+        });
+        if (!response.ok) throw Error();
+        const records = await response.json();
+        if (records.length >= 1000) return res.status(409).end();
+        let plan;
+        try {
+          plan = recordPlan(
+            records,
+            company.trim(),
+            role.trim(),
+            url,
+            new Date().toISOString(),
+          );
+        } catch {
+          return res.status(409).end();
+        }
+        if (plan.mode === "existing")
+          return res.json({ recorded: plan.status, created: false });
+        endpoint.searchParams.set("select", "id");
+        if (plan.mode === "update") {
+          endpoint.searchParams.set("id", "eq." + plan.prior.id);
+          endpoint.searchParams.set(
+            "updated_at",
+            "eq." + plan.prior.updated_at,
+          );
+          endpoint.searchParams.set("status", "in.(Saved,Ready)");
+        } else endpoint.searchParams.delete("user_id");
+        const write = await fetch(endpoint, {
+          method: plan.mode === "insert" ? "POST" : "PATCH",
+          cache: "no-store",
+          redirect: "error",
+          headers: {
+            ...headers,
+            "Content-Type": "application/json",
+            Prefer: "return=representation",
+          },
+          body: JSON.stringify(
+            plan.mode === "insert"
+              ? { ...plan.changes, user_id: user.id }
+              : plan.changes,
+          ),
+        });
+        if (!write.ok || (await write.json()).length !== 1)
+          return res.status(409).end();
+        return res.json({ recorded: "Applied", created: true });
+      }
+      let posting = "";
+      if (req.body.jobUrl && (action === "resume" || action === "draft")) {
+        try {
+          posting = postingAddress(req.body.jobUrl);
+        } catch {
+          return res.status(400).end();
+        }
+        if (employerGuard(blocks)({ company, role, url: posting }))
+          return res.status(403).end();
+      }
       if (action === "resume") {
         const name =
           (p.full_name + "_" + company + "_Resume").replace(
@@ -75,15 +162,24 @@ export default async function handler(
             "_",
           ) + ".pdf";
         const exact = await read("career_daily_resumes", "pdf,snapshot", {
-          "snapshot->>targetCompany": "eq." + company,
-          "snapshot->>targetRole": "eq." + role,
+          ...(posting && !posting.startsWith("https://atoz.amazon.work/")
+            ? { "snapshot->>postingUrl": "eq." + posting }
+            : {
+                "snapshot->>targetCompany": "eq." + company,
+                "snapshot->>targetRole": "eq." + role,
+              }),
           order: "run_day.desc",
           limit: "1",
         });
         if (
           exact?.pdf?.startsWith("JVBER") &&
-          exact.snapshot.targetCompany === company &&
-          exact.snapshot.targetRole === role
+          !employerGuard(blocks)({
+            company: exact.snapshot.targetCompany,
+            role: exact.snapshot.targetRole,
+          }) &&
+          ((posting && exact.snapshot.postingUrl === posting) ||
+            (exact.snapshot.targetCompany === company &&
+              exact.snapshot.targetRole === role))
         )
           return res.json({ name, pdf: exact.pdf, source: "Daily match" });
         const snapshot = buildTailoredResume({ company, role }, p);
@@ -99,17 +195,42 @@ export default async function handler(
       if (action === "draft") {
         const eligible = filterAnswerableQuestions(questions as QaItem[]);
         if (!eligible.length) return res.json({ answers: [], aiUsed: false });
-        return res.json(
-          await draftAnswers(
-            user,
-            req.cookies["__Host-hb-access"],
-            p,
-            company,
-            role,
-            "",
-            eligible,
-          ),
+        const saved = posting
+          ? await read("career_daily_resumes", "snapshot", {
+              "snapshot->>postingUrl": "eq." + posting,
+              order: "run_day.desc",
+              limit: "1",
+            })
+          : null;
+        const cached: DraftAnswer[] =
+          saved?.snapshot?.postingUrl === posting
+            ? (saved.snapshot.screeningDrafts ?? [])
+            : [];
+        const ready = validateAiAnswers(
+          eligible.flatMap((q) => {
+            const answer = cached.find((a) => a.question === q.question);
+            return answer ? [{ id: q.id, answer: answer.answer }] : [];
+          }),
+          eligible,
         );
+        const missing = eligible.filter(
+          (q) => !ready.some((a) => a.id === q.id),
+        );
+        const more = missing.length
+          ? await draftAnswers(
+              user,
+              req.cookies["__Host-hb-access"],
+              p,
+              company,
+              role,
+              "",
+              missing,
+            )
+          : { answers: [] };
+        return res.json({
+          answers: [...ready, ...more.answers],
+          aiUsed: !!(ready.length || more.answers.length),
+        });
       }
       if (action !== "save" || !questions.length || version !== bank.updated_at)
         return res.status(409).end();

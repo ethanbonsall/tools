@@ -65,7 +65,14 @@ export function useCareer() {
       void client.invalidateQueries({ queryKey: ["career", userId, "profile"] });
     };
     window.addEventListener("homebase-bank-saved", refresh);
-    return () => window.removeEventListener("homebase-bank-saved", refresh);
+    const refreshJobs = () => {
+      void client.invalidateQueries({ queryKey: ["career", userId, "applications"] });
+    };
+    window.addEventListener("homebase-application-recorded", refreshJobs);
+    return () => {
+      window.removeEventListener("homebase-bank-saved", refresh);
+      window.removeEventListener("homebase-application-recorded", refreshJobs);
+    };
   }, [client, userId]);
   const appsKey = ["career", userId, "applications"];
 

@@ -9,6 +9,7 @@ import { mergeQuestions } from "@/lib/employerQuestions";
 import { employerGuard } from "@/lib/dailyDiscovery";
 import {
   filterAnswerableQuestions,
+  currentDrafts,
   type DraftAnswer,
 } from "@/lib/answerQuestions";
 import { supabase } from "@/lib/supabaseClient";
@@ -214,20 +215,26 @@ function Review({
       const unanswered = filterAnswerableQuestions(
         form.filter((q) => !answeredNorm.has(q.question.trim().toLowerCase())),
       );
-      let aiDrafts: DraftAnswer[] = [];
-      if (!approved && unanswered.length > 0) {
+      const aiDrafts: DraftAnswer[] =
+        !approved && snapshot.screeningDrafts
+          ? currentDrafts(snapshot.screeningDrafts, unanswered)
+          : [];
+      const missing = unanswered.filter(
+        (q) => !aiDrafts.some((a) => a.id === q.id),
+      );
+      if (!approved && missing.length > 0) {
         const aiResp = await careerRequest("answer-questions", {
           company,
           role,
           description: snapshot.summary || "",
           profile,
-          questions: unanswered,
+          questions: missing,
         }).catch(() => null);
         if (aiResp?.ok) {
           const aiBody = (await aiResp.json().catch(() => ({}))) as {
             answers?: DraftAnswer[];
           };
-          if (Array.isArray(aiBody.answers)) aiDrafts = aiBody.answers;
+          if (Array.isArray(aiBody.answers)) aiDrafts.push(...aiBody.answers);
         }
       }
       if (aiDrafts.length) {
@@ -377,7 +384,7 @@ function Review({
       )}
       {setup && (
         <small className={s.note}>
-          Update to Homebase Review 1.6. In desktop Chrome,{" "}
+          Update to Homebase Review 1.7. In desktop Chrome,{" "}
           <a download href="/jobs/homebase-review.zip">
             download the extension
           </a>{" "}

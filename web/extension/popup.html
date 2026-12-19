@@ -2,38 +2,102 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Homebase</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Homebase · Application</title>
     <style>
       :root {
+        color-scheme: light dark;
+        --bg: light-dark(#f8f9fb, #111318);
+        --card: light-dark(white, #1a1d24);
+        --fg: light-dark(#17191e, #f4f5f9);
+        --muted: light-dark(#606675, #abb1c0);
+        --line: light-dark(#dde1e9, #303540);
+        --accent: light-dark(#354fbd, #a1b3ff);
+        --green: light-dark(#167350, #72dab0);
         font:
           14px/1.45 -apple-system,
           BlinkMacSystemFont,
           system-ui,
           sans-serif;
-        color-scheme: light dark;
-        --bg: light-dark(#fafafa, #131519);
-        --card: light-dark(white, #1d2026);
-        --muted: light-dark(#59616e, #abb3c2);
-        --line: light-dark(#dfe2e8, #343842);
+      }
+      * {
+        box-sizing: border-box;
       }
       body {
-        background: var(--bg);
-        width: 370px;
         margin: 0;
-        padding: 16px;
+        color: var(--fg);
+        background: var(--bg);
         overflow-wrap: anywhere;
+        font-variant-numeric: tabular-nums;
       }
       header,
       footer,
-      .row {
+      .row,
+      nav {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
+        gap: 8px;
+      }
+      header,
+      footer {
+        position: sticky;
+        z-index: 2;
+        padding: 12px 16px;
+        background: var(--bg);
       }
       header {
+        top: 0;
+        border-bottom: 1px solid var(--line);
         font-weight: 650;
         font-size: 16px;
+        letter-spacing: -0.4px;
+      }
+      nav {
+        margin-left: auto;
+      }
+      svg {
+        color: var(--accent);
+      }
+      button,
+      a {
+        color: inherit;
+        cursor: pointer;
+        font: inherit;
+      }
+      button {
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: var(--card);
+        padding: 8px 12px;
+        font-weight: 550;
+      }
+      button:hover {
+        border-color: var(--accent);
+      }
+      button.primary {
+        background: #435ed2;
+        color: white;
+        border-color: transparent;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      main {
+        padding: 18px 16px;
+        min-height: calc(100vh - 148px);
       }
       small,
       #status,
@@ -43,69 +107,106 @@
         font-weight: 400;
       }
       h1 {
-        font-size: 16px;
+        font-size: 19px;
+        font-weight: 620;
+        letter-spacing: -0.45px;
         line-height: 1.3;
-        margin: 14px 0 6px;
+        margin: 6px 0 15px;
       }
-      section {
+      #step {
+        color: var(--accent);
+      }
+      #summary {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        padding: 12px 0;
         background: var(--card);
         border: 1px solid var(--line);
-        padding: 12px;
+        border-radius: 12px;
+        margin-bottom: 16px;
+      }
+      #summary div {
+        text-align: center;
+        border-right: 1px solid var(--line);
+      }
+      #summary div:last-child {
+        border: none;
+      }
+      #summary strong {
+        font-size: 20px;
+        display: block;
+        font-weight: 600;
+      }
+      #summary div:first-child strong {
+        color: var(--green);
+      }
+      #summary div:nth-child(2) strong {
+        color: var(--accent);
+      }
+      section,
+      details {
+        padding: 14px;
+        background: var(--card);
+        border: 1px solid var(--line);
         border-radius: 12px;
         margin: 10px 0;
       }
-      button,
-      a {
-        cursor: pointer;
+      section[data-source="Gemini"] .row span {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      section[data-source="Saved"] .row span {
+        color: var(--green);
+      }
+      textarea,
+      select,
+      input[type="text"] {
         font: inherit;
-        color: inherit;
-      }
-      button {
-        border: 1px solid var(--line);
-        background: var(--card);
-        padding: 7px 12px;
+        background: var(--bg);
+        width: 100%;
         border-radius: 8px;
-        font-weight: 550;
-      }
-      button.primary {
-        background: #4258d6;
-        color: white;
-        border-color: transparent;
-      }
-      button:disabled {
-        opacity: 0.55;
-        cursor: wait;
+        padding: 9px;
+        border: 1px solid var(--line);
+        margin: 7px 0;
+        resize: vertical;
       }
       textarea,
       select {
-        font: inherit;
-        background: var(--bg);
-        padding: 8px;
-        width: 100%;
-        border-radius: 7px;
-        border: 1px solid var(--line);
-        box-sizing: border-box;
-        margin: 8px 0;
-        resize: vertical;
+        font-weight: 400;
       }
       label {
         display: block;
-        font-weight: 500;
+        font-weight: 550;
       }
       .row label {
         font-weight: 400;
       }
-      input {
+      input[type="checkbox"] {
         vertical-align: middle;
+        accent-color: #435ed2;
+      }
+      #file button,
+      #track button {
+        margin-top: 10px;
+      }
+      #file p {
+        margin: 8px 0 4px;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 550;
+      }
+      details label {
+        font-size: 12px;
+        margin-top: 10px;
       }
       footer {
-        position: sticky;
         bottom: 0;
-        background: var(--bg);
-        padding: 10px 0;
+        border-top: 1px solid var(--line);
+        flex-wrap: wrap;
       }
-      #status {
-        margin: 10px 0;
+      footer button {
+        width: 100%;
       }
       #status.error {
         color: light-dark(#b21d3f, #ffa6b4);
@@ -113,19 +214,52 @@
       [hidden] {
         display: none !important;
       }
-      #file button {
-        margin-top: 10px;
-      }
-      #file a {
-        font-size: 12px;
-      }
     </style>
   </head>
   <body>
-    <header>Homebase <small id="site"></small></header>
-    <h1 id="role"></h1>
-    <div id="file"></div>
-    <div id="questions"></div>
+    <header>
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 20 20"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <rect width="9" height="9" rx="2.5" />
+        <rect x="11" width="9" height="9" rx="2.5" />
+        <rect y="11" width="9" height="9" rx="2.5" />
+        <rect x="11" y="11" width="9" height="9" rx="2.5" opacity=".5" />
+      </svg>
+      Homebase
+      <nav><button id="refresh" title="Rescan this step">Rescan</button></nav>
+    </header>
+    <main>
+      <div class="row"><span id="site"></span><span id="step"></span></div>
+      <h1 id="role">Application</h1>
+      <div id="summary" hidden>
+        <div><strong id="filled">0</strong><small>Filled</small></div>
+        <div><strong id="drafted">0</strong><small>AI drafts</small></div>
+        <div><strong id="remaining">0</strong><small>Blank</small></div>
+      </div>
+      <div id="file"></div>
+      <div id="questions"></div>
+      <details id="track" hidden>
+        <summary>Mark as applied</summary>
+        <label>Company<input type="text" id="company" maxlength="180" /></label>
+        <label>Job title<input type="text" id="title" maxlength="180" /></label>
+        <small
+          >Use after submitting on the employer’s site. This only updates your
+          pipeline.</small
+        >
+        <button id="record">Record application</button>
+      </details>
+      <a
+        href="https://tools.ethanbonsall.com/career"
+        target="_blank"
+        rel="noopener noreferrer"
+        >Open Career ↗</a
+      >
+    </main>
     <footer>
       <span id="status" role="status">Checking this page…</span
       ><button hidden id="apply" class="primary">Approve &amp; fill</button>

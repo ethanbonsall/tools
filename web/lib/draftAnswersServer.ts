@@ -14,6 +14,7 @@ export async function draftAnswers(
   role: string,
   description: string,
   questions: QaItem[],
+  timeout = 18000,
 ) {
   const userCreds = await getUserCredential<GeminiUserCreds>(
     user.id,
@@ -65,7 +66,7 @@ export async function draftAnswers(
             maxOutputTokens: 4000,
           },
         }),
-        signal: AbortSignal.timeout(18000),
+        signal: AbortSignal.timeout(timeout),
       },
     );
     if (!aiResp.ok) {

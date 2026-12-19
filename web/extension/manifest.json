@@ -1,25 +1,49 @@
 {
   "manifest_version": 3,
   "name": "Homebase Application Review",
-  "version": "1.6.0",
-  "description": "Review saved answers and Gemini drafts, fill application fields and attach your Homebase résumé.",
+  "version": "1.7.0",
+  "description": "Review saved answers and Gemini drafts, fill application fields and attach your Homebase r\u00e9sum\u00e9.",
   "action": {
-    "default_popup": "popup.html",
-    "default_title": "Fill this page from Homebase"
+    "default_title": "Open Homebase sidebar"
   },
-  "permissions": ["scripting", "activeTab"],
+  "permissions": [
+    "scripting",
+    "activeTab",
+    "sidePanel"
+  ],
   "host_permissions": [
     "https://tools.ethanbonsall.com/*",
     "https://jobs.lever.co/*",
     "https://job-boards.greenhouse.io/*",
-    "https://boards.greenhouse.io/*"
+    "https://boards.greenhouse.io/*",
+    "https://atoz.amazon.work/*"
   ],
-  "background": { "service_worker": "worker.js", "type": "module" },
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
   "content_scripts": [
     {
-      "matches": ["https://tools.ethanbonsall.com/*"],
-      "js": ["bridge.js"],
+      "matches": [
+        "https://tools.ethanbonsall.com/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
       "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://atoz.amazon.work/*/jobs/applications/*/apply*",
+        "https://jobs.lever.co/*/*/apply*",
+        "https://boards.greenhouse.io/*/jobs/*",
+        "https://job-boards.greenhouse.io/*/jobs/*"
+      ],
+      "js": [
+        "launcher.js"
+      ],
+      "run_at": "document_idle"
     }
-  ]
+  ],
+  "minimum_chrome_version": "116"
 }

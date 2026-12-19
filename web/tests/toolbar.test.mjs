@@ -106,6 +106,7 @@ test("assist saves only selected edits for the signed-in owner, guarded by the p
     normalizeProfile: (p) => p,
     employerGuard: () => () => false,
     filterAnswerableQuestions: (q) => q,
+    validateAiAnswers: (q) => q,
     draftAnswers: async (user, jwt, p) => ({ answers: [p.summary] }),
     buildTailoredResume: (job) => job,
     onePage: async (p, s) => ({ pdf: Buffer.from("%PDF-" + s.role) }),

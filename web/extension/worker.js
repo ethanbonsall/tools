@@ -6,7 +6,48 @@ import {
   isTranscriptField,
 } from "./review.mjs";
 
+// A separate panel instance per tab prevents drafts crossing applications.
+async function openPanel(tab, prepareOnly = false) {
+  if (!tab?.id || !tab.url?.startsWith("https://")) return false;
+  const tabId = tab.id;
+  const origin = new URL(tab.url).origin;
+  const path =
+    "popup.html?tab=" +
+    tabId +
+    "&origin=" +
+    encodeURIComponent(origin) +
+    "&path=" +
+    encodeURIComponent(new URL(tab.url).pathname);
+  if (prepareOnly) {
+    await chrome.sidePanel.setOptions({ tabId, path, enabled: true });
+    return true;
+  }
+  // Dispatch open in the original click task to preserve user activation.
+  await Promise.all([
+    chrome.sidePanel.setOptions({ tabId, path, enabled: true }),
+    chrome.sidePanel.open({ tabId }),
+  ]);
+  return true;
+}
+chrome.action.onClicked.addListener((tab) => {
+  openPanel(tab).catch(() =>
+    chrome.action.setBadgeText({ tabId: tab.id, text: "!" }),
+  );
+});
+
 chrome.runtime.onMessage.addListener((request, sender, respond) => {
+  if (
+    ["open-panel", "prepare-panel"].includes(request?.type) &&
+    sender.frameId === 0 &&
+    sender.id === chrome.runtime.id &&
+    sender.url === sender.tab?.url &&
+    (target(sender.url) || sender.origin === "https://atoz.amazon.work")
+  ) {
+    openPanel(sender.tab, request.type === "prepare-panel").then(respond, () =>
+      respond(false),
+    );
+    return true;
+  }
   if (
     sender.frameId !== 0 ||
     sender.origin !== "https://tools.ethanbonsall.com" ||

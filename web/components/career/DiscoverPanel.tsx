@@ -595,6 +595,13 @@ export function DiscoverPanel({
                           ? "Gemini job analysis"
                           : "Local matching"}{" "}
                         · 1 page
+                        {!!draft.snapshot.screeningDrafts?.length && (
+                          <>
+                            {" "}
+                            · {draft.snapshot.screeningDrafts.length} drafted
+                            answers
+                          </>
+                        )}
                       </small>
                       <button
                         className="hb-secondary"

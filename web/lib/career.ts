@@ -143,6 +143,8 @@ export type TailoredProject = {
 };
 
 export type ResumeSnapshot = {
+  postingUrl?: string;
+  screeningDrafts?: {id:string; question:string; answer:string}[];
   layoutVersion?: number;
   version: number;
   generatedAt: string;

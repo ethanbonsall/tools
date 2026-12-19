@@ -1,3 +1,7 @@
+import { postingAddress } from "./recordApplication";
+import { boardEndpoint, readForm } from "./employerQuestions";
+import { dailyQuestions } from "./answerQuestions";
+import { draftAnswers } from "./draftAnswersServer";
 import { fetchListing } from "./swelist";
 import { employerGuard } from "./dailyDiscovery";
 import {
@@ -129,9 +133,46 @@ export async function dailyResumes(input: ResumeRequest) {
       return blocked({ ...job, description }) ? "" : description;
     }),
   );
-  const matches = key
-    ? await analyze(descriptions, key).catch(() => new Map<number, string[]>())
-    : new Map<number, string[]>();
+  // Run alongside posting analysis so an unavailable form never costs a PDF.
+  const [matches, screening] = await Promise.all([
+    key
+      ? analyze(descriptions, key).catch(() => new Map<number, string[]>())
+      : new Map<number, string[]>(),
+    Promise.all(
+      jobs.map(async (job, index) => {
+        if (!key || !descriptions[index] || !boardEndpoint(job.url)) return [];
+        try {
+          const fields = await readForm(job.url);
+          if (
+            blocked({
+              ...job,
+              description: fields.map((q) => q.question).join(" "),
+            })
+          )
+            return [];
+          const questions = dailyQuestions(fields);
+          if (!questions.length) return [];
+          const draft = await draftAnswers(
+            { id: profile.user_id },
+            undefined,
+            profile,
+            job.company,
+            job.role,
+            descriptions[index],
+            questions,
+            13000,
+          );
+          return draft.answers.filter(
+            (a) =>
+              a.answer.length <= 1800 &&
+              !/\[(add|insert|provide|enter|your)\b/i.test(a.answer),
+          );
+        } catch {
+          return [];
+        }
+      }),
+    ),
+  ]);
   const drafts = [];
   for (const [index, job] of jobs.entries()) {
     const description = descriptions[index];
@@ -143,6 +184,8 @@ export async function dailyResumes(input: ResumeRequest) {
     if (priorities) snapshot.mode = "posting";
     try {
       const { draft, pdf } = await onePage(profile, snapshot);
+      if (boardEndpoint(job.url)) draft.postingUrl = postingAddress(job.url);
+      if (screening[index].length) draft.screeningDrafts = screening[index];
       drafts.push({
         externalId: job.externalId,
         description,

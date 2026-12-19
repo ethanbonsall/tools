@@ -84,7 +84,9 @@ if (chrome.runtime.onMessage)
           if (res.status === 409)
             return {
               error:
-                "Experience Bank changed. Reopen Homebase to refresh your answers.",
+                msg.payload?.action === "applied"
+                  ? "Check your pipeline for an existing or changed application."
+                  : "Experience Bank changed. Reopen Homebase to refresh your answers.",
             };
           return {
             error:
@@ -96,6 +98,8 @@ if (chrome.runtime.onMessage)
         const result = await res.json();
         if (!transcript && msg.payload?.action === "save" && result.version)
           window.dispatchEvent(new Event("homebase-bank-saved"));
+        if (!transcript && msg.payload?.action === "applied" && result.recorded)
+          window.dispatchEvent(new Event("homebase-application-recorded"));
         return result;
       })
       .then(reply, () => reply(null));

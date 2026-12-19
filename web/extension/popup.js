@@ -15,9 +15,12 @@ function notify(text, error = false) {
 }
 const fail = (e) => notify(e.message || "Reopen Homebase and try again.", true);
 async function start() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const params = new URLSearchParams(location.search);
+  const tab = await chrome.tabs.get(Number(params.get("tab")));
   if (
     !tab?.url?.startsWith("https://") ||
+    new URL(tab.url).origin !== params.get("origin") ||
+    new URL(tab.url).pathname !== params.get("path") ||
     new URL(tab.url).hostname === "tools.ethanbonsall.com"
   )
     throw Error("Open an application, then click Homebase on the form.");
@@ -38,10 +41,37 @@ async function start() {
   const page = await run();
   if (page.url !== tab.url) throw Error("Page changed. Try again.");
   byId("role").textContent = page.role;
-  if (!page.hasResume && !page.labels.length)
-    throw Error(
-      "No supported empty fields on this step. Existing answers are left untouched.",
-    );
+  byId("step").textContent = page.heading !== page.role ? page.heading : "";
+  // The panel survives multi-step navigation. Only reset edits on a new step.
+  let checking = false;
+  const timer = setInterval(async () => {
+    if (checking || document.hidden) return;
+    checking = true;
+    try {
+      const [next] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => [
+          location.href,
+          document.querySelector("h1")?.innerText?.trim() || "",
+        ],
+      });
+      if (
+        next.documentId !== target.documentIds[0] ||
+        next.result[0] !== page.url ||
+        next.result[1] !== page.heading
+      ) {
+        clearInterval(timer);
+        location.reload();
+      }
+    } catch {
+      clearInterval(timer);
+      document.querySelector("main").hidden = true;
+      byId("apply").hidden = true;
+      notify("Page access changed. Click Homebase on the application again.");
+    } finally {
+      checking = false;
+    }
+  }, 1200);
   const tabs = await chrome.tabs.query({
     url: "https://tools.ethanbonsall.com/career*",
   });
@@ -59,8 +89,14 @@ async function start() {
     return result;
   };
   const bank = await call({});
-  const company = page.amazon ? "Amazon" : host;
-  const context = { owner: bank.owner, company, role: page.role };
+  const company = page.amazon ? "Amazon" : page.company || host;
+  const path = new URL(page.url);
+  const jobUrl =
+    page.amazon ||
+    /^(jobs\.lever\.co|(?:job-)?boards\.greenhouse\.io)$/.test(host)
+      ? path.origin + path.pathname
+      : "";
+  const context = { owner: bank.owner, company, role: page.role, jobUrl };
   const identity = {
     url: page.url,
     title: page.title,
@@ -98,6 +134,39 @@ async function start() {
       }
     };
   }
+  const tracking = byId("track");
+  tracking.hidden = false;
+  byId("company").value = company === host ? "" : company;
+  byId("title").value = page.role;
+  action(byId("record"), async () => {
+    const employer = byId("company").value.trim(),
+      title = byId("title").value.trim();
+    if (!employer || !title) throw Error("Enter the company and role first.");
+    await check();
+    const result = await call({
+      ...context,
+      action: "applied",
+      company: employer,
+      role: title,
+      jobUrl,
+    });
+    if (!result.recorded) throw Error("Check this record in Homebase.");
+    tracking.hidden = true;
+    notify(
+      result.created
+        ? "Added to your pipeline."
+        : "Already tracked · " + result.recorded,
+    );
+  });
+  const metrics = byId("summary");
+  metrics.hidden = false;
+  let reviewed = page.filled || 0;
+  function updateCounts(drafts, blank) {
+    byId("filled").textContent = String(reviewed);
+    byId("drafted").textContent = String(drafts);
+    byId("remaining").textContent = String(blank);
+  }
+  updateCounts(0, page.labels.length);
   async function resume() {
     if (!page.hasResume) return;
     const section = element("section", "", byId("file"));
@@ -165,28 +234,42 @@ async function start() {
       });
       ai = response.answers ?? [];
     }
-    const rows = reviewRows(fields, bank.fields, ai).map((f) => {
-      const section = element("section", "", byId("questions"));
-      const label = element("label", f.label, section);
-      const input = element(
-        f.choices.length ? "select" : "textarea",
-        "",
-        label,
+    const prepared = reviewRows(fields, bank.fields, ai);
+    const rows = prepared
+      .sort(
+        (a, b) => Number(a.source === "Saved") - Number(b.source === "Saved"),
+      )
+      .map((f) => {
+        const section = element("section", "", byId("questions"));
+        section.dataset.source = f.source;
+        const label = element("label", f.label, section);
+        const input = element(
+          f.choices.length ? "select" : "textarea",
+          "",
+          label,
+        );
+        if (f.choices.length) {
+          input.add(new Option("Leave blank", ""));
+          for (const choice of f.choices) input.add(new Option(choice, choice));
+        } else
+          input.rows = Math.min(7, Math.max(2, Math.ceil(f.value.length / 42)));
+        input.value = f.value;
+        const row = element("div", "", section, "row");
+        element("span", f.source, row);
+        const saveLabel = element("label", "", row);
+        const save = element("input", "", saveLabel);
+        save.type = "checkbox";
+        saveLabel.append(" Save to bank");
+        return { f, input, save };
+      });
+    const tally = () =>
+      updateCounts(
+        rows.filter((r) => r.f.source === "Gemini" && r.input.value.trim())
+          .length,
+        rows.filter((r) => !r.input.value.trim()).length,
       );
-      if (f.choices.length) {
-        input.add(new Option("Leave blank", ""));
-        for (const choice of f.choices) input.add(new Option(choice, choice));
-      } else
-        input.rows = Math.min(7, Math.max(2, Math.ceil(f.value.length / 42)));
-      input.value = f.value;
-      const row = element("div", "", section, "row");
-      element("span", f.source, row);
-      const saveLabel = element("label", "", row);
-      const save = element("input", "", saveLabel);
-      save.type = "checkbox";
-      saveLabel.append(" Save to bank");
-      return { f, input, save };
-    });
+    tally();
+    byId("questions").addEventListener("input", tally);
     const apply = byId("apply");
     apply.hidden = false;
     action(apply, async () => {
@@ -226,6 +309,9 @@ async function start() {
         bank.version = result.version;
       }
       const result = await run({ ...identity, matches });
+      reviewed += result.count;
+      updateCounts(0, page.labels.length - result.count);
+      if (result.count === matches.length) byId("questions").replaceChildren();
       notify(
         (save.length ? "Saved to bank. " : "") +
           "Filled " +
@@ -243,7 +329,10 @@ async function start() {
   notify(
     page.labels.length
       ? "Review answers. Clear any you want to skip."
-      : "Review the PDF before attaching.",
+      : page.hasResume
+        ? "Review the PDF before attaching."
+        : "No empty supported fields. Check the form before continuing.",
   );
 }
+byId("refresh").onclick = () => location.reload();
 start().catch(fail);

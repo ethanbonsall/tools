@@ -56,10 +56,18 @@ export async function applicationPage(request = null) {
   const clean = (value) =>
     (value || "").normalize("NFKD").replace(/\p{M}/gu, "").trim().toLowerCase();
   const heading = document.querySelector("h1")?.innerText?.trim() || "";
+  const lever = location.hostname === "jobs.lever.co";
+  const greenhouse = /^(job-)?boards\.greenhouse\.io$/.test(location.hostname);
+  const company =
+    lever || greenhouse
+      ? location.pathname.split("/")[1]?.replace(/[-_]+/g, " ")
+      : "";
   const role =
-    (amazon
-      ? document.querySelector('a[href*="/jobs/job/"]')?.innerText
-      : heading) || document.title;
+    (lever
+      ? document.querySelector(".posting-headline h2")?.innerText
+      : amazon
+        ? document.querySelector('a[href*="/jobs/job/"]')?.innerText
+        : heading) || document.title;
   const labelOf = (el) => {
     const labelled = (el.getAttribute("aria-labelledby") || "")
       .split(/\s+/)
@@ -107,6 +115,7 @@ export async function applicationPage(request = null) {
     );
   });
   const resume = resumes.length === 1 ? resumes[0] : null;
+  let filled = 0;
   const labels = [];
   const elements = new Map();
   const groups = new Set();
@@ -140,6 +149,7 @@ export async function applicationPage(request = null) {
       if (!group || groups.has(group)) continue;
       groups.add(group);
       options = [...group.querySelectorAll("input[type=radio]")];
+      if (options.some((o) => o.checked)) filled++;
       if (options.some((o) => o.checked || o.disabled || o.name !== el.name))
         continue;
       label =
@@ -151,11 +161,16 @@ export async function applicationPage(request = null) {
         !/^(select|choose|please select)\b/i.test(
           el.selectedOptions[0]?.text || "",
         )
-      )
+      ) {
+        filled++;
         continue;
+      }
       options = [...el.options].filter((o) => o.value && !o.disabled);
       choices = options.map((o) => o.text.trim());
-    } else if (el.value) continue;
+    } else if (el.value) {
+      filled++;
+      continue;
+    }
     if (
       !label ||
       choices.length > 80 ||
@@ -175,7 +190,9 @@ export async function applicationPage(request = null) {
     heading,
     role: role.trim().slice(0, 180),
     amazon,
+    company,
     labels,
+    filled,
     hasResume: !!resume,
     text: document.title + " " + document.body.innerText,
   };
