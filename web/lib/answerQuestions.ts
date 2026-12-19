@@ -156,20 +156,21 @@ export function validateAiAnswers(
 
     let cleanAnswer = trimmed;
     if (q.choices?.length) {
-      const choiceMap = new Map(
-        q.choices.map((c) => [c.trim().toLowerCase(), c]),
-      );
+      const norm = (s: string) =>
+        s
+          .normalize("NFKD")
+          .replace(/\p{M}/gu, "")
+          .replace(/[’‘]/g, "'")
+          .replace(/\s+/g, " ")
+          .trim()
+          .toLowerCase();
+      const choiceMap = new Map(q.choices.map((c) => [norm(c), c]));
       if (q.multiple) {
         const picked = [
           ...new Set(
             trimmed
               .split(/\n+/)
-              .map((line) =>
-                line
-                  .replace(/^[-*•\d.)\s]+/, "")
-                  .trim()
-                  .toLowerCase(),
-              )
+              .map((line) => norm(line.replace(/^[-*•\d.)\s]+/, "")))
               .map((k) => choiceMap.get(k))
               .filter((v): v is string => Boolean(v)),
           ),
@@ -177,7 +178,7 @@ export function validateAiAnswers(
         if (!picked.length) continue;
         cleanAnswer = picked.join("\n");
       } else {
-        const matched = choiceMap.get(trimmed.toLowerCase());
+        const matched = choiceMap.get(norm(trimmed));
         if (!matched) continue;
         cleanAnswer = matched;
       }

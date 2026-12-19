@@ -2,6 +2,7 @@ import { postingAddress, recordPlan } from "@/lib/recordApplication";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { requireApiSession } from "@/lib/serverAuth";
 import { draftAnswers } from "@/lib/draftAnswersServer";
+import { generateCoverLetter } from "@/lib/coverLetterServer";
 import {
   filterAnswerableQuestions,
   validateAiAnswers,
@@ -60,7 +61,10 @@ export default async function handler(
       return res.status(409).end();
     const p = normalizeProfile(bank, user.id);
     const blocks = [...guard.employer_blocks, ...p.targeting.excludedCompanies];
-    const { action, owner, company, role, questions, version } = req.body ?? {};
+    const { action, owner, company, role, questions, version, description } =
+      req.body ?? {};
+    const jobDescription =
+      typeof description === "string" ? description.trim().slice(0, 6000) : "";
     if (action) {
       if (
         owner !== user.id ||
@@ -146,7 +150,7 @@ export default async function handler(
         return res.json({ recorded: "Applied", created: true });
       }
       let posting = "";
-      if (req.body.jobUrl && (action === "resume" || action === "draft")) {
+      if (req.body.jobUrl && ["resume", "draft", "cover-letter"].includes(action)) {
         try {
           posting = postingAddress(req.body.jobUrl);
         } catch {
@@ -182,13 +186,29 @@ export default async function handler(
               exact.snapshot.targetRole === role))
         )
           return res.json({ name, pdf: exact.pdf, source: "Daily match" });
-        const snapshot = buildTailoredResume({ company, role }, p);
+        const snapshot = buildTailoredResume(
+          { company, role, description: jobDescription },
+          p,
+        );
         const { pdf } = await onePage(p, snapshot);
         return res.json({
           name,
           pdf: Buffer.from(pdf).toString("base64"),
-          source: "Generated from your Experience Bank for this title",
+          source: jobDescription
+            ? "Tailored from your Experience Bank & job description"
+            : "Generated from your Experience Bank for this title",
         });
+      }
+      if (action === "cover-letter") {
+        const result = await generateCoverLetter(
+          user,
+          req.cookies["__Host-hb-access"],
+          p,
+          company.trim(),
+          role.trim(),
+          jobDescription,
+        );
+        return res.json(result);
       }
       if (!Array.isArray(questions) || questions.length > 50)
         return res.status(400).end();
@@ -223,7 +243,7 @@ export default async function handler(
               p,
               company,
               role,
-              "",
+              jobDescription,
               missing,
             )
           : { answers: [] };

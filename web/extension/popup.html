@@ -187,7 +187,8 @@
       }
       #file button,
       #track button,
-      #ask button {
+      #ask button,
+      #jd button {
         margin-top: 8px;
       }
       #manual-out .row button {
@@ -245,6 +246,20 @@
         <div><strong id="drafted">0</strong><small>AI drafts</small></div>
         <div><strong id="remaining">0</strong><small>Blank</small></div>
       </div>
+      <details id="jd" hidden>
+        <summary>Job description</summary>
+        <label
+          >Paste the posting description to tailor your résumé, cover letter,
+          and AI answers
+          <textarea
+            id="jd-text"
+            rows="4"
+            maxlength="6000"
+            placeholder="No description detected on this form. Paste it here…"
+          ></textarea>
+        </label>
+        <button id="jd-refresh">Use for drafts &amp; cover letter</button>
+      </details>
       <div id="file"></div>
       <div id="questions"></div>
       <details id="ask" hidden>
@@ -256,6 +271,15 @@
             rows="2"
             maxlength="1500"
             placeholder="Paste any question that wasn’t scanned…"
+          ></textarea>
+        </label>
+        <label
+          >Dropdown options (optional, one per line)
+          <textarea
+            id="manual-choices"
+            rows="2"
+            maxlength="2000"
+            placeholder="Option 1&#10;Option 2"
           ></textarea>
         </label>
         <button id="ask-btn" class="primary">Draft answer</button>

@@ -138,30 +138,70 @@ async function start() {
   tracking.hidden = false;
   byId("company").value = company === host ? "" : company;
   byId("title").value = page.role;
+  const jd = byId("jd");
+  const jdText = byId("jd-text");
+  let jobDescription = page.description || "";
+  let refreshDrafts = async () => {};
+  let regenerateResume = async () => {};
+  jd.hidden = false;
+  if (!page.hasDescription) jd.open = true;
+  if (jobDescription) jdText.value = jobDescription;
+  action(byId("jd-refresh"), async () => {
+    jobDescription = jdText.value.trim().slice(0, 6000);
+    if (!jobDescription) throw Error("Paste a job description first.");
+    notify("Updating drafts with your job description…");
+    await Promise.all([refreshDrafts(), regenerateResume()]);
+    notify("Updated drafts and résumé using your job description.");
+  });
   const ask = byId("ask");
   ask.hidden = false;
   if (!page.labels.length) ask.open = true;
   const manualQ = byId("manual-q");
+  const manualChoices = byId("manual-choices");
   const manualA = byId("manual-a");
   const manualOut = byId("manual-out");
   action(byId("ask-btn"), async () => {
     const question = manualQ.value.trim();
     if (!question) throw Error("Enter a question first.");
+    const choices = [
+      ...new Set(
+        (manualChoices?.value || "")
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (choices.length > 80)
+      throw Error("Keep dropdown options to 80 or fewer.");
     notify("Drafting answer with Gemini…");
     const response = await call({
       ...context,
       action: "draft",
-      questions: [{ id: "manual", question, answer: "" }],
+      description: jobDescription,
+      questions: [
+        {
+          id: "manual",
+          question,
+          ...(choices.length ? { choices } : {}),
+          answer: "",
+        },
+      ],
     });
     const draft = response.answers?.[0]?.answer?.trim() || "";
     if (!draft) {
       throw Error(
-        "Couldn’t draft an answer for that question. Check if it’s sensitive or try rephrasing.",
+        choices.length
+          ? "Couldn’t pick a valid option from those choices. Check the options or try rephrasing."
+          : "Couldn’t draft an answer for that question. Check if it’s sensitive or try rephrasing.",
       );
     }
     manualA.value = draft;
     manualOut.hidden = false;
-    notify("Review the draft answer, copy it, or save it to your bank.");
+    notify(
+      choices.length
+        ? "Picked the best matching option. Review, copy, or save it to your bank."
+        : "Review the draft answer, copy it, or save it to your bank.",
+    );
   });
   byId("manual-copy").onclick = async () => {
     const text = manualA.value.trim();
@@ -228,38 +268,127 @@ async function start() {
     const row = element("div", "", section, "row");
     element("strong", "One-page résumé", row);
     const info = element("p", "Preparing PDF…", section);
-    const file = await call({ ...context, action: "resume" });
-    if (!file.pdf?.startsWith("JVBER"))
-      throw Error(
-        "No PDF returned. Reload Career and check the extension version.",
-      );
-    const bytes = Uint8Array.from(atob(file.pdf), (v) => v.charCodeAt(0));
-    const link = element("a", "Download PDF", row);
-    link.href = URL.createObjectURL(
-      new Blob([bytes], { type: "application/pdf" }),
-    );
-    link.download = file.name;
-    info.textContent = file.name;
-    element("small", file.source, section);
-    const attach = element(
-      "button",
-      "Attach résumé",
-      element("div", "", section),
-      "primary",
-    );
-    action(attach, async () => {
-      if (!(await check()).hasResume)
-        throw Error("The upload field changed. Check the résumé step.");
-      notify("Attaching PDF…");
-      const result = await run({
-        ...identity,
-        file: { name: file.name, pdf: file.pdf },
+    const actions = element("div", "", section);
+    let currentFile = null;
+    let downloadLink = null;
+    let sourceLabel = null;
+    let attachButton = null;
+    const loadResume = async () => {
+      const file = await call({
+        ...context,
+        action: "resume",
+        description: jobDescription,
       });
-      attach.hidden = true;
-      info.textContent = result.shown
-        ? "Filename shown · " + file.name
-        : "Check the attachment on the application. Upload could not be confirmed.";
-      notify("Review your attachment before continuing.", !result.shown);
+      if (!file.pdf?.startsWith("JVBER"))
+        throw Error(
+          "No PDF returned. Reload Career and check the extension version.",
+        );
+      currentFile = file;
+      const bytes = Uint8Array.from(atob(file.pdf), (v) => v.charCodeAt(0));
+      const href = URL.createObjectURL(
+        new Blob([bytes], { type: "application/pdf" }),
+      );
+      if (!downloadLink) downloadLink = element("a", "Download PDF", row);
+      downloadLink.href = href;
+      downloadLink.download = file.name;
+      info.textContent = file.name;
+      if (!sourceLabel) sourceLabel = element("small", file.source, section);
+      else sourceLabel.textContent = file.source;
+      if (!attachButton) {
+        attachButton = element("button", "Attach résumé", actions, "primary");
+        action(attachButton, async () => {
+          if (!(await check()).hasResume)
+            throw Error("The upload field changed. Check the résumé step.");
+          notify("Attaching PDF…");
+          const result = await run({
+            ...identity,
+            file: { name: currentFile.name, pdf: currentFile.pdf },
+          });
+          attachButton.hidden = true;
+          info.textContent = result.shown
+            ? "Filename shown · " + currentFile.name
+            : "Check the attachment on the application. Upload could not be confirmed.";
+          notify("Review your attachment before continuing.", !result.shown);
+        });
+      }
+    };
+    regenerateResume = async () => {
+      if (attachButton?.hidden) return;
+      info.textContent = "Tailoring PDF…";
+      await loadResume();
+    };
+    await loadResume();
+  }
+  function coverLetter() {
+    if (!page.hasCoverLetter) return;
+    const section = element("section", "", byId("file"));
+    const row = element("div", "", section, "row");
+    element("strong", "Cover letter", row);
+    const info = element(
+      "p",
+      jobDescription
+        ? "Ready to draft from your Experience Bank and description."
+        : "Add a job description above for a tailored letter, or draft from your Experience Bank.",
+      section,
+    );
+    const sourceEl = element("small", "", section);
+    const controls = element("div", "", section, "row");
+    const generate = element("button", "Draft cover letter", controls);
+    let downloadLink = null;
+    let attachButton = null;
+    let currentFile = null;
+    action(generate, async () => {
+      jobDescription = jdText.value.trim().slice(0, 6000);
+      notify("Drafting cover letter with Gemini…");
+      const file = await call({
+        ...context,
+        action: "cover-letter",
+        description: jobDescription,
+      });
+      if (!file.pdf?.startsWith("JVBER"))
+        throw Error("Couldn’t generate a cover letter PDF.");
+      currentFile = file;
+      const bytes = Uint8Array.from(atob(file.pdf), (v) => v.charCodeAt(0));
+      const href = URL.createObjectURL(
+        new Blob([bytes], { type: "application/pdf" }),
+      );
+      if (!downloadLink) downloadLink = element("a", "Download PDF", row);
+      downloadLink.href = href;
+      downloadLink.download = file.name;
+      info.textContent = file.name;
+      sourceEl.textContent = file.source || "";
+      generate.textContent = "Regenerate";
+      if (!attachButton) {
+        attachButton = element(
+          "button",
+          "Attach cover letter",
+          controls,
+          "primary",
+        );
+        action(attachButton, async () => {
+          if (!(await check()).hasCoverLetter)
+            throw Error(
+              "The upload field changed. Check the cover letter field.",
+            );
+          notify("Attaching cover letter…");
+          const result = await run({
+            ...identity,
+            file: {
+              target: "cover-letter",
+              name: currentFile.name,
+              pdf: currentFile.pdf,
+            },
+          });
+          attachButton.hidden = true;
+          info.textContent = result.shown
+            ? "Filename shown · " + currentFile.name
+            : "Check the attachment on the application. Upload could not be confirmed.";
+          notify("Review your attachment before continuing.", !result.shown);
+        });
+      } else {
+        attachButton.hidden = false;
+      }
+      notify("Review your cover letter before attaching.");
     });
   }
   async function questions() {
@@ -290,6 +419,7 @@ async function start() {
           const response = await call({
             ...context,
             action: "draft",
+            description: jobDescription,
             questions: missing.slice(i, i + 20),
           });
           ai.push(...(response.answers ?? []));
@@ -334,7 +464,55 @@ async function start() {
         rows.filter((r) => !r.input.value.trim()).length,
       );
     tally();
+    refreshDrafts = async () => {
+      const pending = rows
+        .filter(
+          (r) =>
+            !r.input.value.trim() &&
+            r.f.source !== "Saved" &&
+            !/\b(race|racial|ethnic\w*|hispanic|latino|gender|veteran|disabilit\w*|pronouns?|linkedin|website|github)\b/i.test(
+              r.f.label,
+            ),
+        )
+        .map((r) => ({
+          id: String(r.f.index),
+          question: r.f.label,
+          choices: r.f.choices,
+          answer: "",
+        }));
+      if (!pending.length) return;
+      for (let i = 0; i < pending.length; i += 20) {
+        const response = await call({
+          ...context,
+          action: "draft",
+          description: jobDescription,
+          questions: pending.slice(i, i + 20),
+        });
+        const norm = (s) =>
+          (s || "")
+            .normalize("NFKD")
+            .replace(/\p{M}/gu, "")
+            .replace(/[’‘]/g, "'")
+            .replace(/\s+/g, " ")
+            .trim()
+            .toLowerCase();
+        for (const ans of response.answers ?? []) {
+          const hit = rows.find(
+            (r) => String(r.f.index) === ans.id && !r.input.value.trim(),
+          );
+          if (!hit) continue;
+          const val = hit.f.choices.length
+            ? hit.f.choices.find((c) => norm(c) === norm(ans.answer)) || ""
+            : ans.answer;
+          if (!val) continue;
+          hit.input.value = val;
+          hit.f.source = "Gemini";
+        }
+      }
+      tally();
+    };
     byId("questions").addEventListener("input", tally);
+    byId("questions").addEventListener("change", tally);
     const apply = byId("apply");
     apply.hidden = false;
     action(apply, async () => {
@@ -388,14 +566,15 @@ async function start() {
       apply.hidden = true;
     });
   }
+  coverLetter();
   const results = await Promise.allSettled([resume(), questions()]);
   const failure = results.find((r) => r.status === "rejected");
   if (failure) throw failure.reason;
   notify(
     page.labels.length
       ? "Review answers. Clear any you want to skip."
-      : page.hasResume
-        ? "Review the PDF before attaching."
+      : page.hasResume || page.hasCoverLetter
+        ? "Review your document before attaching."
         : "No empty supported fields. Check the form before continuing.",
   );
 }

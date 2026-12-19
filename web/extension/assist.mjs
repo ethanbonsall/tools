@@ -89,7 +89,13 @@ export async function applicationPage(request = null) {
     location.hostname === "atoz.amazon.work" &&
     /\/jobs\/applications\/\d+\/apply\/?$/.test(location.pathname);
   const clean = (value) =>
-    (value || "").normalize("NFKD").replace(/\p{M}/gu, "").trim().toLowerCase();
+    (value || "")
+      .normalize("NFKD")
+      .replace(/\p{M}/gu, "")
+      .replace(/[’‘]/g, "'")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
   const heading = document.querySelector("h1")?.innerText?.trim() || "";
   const lever = location.hostname === "jobs.lever.co";
   const greenhouse = /^(job-)?boards\.greenhouse\.io$/.test(location.hostname);
@@ -103,47 +109,172 @@ export async function applicationPage(request = null) {
       : amazon
         ? document.querySelector('a[href*="/jobs/job/"]')?.innerText
         : heading) || document.title;
+  const isPlaceholderLabel = (s) =>
+    /^(?:select|choose|please select|search|textbox|type your response|enter)[.…]*$/i.test(
+      (s || "").trim(),
+    );
+  const questionTextOf = (el) => {
+    const fieldWrap = el.closest?.('[data-testid="field"]');
+    if (!fieldWrap) return "";
+    const prev = fieldWrap.previousElementSibling;
+    const prevText = prev?.innerText?.trim();
+    if (prevText && prevText.length <= 500) return prevText;
+    const block = fieldWrap.parentElement;
+    const headingP = block?.querySelector?.(".marginBottom--4 p");
+    const headingText = headingP?.innerText?.trim();
+    if (
+      headingText &&
+      headingText.length <= 500 &&
+      !fieldWrap.contains?.(headingP)
+    )
+      return headingText;
+    return "";
+  };
   const labelOf = (el) => {
     const labelled = (el.getAttribute("aria-labelledby") || "")
       .split(/\s+/)
       .filter(Boolean)
       .map((id) => document.getElementById(id)?.innerText)
       .filter(Boolean)
-      .join(" ");
-    return (
-      labelled ||
-      el.labels?.[0]?.innerText ||
-      el.getAttribute("aria-label") ||
-      el.placeholder ||
-      el.name ||
-      el.id ||
-      ""
-    )
-      .trim()
-      .slice(0, 500);
+      .join(" ")
+      .trim();
+    if (labelled) return labelled.slice(0, 500);
+    const native = el.labels?.[0]?.innerText?.trim();
+    if (native) return native.slice(0, 500);
+    const aria = el.getAttribute("aria-label")?.trim();
+    if (aria && !isPlaceholderLabel(aria)) return aria.slice(0, 500);
+    const nearby = questionTextOf(el);
+    if (nearby) return nearby.slice(0, 500);
+    const fallback = [aria, el.placeholder, el.name, el.id]
+      .map((s) => (s || "").trim())
+      .find((s) => s && !isPlaceholderLabel(s));
+    return (fallback || "").slice(0, 500);
   };
   const rippling = location.hostname === "ats.rippling.com";
   const controls = [
     ...document.querySelectorAll(
-      rippling
-        ? 'input,textarea,select,div[role="combobox"][aria-labelledby]'
-        : "input,textarea,select",
+      'input,textarea,select,[role="combobox"],[role="radiogroup"]',
     ),
   ];
   const isCombo = (el) =>
-    rippling &&
     el.getAttribute("role") === "combobox" &&
-    !!el.getAttribute("aria-labelledby");
-  const emptyCombo = (el) =>
-    !el.value &&
-    !el.innerText?.trim().replace(/^select[.…]*$/i, "") &&
-    /^select[.…]*$/i.test(el.getAttribute("aria-label") || "") &&
-    el.getAttribute("aria-expanded") === "false";
+    (!!el.getAttribute("aria-labelledby") ||
+      !!el.getAttribute("aria-controls") ||
+      !!el.labels?.length ||
+      !!el.getAttribute("aria-label") ||
+      el.getAttribute("aria-haspopup") === "listbox" ||
+      !!el.closest?.(".select__control"));
+  const isRadioGroup = (el) => el.getAttribute("role") === "radiogroup";
+  const emptyCombo = (el) => {
+    const single = el
+      .closest?.(".select")
+      ?.querySelector?.(".select__single-value")
+      ?.innerText?.trim();
+    if (single) return false;
+    if (el.value) return false;
+    const text = (el.innerText || "")
+      .trim()
+      .replace(/^(?:select|choose|please select|search)[.…]*$/i, "")
+      .trim();
+    if (text) return false;
+    const ariaLabel = (el.getAttribute("aria-label") || "").trim();
+    if (rippling && ariaLabel && !isPlaceholderLabel(ariaLabel)) {
+      return false;
+    }
+    return el.getAttribute("aria-expanded") !== "true";
+  };
   const pause = () => new Promise((resolve) => setTimeout(resolve, 50));
+  const openCombo = (el) => {
+    el.focus();
+    if (el.getAttribute("aria-expanded") !== "true") {
+      if (el.closest?.(".select__control")) {
+        for (const type of ["mousedown", "mouseup", "click"]) {
+          el.dispatchEvent(
+            new MouseEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              button: 0,
+              view: window,
+            }),
+          );
+        }
+      } else {
+        el.click();
+      }
+    }
+  };
+  const comboList = (el) => {
+    const ctrl = el.getAttribute("aria-controls") || el.getAttribute("aria-owns");
+    if (ctrl) {
+      const byId = document.getElementById(ctrl.split(/\s+/)[0]);
+      if (byId) return byId;
+    }
+    const selectRoot = el.closest?.(".select");
+    if (selectRoot) return selectRoot;
+    if (el.getAttribute("aria-expanded") === "true") {
+      const openLists = [
+        ...document.querySelectorAll('[role="listbox"]'),
+      ].filter((l) => l.getClientRects().length);
+      if (openLists.length === 1) return openLists[0];
+    }
+    return null;
+  };
+  const closeCombo = (el) => {
+    if (el.getAttribute("aria-expanded") === "true") {
+      el.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    }
+  };
+  async function readComboOptions(el) {
+    if (!emptyCombo(el)) return [];
+    const readFromList = () => {
+      const list = comboList(el);
+      if (!list) return null;
+      if (
+        list.getAttribute("role") !== "listbox" &&
+        !el.closest?.(".select")
+      )
+        return null;
+      const nodes = [...list.querySelectorAll('[role="option"]')].filter(
+        (o) =>
+          o.getClientRects().length &&
+          o.getAttribute("aria-disabled") !== "true",
+      );
+      if (!nodes.length) return null;
+      const unique = [];
+      const seen = new Set();
+      for (const node of nodes) {
+        const text = (node.innerText || "").replace(/\s+/g, " ").trim();
+        if (!text || text.length > 180) continue;
+        const k = clean(text);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        unique.push(text);
+        if (unique.length > 80) return [];
+      }
+      return unique;
+    };
+    const existing = readFromList();
+    if (existing) return existing;
+    try {
+      openCombo(el);
+      for (let i = 0; i < 8; i++) {
+        await pause();
+        if (!el.isConnected || location.href !== url) break;
+        const found = readFromList();
+        if (found) return found;
+      }
+      return [];
+    } catch {
+      return [];
+    } finally {
+      closeCombo(el);
+    }
+  }
   async function choose(el, m) {
     if (!emptyCombo(el) || labelOf(el) !== m.label) return false;
-    el.focus();
-    if (el.getAttribute("aria-expanded") !== "true") el.click();
+    openCombo(el);
     try {
       for (let i = 0; i < 14; i++) {
         await pause();
@@ -155,8 +286,13 @@ export async function applicationPage(request = null) {
           el.getAttribute("aria-expanded") !== "true"
         )
           break;
-        const list = document.getElementById(el.getAttribute("aria-controls"));
-        if (list?.getAttribute("role") !== "listbox") continue;
+        const list = comboList(el);
+        if (
+          !list ||
+          (list.getAttribute("role") !== "listbox" &&
+            !el.closest?.(".select"))
+        )
+          continue;
         const options = [...list.querySelectorAll('[role="option"]')].filter(
           (o) =>
             o.getClientRects().length && clean(o.innerText) === clean(m.value),
@@ -176,22 +312,42 @@ export async function applicationPage(request = null) {
       }
       return false;
     } finally {
-      if (el.getAttribute("aria-expanded") === "true")
-        el.dispatchEvent(
-          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-        );
+      closeCombo(el);
     }
   }
+  const readLabelledBy = (node) =>
+    (node?.getAttribute?.("aria-labelledby") || "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((id) => document.getElementById(id)?.innerText)
+      .filter(Boolean)
+      .join(" ");
+  const fileLabelOf = (el) => {
+    const labelEl = el.labels?.[0] || el.closest?.("label");
+    return clean(
+      [
+        readLabelledBy(el),
+        readLabelledBy(labelEl),
+        el.getAttribute?.("data-testid"),
+        labelEl?.getAttribute?.("data-testid"),
+        labelOf(el),
+        el.name,
+        el.id,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .replace(/[_-]+/g, " "),
+    );
+  };
   const files = controls.filter((el) => el.type === "file");
+  const eligibleFile = (el) =>
+    !el.disabled &&
+    !el.files.length &&
+    !el.multiple &&
+    (!el.accept || /pdf|application\/\*/i.test(el.accept));
   const resumes = files.filter((el) => {
-    if (
-      el.disabled ||
-      el.files.length ||
-      el.multiple ||
-      (el.accept && !/pdf|application\/\*/i.test(el.accept))
-    )
-      return false;
-    const label = clean([labelOf(el), el.name, el.id].join(" "));
+    if (!eligibleFile(el)) return false;
+    const label = fileLabelOf(el);
     if (
       /transcript|cover.?letter|passport|portfolio|identification|certificate|photo/.test(
         label,
@@ -205,10 +361,34 @@ export async function applicationPage(request = null) {
         !!el.closest('[data-test-component="StencilReactFileUpload"]')
       );
     return /\bresume\b|\bcv\b|curriculum vitae|resumeupload|uploadresume/i.test(
-      label.replace(/_/g, " "),
+      label,
     );
   });
   const resume = resumes.length === 1 ? resumes[0] : null;
+  const coverLetters = files.filter((el) => {
+    if (!eligibleFile(el) || el === resume) return false;
+    const label = fileLabelOf(el);
+    if (
+      /transcript|\bresume\b|\bcv\b|passport|portfolio|identification|certificate|photo/.test(
+        label,
+      )
+    )
+      return false;
+    if (amazon)
+      return (
+        clean(heading) === "cover letter" &&
+        files.length === 1 &&
+        !!el.closest('[data-test-component="StencilReactFileUpload"]')
+      );
+    return /\bcover ?letter\b|coverletter/i.test(label);
+  });
+  const coverLetter = coverLetters.length === 1 ? coverLetters[0] : null;
+  const descriptionNode = document.querySelector?.(
+    '[data-testid*="description"],[class*="job-description"],[class*="posting-description"],.posting-page .section-wrapper,#content .job__description,[itemprop="description"]',
+  );
+  const rawDescription = (descriptionNode?.innerText || "").trim();
+  const description =
+    rawDescription.length >= 120 ? rawDescription.slice(0, 6000) : "";
   let filled = 0;
   const labels = [];
   const elements = new Map();
@@ -216,6 +396,7 @@ export async function applicationPage(request = null) {
   for (const [index, el] of controls.entries()) {
     if (
       (!isCombo(el) &&
+        !isRadioGroup(el) &&
         ![
           "email",
           "tel",
@@ -242,6 +423,27 @@ export async function applicationPage(request = null) {
         filled++;
         continue;
       }
+      if (!request) {
+        choices = await readComboOptions(el);
+      }
+    } else if (isRadioGroup(el)) {
+      const ariaRadios = [...el.querySelectorAll('[role="radio"]')];
+      if (!ariaRadios.length || groups.has(el)) continue;
+      groups.add(el);
+      if (ariaRadios.some((o) => o.getAttribute("aria-checked") === "true")) {
+        filled++;
+        continue;
+      }
+      if (ariaRadios.some((o) => o.getAttribute("aria-disabled") === "true"))
+        continue;
+      options = ariaRadios;
+      label = labelOf(el);
+      choices = options.map(
+        (o) =>
+          labelOf(o) ||
+          (o.getAttribute("data-value") || "").trim() ||
+          (o.innerText || "").replace(/\s+/g, " ").trim(),
+      );
     } else if (el.type === "radio") {
       const group = el.closest(
         'fieldset,[role=radiogroup],[data-test-component="StencilReactRadioGroup"]',
@@ -275,9 +477,10 @@ export async function applicationPage(request = null) {
       !label ||
       choices.length > 80 ||
       choices.some((c) => !c) ||
-      /signature|consent|attest|certify|i agree|acknowledge|privacy|pass(word|code)|social security|\bssn\b|passport|verification code|one.time code|captcha|date of birth|bank account|credit card|national id|driver.?s license|identity verification/i.test(
+      /signature|consent|agreement|attest|certify|i agree|acknowledge|privacy|pass(word|code)|social security|\bssn\b|passport|verification code|one.time code|captcha|date of birth|bank account|credit card|national id|driver.?s license|identity verification/i.test(
         label,
       ) ||
+      choices.some((c) => /\bconsent\b/i.test(c)) ||
       /one-time-code|password|cc-|bday/.test(el.autocomplete || "")
     )
       continue;
@@ -285,7 +488,11 @@ export async function applicationPage(request = null) {
       index,
       label,
       choices,
-      type: isCombo(el) ? "combobox" : el.type,
+      type: isCombo(el)
+        ? "combobox"
+        : isRadioGroup(el)
+          ? "radiogroup"
+          : el.type,
     });
     elements.set(index, { el, options });
   }
@@ -299,6 +506,9 @@ export async function applicationPage(request = null) {
     labels,
     filled,
     hasResume: !!resume,
+    hasCoverLetter: !!coverLetter,
+    hasDescription: !!description,
+    description,
     text: document.title + " " + document.body.innerText,
   };
   if (!request) return scan;
@@ -310,14 +520,18 @@ export async function applicationPage(request = null) {
   )
     throw Error("Page changed. Reopen Homebase.");
   if (request.file) {
-    const { pdf, name } = request.file;
+    const { pdf, name, target: fileTarget } = request.file;
+    const isCover = fileTarget === "cover-letter";
+    const destination = isCover ? coverLetter : resume;
     if (
-      !resume ||
+      !destination ||
       !pdf?.startsWith("JVBER") ||
       pdf.length > 6500000 ||
       !/\.pdf$/i.test(name)
     )
-      throw Error("Check the résumé field.");
+      throw Error(
+        isCover ? "Check the cover letter field." : "Check the résumé field.",
+      );
     const file = new File(
       [Uint8Array.from(atob(pdf), (c) => c.charCodeAt(0))],
       name,
@@ -325,9 +539,11 @@ export async function applicationPage(request = null) {
     );
     const transfer = new DataTransfer();
     transfer.items.add(file);
-    resume.files = transfer.files;
-    resume.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
-    resume.dispatchEvent(new Event("change", { bubbles: true }));
+    destination.files = transfer.files;
+    destination.dispatchEvent(
+      new Event("input", { bubbles: true, composed: true }),
+    );
+    destination.dispatchEvent(new Event("change", { bubbles: true }));
     for (let i = 0; i < 24; i++) {
       await new Promise((resolve) => setTimeout(resolve, 250));
       if (
@@ -362,6 +578,8 @@ export async function applicationPage(request = null) {
               el.value,
               el.innerText,
               el.getAttribute("aria-label"),
+              el.closest?.(".select")?.querySelector?.(".select__single-value")
+                ?.innerText,
               el.parentElement?.innerText,
             ].some((s) => clean(s) === clean(m.value)),
         );
@@ -373,6 +591,16 @@ export async function applicationPage(request = null) {
       );
       if (ids.length !== 1) continue;
       const option = options[ids[0]];
+      if (field.type === "radiogroup") {
+        if (
+          !options.some((o) => o.getAttribute("aria-checked") === "true") &&
+          option.isConnected &&
+          option.getAttribute("aria-disabled") !== "true"
+        )
+          option.click();
+        written.push(() => option.getAttribute("aria-checked") === "true");
+        continue;
+      }
       if (el.type === "radio") {
         if (
           !options.some((o) => o.checked) &&
@@ -426,8 +654,16 @@ export function reviewRows(labels, fields, drafts = []) {
       );
     const value = saved?.value || draft?.answer || "";
     const choices = field.choices || [];
+    const normChoice = (s) =>
+      (s || "")
+        .normalize("NFKD")
+        .replace(/\p{M}/gu, "")
+        .replace(/[’‘]/g, "'")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
     let selected = choices.length
-      ? choices.find((c) => c.toLowerCase() === value.toLowerCase())
+      ? choices.find((c) => normChoice(c) === normChoice(value))
       : value;
     if (
       !selected &&

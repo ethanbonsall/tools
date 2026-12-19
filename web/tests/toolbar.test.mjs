@@ -110,6 +110,11 @@ test("assist saves only selected edits for the signed-in owner, guarded by the p
     filterAnswerableQuestions: (q) => q,
     validateAiAnswers: (q) => q,
     draftAnswers: async (user, jwt, p) => ({ answers: [p.summary] }),
+    generateCoverLetter: async () => ({
+      name: "Test_Amazon_Cover_Letter.pdf",
+      pdf: btoa("%PDF-cover"),
+      source: "Tailored",
+    }),
     buildTailoredResume: (job) => job,
     onePage: async (p, s) => ({ pdf: Buffer.from("%PDF-" + s.role) }),
   };
@@ -346,4 +351,424 @@ test("Rippling picks only an approved exact option from its linked listbox and p
   assert.equal(website.value, "https://example.org");
   assert.equal(linkedin.value, "https://linkedin.com/in/example");
   assert.equal((await run()).labels.length, 0);
+});
+
+test("Greenhouse React Select scans options without clicking, closes with Escape, and matches normalized Gemini drafts", async () => {
+  const attrs = {
+    role: "combobox",
+    "aria-labelledby": "work-auth-label",
+    "aria-expanded": "false",
+  };
+  let optionClicks = 0;
+  let closed = 0;
+  const dispatched = [];
+  let selectedText = "";
+  const optionNodes = [
+    "Yes, I’m authorized to work",
+    "No,  I need sponsorship ",
+  ].map((text) => ({
+    innerText: text,
+    getClientRects: () => [{}],
+    getAttribute: () => null,
+    click() {
+      optionClicks++;
+      selectedText = text.replace(/\s+/g, " ").trim();
+      attrs["aria-expanded"] = "false";
+    },
+  }));
+  const list = {
+    getAttribute: () => "listbox",
+    querySelector: () => null,
+    querySelectorAll: (s) => (s === '[role="option"]' ? optionNodes : []),
+  };
+  const selectRoot = {
+    getAttribute: () => null,
+    querySelector: (s) =>
+      s === ".select__single-value" && selectedText
+        ? { innerText: selectedText }
+        : null,
+    querySelectorAll: () => [],
+  };
+  const combo = {
+    type: "text",
+    isConnected: true,
+    value: "",
+    getAttribute: (k) => attrs[k],
+    getClientRects: () => [{}],
+    closest: (s) =>
+      s === ".select__control" ? {} : s === ".select" ? selectRoot : null,
+    focus() {},
+    click() {},
+    dispatchEvent(e) {
+      dispatched.push(e.type);
+      if (e.type === "mousedown") {
+        attrs["aria-expanded"] = "true";
+        attrs["aria-controls"] = "rs-listbox";
+      }
+      if (e.type === "keydown" && e.key === "Escape") {
+        closed++;
+        attrs["aria-expanded"] = "false";
+      }
+    },
+  };
+  const document = {
+    title: "Apply",
+    body: { innerText: "Apply" },
+    querySelector: () => null,
+    querySelectorAll: () => [combo],
+    getElementById: (k) =>
+      k === "work-auth-label"
+        ? { innerText: "Are you authorized to work?" }
+        : k === "rs-listbox"
+          ? list
+          : null,
+  };
+  class FakeEvent {
+    constructor(type, init = {}) {
+      this.type = type;
+      Object.assign(this, init);
+    }
+  }
+  const run = runInNewContext("(" + applicationPage.toString() + ")", {
+    document,
+    location: new URL("https://job-boards.greenhouse.io/example/jobs/1"),
+    window: {},
+    Event: FakeEvent,
+    MouseEvent: FakeEvent,
+    KeyboardEvent: FakeEvent,
+    getComputedStyle: () => ({ visibility: "visible" }),
+    setTimeout: (f) => f(),
+  });
+  const page = await run();
+  assert.equal(page.labels.length, 1);
+  assert.equal(page.labels[0].type, "combobox");
+  assert.deepEqual(
+    [...page.labels[0].choices],
+    ["Yes, I’m authorized to work", "No, I need sponsorship"],
+  );
+  assert.equal(optionClicks, 0);
+  assert.equal(closed, 1);
+  assert.equal(attrs["aria-expanded"], "false");
+  assert.ok(dispatched.includes("mousedown"));
+
+  const rows = reviewRows(page.labels, [], [
+    {
+      id: String(page.labels[0].index),
+      question: page.labels[0].label,
+      answer: "Yes, I'm authorized to work",
+    },
+  ]);
+  assert.equal(rows[0].source, "Gemini");
+  assert.equal(rows[0].value, "Yes, I’m authorized to work");
+
+  const filled = await run({ ...page, matches: rows });
+  assert.equal(filled.count, 1);
+  assert.equal(optionClicks, 1);
+  assert.equal((await run()).labels.length, 0);
+});
+
+test("Rippling custom questions read sibling labels, Search comboboxes, portal listboxes, and ARIA radiogroups while skipping SMS consent", async () => {
+  const makeField = (el, question) => {
+    const wrap = {
+      previousElementSibling: { innerText: question },
+      parentElement: null,
+      contains: () => false,
+    };
+    el.closest = (s) => (s === '[data-testid="field"]' ? wrap : null);
+  };
+
+  // 1. Salary input with random name and sibling question text
+  const salary = {
+    type: "text",
+    name: "p7fo5JcBhr",
+    id: "field-59",
+    value: "",
+    isConnected: true,
+    getAttribute: () => null,
+    getClientRects: () => [{}],
+    dispatchEvent() {},
+  };
+  makeField(salary, "What are your salary expectations?");
+
+  // 2. Pronouns searchable combobox with aria-label="Search"
+  const pronounsAttrs = {
+    role: "combobox",
+    "aria-labelledby": "field-24-label",
+    "aria-label": "Search",
+    "aria-haspopup": "listbox",
+    "aria-expanded": "false",
+  };
+  const pronouns = {
+    type: "text",
+    id: "field-24",
+    value: "",
+    isConnected: true,
+    getAttribute: (k) => pronounsAttrs[k],
+    getClientRects: () => [{}],
+    closest: () => null,
+    focus() {},
+    click() {
+      pronounsAttrs["aria-expanded"] = "true";
+      openList = pronounList;
+    },
+    dispatchEvent(e) {
+      if (e.key === "Escape") {
+        pronounsAttrs["aria-expanded"] = "false";
+        openList = null;
+      }
+    },
+  };
+  const pronounList = {
+    getAttribute: () => "listbox",
+    getClientRects: () => [{}],
+    querySelector: () => null,
+    querySelectorAll: () =>
+      ["He/Him", "She/Her", "They/Them"].map((t) => ({
+        innerText: t,
+        getClientRects: () => [{}],
+        getAttribute: () => null,
+        click() {},
+      })),
+  };
+
+  // 3. Work auth combobox with aria-label="Select", no aria-labelledby, and portal listbox without aria-controls
+  const authAttrs = {
+    role: "combobox",
+    "aria-label": "Select",
+    "aria-haspopup": "listbox",
+    "aria-expanded": "false",
+  };
+  let authText = "Select";
+  let openList = null;
+  const authOptions = ["Yes", "No"].map((t) => ({
+    innerText: t,
+    getClientRects: () => [{}],
+    getAttribute: () => null,
+    click() {
+      authText = t;
+      authAttrs["aria-expanded"] = "false";
+      openList = null;
+    },
+  }));
+  const authList = {
+    getAttribute: () => "listbox",
+    getClientRects: () => [{}],
+    querySelector: () => null,
+    querySelectorAll: () => authOptions,
+  };
+  const auth = {
+    id: "field-63",
+    isConnected: true,
+    value: "",
+    get innerText() {
+      return authText;
+    },
+    getAttribute: (k) => authAttrs[k],
+    getClientRects: () => [{}],
+    focus() {},
+    click() {
+      authAttrs["aria-expanded"] = "true";
+      openList = authList;
+    },
+    dispatchEvent(e) {
+      if (e.key === "Escape") {
+        authAttrs["aria-expanded"] = "false";
+        openList = null;
+      }
+    },
+  };
+  makeField(auth, "Are you legally authorized to work in the United States?");
+
+  // 4. Custom ARIA radiogroup for NYC relocation
+  let nycSelected = -1;
+  const nycLabels = [
+    "Yes, I'm based in the NYC area",
+    "No, but I'm open to relocating to NYC",
+    "No, and I'm not open to relocating",
+  ];
+  const nycRadios = nycLabels.map((text, idx) => ({
+    isConnected: true,
+    getAttribute: (k) =>
+      k === "aria-checked"
+        ? String(nycSelected === idx)
+        : k === "aria-labelledby"
+          ? `nyc-${idx}`
+          : k === "data-value"
+            ? text
+            : null,
+    click() {
+      nycSelected = idx;
+    },
+  }));
+  const nycGroup = {
+    id: "field-69",
+    isConnected: true,
+    getAttribute: (k) => (k === "role" ? "radiogroup" : null),
+    getClientRects: () => [{}],
+    querySelectorAll: (s) => (s === '[role="radio"]' ? nycRadios : []),
+  };
+  makeField(nycGroup, "Are you currently based in the New York City area?");
+
+  // 5. SMS consent radiogroup should be skipped
+  const smsRadios = [
+    "Yes - I consent to receiving text messages",
+    "No - I do not consent to receiving text messages",
+  ].map((text) => ({
+    isConnected: true,
+    getAttribute: (k) =>
+      k === "aria-checked" ? "false" : k === "data-value" ? text : null,
+    innerText: text,
+    click() {},
+  }));
+  const smsGroup = {
+    id: "field-107",
+    isConnected: true,
+    getAttribute: (k) => (k === "role" ? "radiogroup" : null),
+    getClientRects: () => [{}],
+    querySelectorAll: (s) => (s === '[role="radio"]' ? smsRadios : []),
+  };
+  makeField(
+    smsGroup,
+    "Check Yes or No to indicate your agreement to receive text message updates.",
+  );
+
+  const ids = {
+    "field-24-label": { innerText: "Pronouns" },
+    "nyc-0": { innerText: nycLabels[0] },
+    "nyc-1": { innerText: nycLabels[1] },
+    "nyc-2": { innerText: nycLabels[2] },
+  };
+  const document = {
+    title: "Application",
+    body: { innerText: "Application" },
+    querySelector: () => null,
+    querySelectorAll: (s) =>
+      s === '[role="listbox"]'
+        ? openList
+          ? [openList]
+          : []
+        : [salary, pronouns, auth, nycGroup, smsGroup],
+    getElementById: (k) => ids[k] || null,
+  };
+  class FakeEvent {
+    constructor(type, init = {}) {
+      this.type = type;
+      Object.assign(this, init);
+    }
+  }
+  const run = runInNewContext("(" + applicationPage.toString() + ")", {
+    document,
+    location: new URL("https://ats.rippling.com/disco/jobs/1/apply"),
+    Event: FakeEvent,
+    KeyboardEvent: FakeEvent,
+    getComputedStyle: () => ({ visibility: "visible" }),
+    setTimeout: (f) => f(),
+  });
+
+  const page = await run();
+  assert.deepEqual(
+    Array.from(page.labels, (l) => [l.label, l.type]),
+    [
+      ["What are your salary expectations?", "text"],
+      ["Pronouns", "combobox"],
+      ["Are you legally authorized to work in the United States?", "combobox"],
+      ["Are you currently based in the New York City area?", "radiogroup"],
+    ],
+  );
+  assert.deepEqual([...page.labels[1].choices], ["He/Him", "She/Her", "They/Them"]);
+  assert.deepEqual([...page.labels[2].choices], ["Yes", "No"]);
+  assert.deepEqual([...page.labels[3].choices], nycLabels);
+
+  // Fill work auth combobox + NYC radiogroup
+  const filled = await run({
+    ...page,
+    matches: [
+      { ...page.labels[2], value: "Yes" },
+      { ...page.labels[3], value: nycLabels[1] },
+    ],
+  });
+  assert.equal(filled.count, 2);
+  assert.equal(authText, "Yes");
+  assert.equal(nycSelected, 1);
+});
+
+test("Rippling résumé and cover letter inputs are detected via label aria-labelledby and data-testid, and description absence is reported", async () => {
+  const makeUpload = (testid, labelTestid, labelledBy, accept) => {
+    const events = [];
+    const labelEl = {
+      innerText: "Drop or select (.doc / .docx / .pdf)",
+      getAttribute: (k) =>
+        k === "aria-labelledby"
+          ? labelledBy
+          : k === "data-testid"
+            ? labelTestid
+            : null,
+    };
+    const input = {
+      type: "file",
+      name: "",
+      id: "",
+      accept,
+      files: [],
+      labels: [labelEl],
+      getAttribute: (k) => (k === "data-testid" ? testid : null),
+      closest: (s) => (s === "label" ? labelEl : null),
+      dispatchEvent: (e) => events.push(e.type),
+    };
+    return { input, events };
+  };
+  const res = makeUpload(
+    "input-resume",
+    "resume",
+    "file-input-10 field-8-label",
+    ".doc,.docx,.pdf",
+  );
+  const cov = makeUpload(
+    "input-cover_letter",
+    "cover_letter",
+    "file-input-57 field-55-label",
+    ".doc,.docx,.pdf",
+  );
+  const ids = {
+    "file-input-10": { innerText: "Total 0 file selected" },
+    "field-8-label": { innerText: "Résumé" },
+    "file-input-57": { innerText: "Total 0 file selected" },
+    "field-55-label": { innerText: "Cover letter" },
+  };
+  const document = {
+    title: "Application: Junior AI Product Engineer",
+    body: { innerText: "Application" },
+    querySelector: () => null,
+    querySelectorAll: () => [res.input, cov.input],
+    getElementById: (k) => ids[k] || null,
+  };
+  const run = runInNewContext("(" + applicationPage.toString() + ")", {
+    document,
+    location: new URL("https://ats.rippling.com/disco/jobs/1/apply"),
+    DataTransfer: class {
+      files = [];
+      items = { add: (f) => this.files.push(f) };
+    },
+    Event,
+    File,
+    atob,
+    setTimeout: (f) => f(),
+  });
+
+  const page = await run();
+  assert.equal(page.hasResume, true);
+  assert.equal(page.hasCoverLetter, true);
+  assert.equal(page.hasDescription, false);
+  assert.equal(page.description, "");
+
+  const covPdf = {
+    target: "cover-letter",
+    name: "Ethan_Disco_Cover_Letter.pdf",
+    pdf: btoa("%PDF-cover"),
+  };
+  document.body.innerText = covPdf.name;
+  assert.ok((await run({ ...page, file: covPdf })).shown);
+  assert.equal(cov.input.files[0].name, covPdf.name);
+  assert.equal(res.input.files.length, 0);
+  assert.deepEqual(cov.events, ["input", "change"]);
 });
