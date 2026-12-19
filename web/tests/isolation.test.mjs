@@ -59,6 +59,16 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     }
   }
 
+  await t.test("budget plans are owner-only and cannot be reassigned",async()=>{
+    await db.exec("set role anon");
+    await assert.rejects(rows("select * from finance_plans"),{code:"42501"});
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${first}'; insert into finance_plans(user_id,plan) values ('${first}','{"version":1}')`);
+    await assert.rejects(rows(`update finance_plans set user_id='${second}'`),{code:"42501"});
+    await db.exec(`set request.jwt.claim.sub = '${second}'`);
+    assert.deepEqual(await rows("select * from finance_plans"),[]);
+    assert.deepEqual(await rows("update finance_plans set revision=gen_random_uuid() returning user_id"),[]);
+    await db.exec("reset role");
+  });
   await t.test("Plaid envelopes are private, immutable and isolated", async () => {
     const id = "77777777-7777-4777-8777-777777777777";
     const insert = "insert into plaid_connections(id,user_id,environment,envelope) values ('"+id+"','"+first+"','sandbox',repeat('x',64))";

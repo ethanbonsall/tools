@@ -1,5 +1,14 @@
 import { useRouter } from "next/router";
 import Head from "next/head";
+import { Wallet } from "lucide-react";
+import { allocate, monthlyBudget, plannedEvents } from "@/lib/budget";
+import { useBudget } from "@/lib/useBudget";
+import {
+  BudgetPanel,
+  BudgetSummary,
+  PlanEditor,
+  type Edit,
+} from "@/components/finance/Budget";
 import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
@@ -58,7 +67,7 @@ import type { BankTransaction } from "@/lib/plaidServer";
 import { supabase } from "@/lib/supabaseClient";
 import s from "@/styles/finances.module.css";
 
-type TabId = "overview" | "statements" | "connections";
+type TabId = "budget" | "overview" | "statements" | "connections";
 
 type RuleDraft = {
   id: number | null;
@@ -125,7 +134,7 @@ function CashflowChart({
           <span className="text-emerald-400">
             +{formatMoney(hovered.income)}
           </span>
-          <span className="text-ink/90">-{formatMoney(hovered.spending)}</span>
+          <span className="text-ink/90">{formatMoney(-hovered.spending)}</span>
         </div>
       )}
       <svg
@@ -168,7 +177,7 @@ function CashflowChart({
         {series.map((d, idx) => {
           const xCenter = padL + idx * slotW + slotW / 2;
           const incH = (d.income / maxVal) * innerH;
-          const spendH = (d.spending / maxVal) * innerH;
+          const spendH = (Math.max(0, d.spending) / maxVal) * innerH;
           const isHover = hoverIdx === idx;
           return (
             <g
@@ -338,6 +347,9 @@ export default function FinancesPage() {
   const today = useToday();
 
   const router = useRouter();
+  const store = useBudget(userId);
+  const { plan } = store;
+  const [edit, setEdit] = useState<Edit | null>(null);
   const [selectedTab, setTab] = useState<TabId>("overview");
   const tab = router.query.oauth_state_id ? "connections" : selectedTab;
   const [manual, setManual] = useState<Account | null>();
@@ -401,11 +413,12 @@ export default function FinancesPage() {
     [appleState, banks, accounts],
   );
 
-  const ledger = useMemo(
+  const original = useMemo(
     () => buildUnifiedLedger(banks, appleTxs),
     [appleTxs, banks],
   );
 
+  const ledger = useMemo(() => allocate(original, plan), [original, plan]);
   const cashflow = useMemo(
     () => buildDailyCashflow(ledger, rangeDays, today),
     [ledger, rangeDays, today],
@@ -421,24 +434,64 @@ export default function FinancesPage() {
     [rules, today],
   );
 
-  // Purely forward projections from live balance — never mutates reported balances
-  const upcoming = useMemo(() => {
-    const projected = listUpcomingEvents(rules, [], today).filter((ev) => {
-      if (flowFilter === "income") return ev.is_income;
-      if (flowFilter === "expense") return !ev.is_income && !ev.is_transfer;
-      return true;
-    });
-    return withProjectedBalances(projected, accountSummary.netBalance);
-  }, [accountSummary.netBalance, flowFilter, rules, today]);
-
-  const horizon30Balance = useMemo(() => {
-    const cutoff = addInterval(today, 30, "days");
-    const within30 = upcoming.filter((ev) => ev.date <= cutoff);
-    return within30.length
-      ? (within30[within30.length - 1].balance_after ??
-          accountSummary.netBalance)
-      : accountSummary.netBalance;
-  }, [accountSummary.netBalance, today, upcoming]);
+  const investments =
+    accountSummary.invested +
+    plan.holdings.reduce((total, h) => total + h.amount, 0);
+  const netWorth =
+    accountSummary.cashTotal + investments - accountSummary.debtTotal;
+  const projected = useMemo(() => {
+    const events = [
+      ...listUpcomingEvents(rules, txs, today),
+      ...plannedEvents(plan, today),
+    ].sort((a, b) => a.date.localeCompare(b.date));
+    return withProjectedBalances(events, accountSummary.cashTotal);
+  }, [rules, txs, plan, today, accountSummary.cashTotal]);
+  const budget = useMemo(
+    () =>
+      monthlyBudget(plan, ledger, projected, today, accountSummary.cashTotal),
+    [plan, ledger, projected, today, accountSummary.cashTotal],
+  );
+  const upcoming = projected.filter(
+    (ev) =>
+      flowFilter === "all" ||
+      (!ev.is_transfer && ev.is_income === (flowFilter === "income")),
+  );
+  const cutoff = addInterval(today, 30, "days");
+  const horizon30Balance =
+    projected.filter((ev) => ev.date <= cutoff).at(-1)?.balance_after ??
+    accountSummary.cashTotal;
+  const complete =
+    accountSummary.items.some(
+      (a) => a.kind === "bank" && a.currency === "USD" && a.balance !== null,
+    ) &&
+    !plaid.isError &&
+    !finance.isError &&
+    !store.query.isError &&
+    !banks.some(
+      (b) =>
+        b.status !== "ok" ||
+        b.accounts.some(
+          (a) =>
+            a.balance === null || a.currency !== "USD" || a.kind === "other",
+        ),
+    );
+  const statements = useMemo(
+    () =>
+      original.map((row) => {
+        const rule = plan.merchants.find(
+          (m) => m.name.toLowerCase() === row.name.toLowerCase(),
+        );
+        const change = plan.edits.find((e) => e.id === row.id);
+        return {
+          ...row,
+          category:
+            (change?.category || rule?.category || row.category) +
+            (change?.second ? " + " + change.second : "") +
+            (change?.exclude ? " · Excluded" : ""),
+        };
+      }),
+    [original, plan],
+  );
 
   const statementAccounts = useMemo(() => {
     const names = new Set<string>();
@@ -448,7 +501,7 @@ export default function FinancesPage() {
 
   const filteredStatements = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return ledger.filter((item) => {
+    return statements.filter((item) => {
       if (!includePayments && item.isPayment) return false;
       if (accountFilter !== "all" && item.account !== accountFilter)
         return false;
@@ -464,7 +517,7 @@ export default function FinancesPage() {
       }
       return true;
     });
-  }, [accountFilter, includePayments, ledger, searchQuery, stmtFlowFilter]);
+  }, [accountFilter, includePayments, statements, searchQuery, stmtFlowFilter]);
 
   const updateCache = useCallback(
     (updater: (prev: FinanceSnapshot) => FinanceSnapshot) => {
@@ -792,7 +845,12 @@ export default function FinancesPage() {
     );
   }
 
-  if (authLoading || finance.isPending || plaid.isPending) {
+  if (
+    authLoading ||
+    finance.isPending ||
+    plaid.isPending ||
+    store.query.isPending
+  ) {
     return <FinancesSkeleton />;
   }
 
@@ -809,12 +867,13 @@ export default function FinancesPage() {
           {(
             [
               { id: "overview", label: "Overview", icon: BarChart3 },
+              { id: "budget", label: "Budget", icon: Wallet },
               {
                 id: "statements",
-                label: "Statements & Forecast",
+                label: "Activity",
                 icon: FileText,
               },
-              { id: "connections", label: "Connections & CSV", icon: Link2 },
+              { id: "connections", label: "Accounts", icon: Link2 },
             ] as const
           ).map(({ id, label, icon: Icon }) => (
             <button
@@ -840,13 +899,73 @@ export default function FinancesPage() {
 
       {(plaid.isError ||
         banks.some(
-          (b) => b.status !== "ok" || b.accounts.some((a) => a.balance == null),
+          (b) =>
+            b.status !== "ok" ||
+            b.accounts.some(
+              (a) =>
+                a.balance == null || a.currency !== "USD" || a.kind === "other",
+            ),
         )) && (
         <p className="mb-4 text-xs text-muted" role="status">
-          Totals may be incomplete. Check Connections & CSV for bank status.
+          Totals include supported USD accounts only and may be incomplete.
+          Check Accounts for bank status.
         </p>
       )}
+      {store.query.isError && (
+        <button
+          className="hb-secondary"
+          onClick={() => void store.query.refetch()}
+        >
+          Budget unavailable · Retry
+        </button>
+      )}
+      {edit && (
+        <PlanEditor
+          key={userId}
+          store={store}
+          b={budget}
+          today={today}
+          edit={edit}
+          close={() => setEdit(null)}
+        />
+      )}
+      {(tab === "overview" || tab === "budget") && store.query.isSuccess && (
+        <BudgetSummary
+          plan={plan}
+          b={budget}
+          today={today}
+          complete={complete}
+          overview={tab === "overview"}
+          open={() =>
+            tab === "overview" ? setTab("budget") : setEdit({ kind: "plan" })
+          }
+        />
+      )}
       <AnimatePresence mode="wait" initial={false}>
+        {tab === "budget" && store.query.isSuccess && (
+          <motion.div
+            key="budget"
+            initial={{ opacity: 0, y: 5 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+          >
+            <BudgetPanel
+              plan={plan}
+              edit={setEdit}
+              b={budget}
+              invested={accountSummary.invested}
+              recurring={(row) =>
+                setRuleDraft({
+                  ...emptyRuleDraft(today),
+                  name: row.name,
+                  amount: String(row.amount),
+                  start_date: addInterval(row.date, 1, "months"),
+                })
+              }
+            />
+          </motion.div>
+        )}
         {tab === "overview" && (
           <motion.div
             key="overview"
@@ -859,21 +978,16 @@ export default function FinancesPage() {
             {/* KPI strip */}
             <section className={s.kpiGrid}>
               <div className={`panel ${s.kpiCard}`}>
-                <span className={s.kpiLabel}>Net balance</span>
-                <span className={s.kpiValue}>
-                  {formatMoney(accountSummary.netBalance)}
-                </span>
-                <span className={s.kpiSub}>
-                  Across {accountSummary.items.length} tracked account
-                  {accountSummary.items.length === 1 ? "" : "s"}
-                </span>
+                <span className={s.kpiLabel}>Net worth</span>
+                <span className={s.kpiValue}>{formatMoney(netWorth)}</span>
+                <span className={s.kpiSub}>Tracked assets less debt</span>
               </div>
               <div className={`panel ${s.kpiCard}`}>
                 <span className={s.kpiLabel}>Cash & banking</span>
                 <span className={s.kpiValue}>
                   {formatMoney(accountSummary.cashTotal)}
                 </span>
-                <span className={s.kpiSub}>Checking & savings</span>
+                <span className={s.kpiSub}>Tracked cash accounts</span>
               </div>
               <div className={`panel ${s.kpiCard}`}>
                 <span className={s.kpiLabel}>Cards & debt</span>
@@ -883,21 +997,9 @@ export default function FinancesPage() {
                 <span className={s.kpiSub}>Credit & loans</span>
               </div>
               <div className={`panel ${s.kpiCard}`}>
-                <span className={s.kpiLabel}>{rangeDays}d Net cashflow</span>
-                <span
-                  className={`${s.kpiValue} ${
-                    cashflow.netCashflow >= 0
-                      ? "text-emerald-400"
-                      : "text-rose-400"
-                  }`}
-                >
-                  {cashflow.netCashflow >= 0 ? "+" : ""}
-                  {formatMoney(cashflow.netCashflow)}
-                </span>
-                <span className={s.kpiSub}>
-                  +{formatMoney(cashflow.totalIncome)} in · -
-                  {formatMoney(cashflow.totalSpending)} out
-                </span>
+                <span className={s.kpiLabel}>Investments</span>
+                <span className={s.kpiValue}>{formatMoney(investments)}</span>
+                <span className={s.kpiSub}>Linked and manually tracked</span>
               </div>
             </section>
 
@@ -1038,7 +1140,7 @@ export default function FinancesPage() {
                           "—"
                         ) : (
                           <>
-                            {acc.kind !== "bank" ? (
+                            {acc.kind === "loan" || acc.kind === "credit" ? (
                               <span className="text-sm font-normal text-muted">
                                 Owed{" "}
                               </span>
@@ -1068,17 +1170,14 @@ export default function FinancesPage() {
             <section className={`panel ${s.panelCard}`}>
               <div className={s.panelHead}>
                 <div>
-                  <h2 className={s.panelTitle}>
-                    Upcoming recurring & projected balance
-                  </h2>
+                  <h2 className={s.panelTitle}>Scheduled cash flow</h2>
                   <p className="mt-0.5 text-xs text-muted">
-                    Forward forecast from your live net balance (
-                    {formatMoney(accountSummary.netBalance)}) → 30-day
-                    projected:{" "}
+                    Starting cash ({formatMoney(accountSummary.cashTotal)}) →
+                    30-day projected:{" "}
                     <span className="font-medium text-ink">
                       {formatMoney(horizon30Balance)}
                     </span>
-                    . Does not alter reported balances.
+                    . Includes planned cash flows only.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1145,14 +1244,16 @@ export default function FinancesPage() {
                             {ev.is_income ? "+" : "-"}
                             {formatMoney(ev.amount)}
                           </span>
-                          <button
-                            type="button"
-                            aria-label={`Skip ${ev.name} on ${ev.date}`}
-                            className="text-muted transition hover:text-red-400"
-                            onClick={() => void skipOccurrence(ev)}
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          {ev.rule_id != null && (
+                            <button
+                              type="button"
+                              aria-label={`Skip ${ev.name} on ${ev.date}`}
+                              className="text-muted transition hover:text-red-400"
+                              onClick={() => void skipOccurrence(ev)}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1265,7 +1366,7 @@ export default function FinancesPage() {
               {filteredStatements.length === 0 ? (
                 <p className="py-8 text-center text-xs text-muted">
                   No matching transactions. Connect a bank or import an Apple
-                  Card CSV in Connections & CSV.
+                  Card CSV in Accounts.
                 </p>
               ) : (
                 <div className="max-h-[30rem] overflow-y-auto pr-1">
@@ -1311,6 +1412,26 @@ export default function FinancesPage() {
                             {item.isIncome ? "+" : "-"}
                             {formatMoney(item.amount)}
                           </span>
+                          {store.query.isSuccess &&
+                            !item.isPayment &&
+                            !item.pending &&
+                            item.currency === "USD" && (
+                              <button
+                                type="button"
+                                title="Edit budget category or split"
+                                aria-label={"Budget settings for " + item.name}
+                                onClick={() =>
+                                  setEdit({
+                                    kind: "transaction",
+                                    row: original.find(
+                                      (r) => r.id === item.id,
+                                    )!,
+                                  })
+                                }
+                              >
+                                <Pencil size={15} />
+                              </button>
+                            )}
                           {item.source === "apple" && item.dbId != null && (
                             <button
                               type="button"

@@ -372,3 +372,12 @@
     align-items: stretch;
   }
 }
+
+@media (max-width: 660px) {
+  .tabBar { width:100%; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .tabBtn { padding:9px 2px; justify-content:center; font-size:12px; }
+  .tabBtn svg { display:none; }
+  .kpiGrid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .kpiCard { padding:12px; }
+  .kpiValue { font-size:clamp(14px,4vw,20px); overflow-wrap:anywhere; }
+}

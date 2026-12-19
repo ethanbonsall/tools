@@ -30,7 +30,7 @@ export type DisplayAccount = {
   name: string;
   institution: string;
   mask: string | null;
-  kind: "bank" | "credit" | "loan";
+  kind: "bank" | "credit" | "loan" | "investment" | "other";
   balance: number | null;
   currency: string;
   status: BankView["status"];
@@ -176,11 +176,13 @@ export function summarizeAccounts(
 ): {
   items: DisplayAccount[];
   cashTotal: number;
+  invested: number;
   debtTotal: number;
   netBalance: number;
 } {
   const items: DisplayAccount[] = [];
   let cashTotal = 0;
+  let invested = 0;
   let debtTotal = 0;
 
   for (const bank of banks) {
@@ -191,10 +193,15 @@ export function summarizeAccounts(
           ? "credit"
           : acc.kind === "loan"
             ? "loan"
-            : "bank";
+            : acc.kind === "investment" || acc.kind === "brokerage"
+              ? "investment"
+              : acc.kind === "depository"
+                ? "bank"
+                : "other";
       if (acc.balance != null && acc.currency === "USD") {
         if (kind === "bank") cashTotal += acc.balance;
-        else debtTotal += acc.balance;
+        else if (kind === "investment") invested += acc.balance;
+        else if (kind !== "other") debtTotal += acc.balance;
       }
       items.push({
         id: `${bank.id}-${i}-${acc.name}`,
@@ -254,7 +261,8 @@ export function summarizeAccounts(
     items,
     cashTotal,
     debtTotal,
-    netBalance: roundMoney(cashTotal - debtTotal),
+    invested: roundMoney(invested),
+    netBalance: roundMoney(cashTotal + invested - debtTotal),
   };
 }
 
@@ -285,7 +293,7 @@ export function buildUnifiedLedger(
       const isIncome = t.amount < 0;
       const category = t.category || (isIncome ? "Inflow" : "General");
       out.push({
-        id: `plaid-${bank.id}-${t.date}-${idx}-${t.name}`,
+        id: t.ledgerKey ?? `plaid-${bank.id}-${t.date}-${idx}-${t.name}`,
         date: t.date,
         name: t.name,
         account: t.account || bank.name,
@@ -421,7 +429,9 @@ export function buildCategoryBreakdown(
     totals.set(bucket, (totals.get(bucket) ?? 0) + item.amount);
   }
 
-  const sorted = [...totals.entries()].sort((a, b) => b[1] - a[1]);
+  const sorted = [...totals.entries()]
+    .filter(([, amount]) => amount > 0)
+    .sort((a, b) => b[1] - a[1]);
   const grandTotal = sorted.reduce((acc, [, v]) => acc + v, 0);
   if (grandTotal <= 0) return [];
 

@@ -8,6 +8,8 @@ import {
 import { followUpDays } from "@/lib/applicationTiming";
 import { beforeEvent } from "@/lib/briefing";
 import Head from "next/head";
+import { allocate } from "@/lib/budget";
+import { useBudget } from "@/lib/useBudget";
 import {
   InterviewPlan,
   ProgressMatches,
@@ -87,7 +89,7 @@ function Spending({ amounts }: { amounts: number[] }) {
       (v, i) =>
         (i * 300) / Math.max(1, amounts.length - 1) +
         "," +
-        (46 - (42 * v) / high),
+        (46 - (42 * Math.max(0, v)) / high),
     )
     .join(" ");
   return (
@@ -177,19 +179,24 @@ export default function Dashboard() {
     enabled: on("finances"),
     queryFn: () => fetchFinanceSnapshot(userId!),
   });
+  const budget = useBudget(on("finances") ? userId : null);
   const ledger = useMemo(() => {
     if (
+      !budget.query.isSuccess ||
       !finance.data ||
       !plaid.data ||
       plaid.data.banks.some((b) => b.status !== "ok")
     )
       return null;
     const apple = findAppleAccount(finance.data.accounts);
-    return buildUnifiedLedger(
-      plaid.data.banks,
-      apple ? finance.data.txs.filter((t) => t.account_id === apple.id) : [],
+    return allocate(
+      buildUnifiedLedger(
+        plaid.data.banks,
+        apple ? finance.data.txs.filter((t) => t.account_id === apple.id) : [],
+      ),
+      budget.plan,
     );
-  }, [finance.data, plaid.data]);
+  }, [finance.data, plaid.data, budget.plan, budget.query.isSuccess]);
   const spending = useMemo(() => {
     if (!ledger) return null;
     return buildDailyCashflow(

@@ -1,5 +1,6 @@
 import {
   createCipheriv,
+  createHash,
   createDecipheriv,
   randomBytes,
   randomUUID,
@@ -13,6 +14,7 @@ export type BankAccount = {
   currency: string;
 };
 export type BankTransaction = {
+  ledgerKey?: string;
   date: string;
   name: string;
   amount: number;
@@ -376,6 +378,9 @@ export function bankService(config: Credentials, owner: string, jwt: string) {
             currency: a.balances.iso_currency_code || "XXX",
           }));
           view.transactions = activity.transactions.map((t) => ({
+            ledgerKey: createHash("sha256")
+              .update(row.id + ":" + t.transaction_id)
+              .digest("hex"),
             date: t.date,
             name: t.merchant_name || t.name,
             account: accounts.get(t.account_id) || name,
