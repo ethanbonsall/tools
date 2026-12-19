@@ -153,10 +153,13 @@
   overflow-wrap: anywhere;
 }
 .deleteLimit {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  font-size: 13px;
+  font-weight: 550;
+  min-height: 44px;
   flex: none;
   border-radius: var(--pill);
   color: var(--rose);

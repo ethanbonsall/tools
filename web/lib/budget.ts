@@ -20,6 +20,7 @@ export const planSchema = z.object({
   version: z.literal(1),
   cap: amount,
   reserve: amount,
+  hiddenCategories: z.array(z.string()).optional(),
   limits: z.array(
     holding.extend({
       amount: amount.positive(),
@@ -282,6 +283,9 @@ export function monthlyBudget(
     .map((rows) => rows[0]);
   return {
     categories,
+    visibleCategories: categories.filter(
+      (c) => c.limit !== null || !plan.hiddenCategories?.includes(norm(c.name)),
+    ),
     payPeriods,
     repeat,
     income: income / 100,
@@ -304,6 +308,9 @@ export function monthlyBudget(
 export function withoutCategoryLimit(plan: Plan, category: string): Plan {
   return {
     ...plan,
+    hiddenCategories: [
+      ...new Set([...(plan.hiddenCategories ?? []), norm(category)]),
+    ],
     limits: plan.limits.filter((l) => norm(l.name) !== norm(category)),
   };
 }

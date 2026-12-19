@@ -194,12 +194,12 @@ export function BudgetPanel({
           Optional targets within your monthly budget. Suggestions use one third
           of the last 90 days of recorded spending.
         </p>
-        {!b.categories.length && (
+        {!b.visibleCategories.length && (
           <p>Add a limit now or wait for spending to appear.</p>
         )}
-        {b.categories.map((c) => {
+        {b.visibleCategories.map((c) => {
           const index = plan.limits.findIndex(
-            (l) => l.name.toLowerCase() === c.name.toLowerCase(),
+            (l) => l.name.trim().toLowerCase() === c.name.trim().toLowerCase(),
           );
           const diff = (c.limit ?? 0) - c.spent;
           return (
@@ -237,24 +237,23 @@ export function BudgetPanel({
                   <span>At this pace {money(c.estimated)}</span>
                 </div>
               </button>
-              {index >= 0 && (
-                <button
-                  type="button"
-                  className={s.deleteLimit}
-                  aria-label={"Delete " + c.name + " budget"}
-                  title="Delete category budget"
-                  onClick={() =>
-                    edit({
-                      kind: "limits",
-                      index,
-                      name: c.name,
-                      deleting: true,
-                    })
-                  }
-                >
-                  <Trash2 size={16} />
-                </button>
-              )}
+
+              <button
+                type="button"
+                className={s.deleteLimit}
+                aria-label={"Delete " + c.name + " budget"}
+                title="Delete category budget"
+                onClick={() =>
+                  edit({
+                    kind: "limits",
+                    index,
+                    name: c.name,
+                    deleting: true,
+                  })
+                }
+              >
+                <Trash2 size={16} /> Delete
+              </button>
             </div>
           );
         })}
@@ -443,14 +442,17 @@ export function PlanEditor({
       /* useBudget rolls back and reports the error */
     }
   };
-  if (deleting && k === "limits" && limit) {
+  const category =
+    edit.kind === "limits" ? (limit?.name ?? edit.name) : undefined;
+  if (deleting && category) {
     return (
       <Modal title="Delete category budget?" close={close}>
         <div className="hb-form">
           <p>
-            Remove the {money(limit.amount)} monthly limit for{" "}
-            <strong>{limit.name}</strong> and its rollover? Transactions and
-            your overall spending limit will stay unchanged.
+            Remove <strong>{category}</strong> from category budgets
+            {limit ? " and delete its limit and rollover" : ""}? Your
+            transactions and monthly spending total will stay unchanged. You can
+            add it back with Add limit.
           </p>
           <footer className="hb-actions">
             <button
@@ -467,9 +469,7 @@ export function PlanEditor({
               className="hb-secondary"
               style={{ color: "var(--rose)" }}
               disabled={store.saving}
-              onClick={() =>
-                void persist(withoutCategoryLimit(plan, limit.name))
-              }
+              onClick={() => void persist(withoutCategoryLimit(plan, category))}
             >
               Delete budget
             </button>
@@ -566,9 +566,13 @@ export function PlanEditor({
                     : today.slice(0, 8) + "01",
                 }
               : entry;
+      if (k === "limits")
+        next.hiddenCategories = plan.hiddenCategories?.filter(
+          (c) => c !== name.toLowerCase(),
+        );
       const list = [...plan[k]];
       list[i < 0 ? list.length : i] = entryValue;
-      return void persist({ ...plan, [k]: list });
+      return void persist({ ...next, [k]: list });
     }
     void persist(next);
   }
@@ -786,7 +790,7 @@ export function PlanEditor({
           </>
         )}
         <footer className="hb-actions">
-          {i >= 0 && (
+          {(i >= 0 || category) && (
             <button
               type="button"
               className="hb-secondary"

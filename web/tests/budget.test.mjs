@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   allocate,
   blankPlan,
+  planSchema,
   monthlyBudget,
   plannedEvents,
   withoutCategoryLimit,
@@ -176,11 +177,44 @@ test("removing a limit clears its rollover while retaining spending and other bu
   const travel = { ...food, name: "Travel" };
   const original = { ...plan, limits: [food, travel] };
   const result = withoutCategoryLimit(original, "food");
-  assert.deepEqual(result, { ...original, limits: [travel] });
+  assert.deepEqual(result, {
+    ...original,
+    hiddenCategories: ["food"],
+    limits: [travel],
+  });
+  assert.deepEqual(
+    monthlyBudget(result, [tx], [], "2027-06-10", 500).visibleCategories.map(
+      (c) => c.name,
+    ),
+    ["Travel"],
+  );
   const report = monthlyBudget(result, [tx], [], "2027-06-10", 500);
   const row = report.categories.find((c) => c.name === "Food");
   assert.equal(row.limit, null);
   assert.equal(row.carry, 0);
   assert.equal(row.spent, tx.amount);
   assert.equal(original.limits.length, 2);
+});
+
+test("deleting a spending suggestion survives a plan reload and leaves spending intact", () => {
+  const before = monthlyBudget(blankPlan, [tx], [], "2027-06-10", 500);
+  assert.equal(before.visibleCategories.length, 1);
+  const saved = planSchema.parse(
+    JSON.parse(JSON.stringify(withoutCategoryLimit(blankPlan, " Food "))),
+  );
+  const after = monthlyBudget(saved, [tx], [], "2027-06-10", 500);
+  assert.deepEqual(after.visibleCategories, []);
+  assert.equal(after.spent, before.spent);
+  assert.equal(after.suggestedCap, before.suggestedCap);
+  const restored = {
+    ...saved,
+    limits: [
+      { name: "Food", amount: 100, rollover: false, since: "2027-06-01" },
+    ],
+  };
+  assert.equal(
+    monthlyBudget(restored, [tx], [], "2027-06-10", 500).visibleCategories
+      .length,
+    1,
+  );
 });
