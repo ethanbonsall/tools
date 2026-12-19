@@ -665,97 +665,6 @@
   gap: 8px;
 }
 
-.deleteControl {
-  position: relative;
-  width: 32px;
-  height: 32px;
-  flex: none;
-}
-
-.deletePill {
-  position: absolute;
-  right: 0;
-  top: 0;
-  z-index: 5;
-  height: 32px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  overflow: visible;
-  border: 1px solid hsl(350 86% 60% / 0.38);
-  background:
-    linear-gradient(hsl(350 86% 60% / 0.16), hsl(350 86% 60% / 0.16)),
-    hsl(var(--surface));
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
-  transition: border-color 160ms ease, background 160ms ease;
-}
-
-.deletePill[data-armed="true"] {
-  border-color: hsl(350 82% 58% / 0.65);
-  background:
-    linear-gradient(hsl(350 82% 52% / 0.24), hsl(350 82% 52% / 0.24)),
-    hsl(var(--surface));
-}
-
-.deletePillLead {
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-}
-
-.deletePillLeadInner {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding-left: 12px;
-  white-space: nowrap;
-}
-
-.deletePrompt {
-  font-size: 13.5px;
-  font-weight: 580;
-  line-height: 1;
-  color: hsl(350 90% 70%);
-  margin-right: 1px;
-}
-
-.pillCheckBtn,
-.pillCancelBtn {
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  display: grid;
-  place-items: center;
-  flex: none;
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-
-.deletePill .pillCheckBtn :global(svg.lucide),
-.deletePill .pillCancelBtn :global(svg.lucide) {
-  width: 12px;
-  height: 12px;
-  stroke-width: 2.3;
-}
-
-.pillCheckBtn {
-  background: hsl(350 82% 54%);
-  color: #fff;
-}
-
-.pillCheckBtn:enabled:hover {
-  background: hsl(350 82% 48%);
-}
-
-.pillCancelBtn {
-  background: hsl(var(--ink) / 0.08);
-  color: hsl(var(--ink));
-}
-
-.pillCancelBtn:hover {
-  background: hsl(var(--ink) / 0.16);
-}
-
 .slideBtn,
 .slideDangerBtn {
   height: 24px;
@@ -775,23 +684,6 @@
 .slideDangerBtn {
   background: hsl(350 82% 54%);
   color: #fff;
-}
-
-.deleteTrigger {
-  width: 30px;
-  height: 30px;
-  border-radius: 7px;
-  display: grid;
-  place-items: center;
-  flex: none;
-  color: hsl(350 86% 62%);
-  cursor: pointer;
-  transition: color 140ms ease, background-color 140ms ease;
-}
-
-.deleteTrigger:enabled:hover {
-  color: #fff;
-  background: hsl(350 82% 54%);
 }
 
 .modalSaveBtn {

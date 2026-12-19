@@ -19,9 +19,8 @@ import {
   Plus,
   Repeat,
   SlidersHorizontal,
-  Trash2,
-  X,
 } from "lucide-react";
+import { DeleteConfirm } from "@/components/homebase/DeleteConfirm";
 import { Modal } from "@/components/homebase/Modal";
 import { Skeleton } from "@/components/tools/Skeleton";
 import { useRequireAuth } from "@/lib/auth";
@@ -1420,98 +1419,49 @@ export default function CalendarPage() {
           actions={
             <div className={s.modalHeaderActions}>
               {draft.id > 0 && (
-                <div className={s.deleteControl}>
-                  <div
-                    className={s.deletePill}
-                    data-armed={confirmAction === "delete" || undefined}
-                  >
-                    <AnimatePresence initial={false}>
-                      {confirmAction === "delete" && (
-                        <motion.div
-                          key="delete-lead"
-                          className={s.deletePillLead}
-                          initial={{ width: 0, opacity: 0 }}
-                          animate={{ width: "auto", opacity: 1 }}
-                          exit={{ width: 0, opacity: 0 }}
-                          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                        >
-                          <div className={s.deletePillLeadInner}>
-                            <span className={s.deletePrompt}>Delete?</span>
-                            {editingSeries ? (
-                              <>
-                                <button
-                                  type="button"
-                                  className={s.slideBtn}
-                                  data-tip="Only this event"
-                                  disabled={save.isPending}
-                                  onClick={() => {
-                                    const { master, occDay } = editingSeries;
-                                    closeEditor();
-                                    skipAndMaybeDetach(master, occDay);
-                                  }}
-                                >
-                                  This
-                                </button>
-                                <button
-                                  type="button"
-                                  className={s.slideDangerBtn}
-                                  data-tip="All events in series"
-                                  disabled={save.isPending}
-                                  onClick={() => {
-                                    const { master } = editingSeries;
-                                    save.mutate(
-                                      { item: writeCalendarEvent(master), remove: true },
-                                      { onSuccess: closeEditor },
-                                    );
-                                  }}
-                                >
-                                  All
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                className={s.pillCheckBtn}
-                                aria-label="Confirm delete"
-                                data-tip="Confirm delete"
-                                disabled={save.isPending}
-                                onClick={() => {
-                                  save.mutate(
-                                    { item: writeCalendarEvent(draft), remove: true },
-                                    { onSuccess: closeEditor },
-                                  );
-                                }}
-                              >
-                                <Check size={12} />
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className={s.pillCancelBtn}
-                              aria-label="Cancel delete"
-                              data-tip="Cancel"
-                              onClick={() => setConfirmAction(null)}
-                            >
-                              <X size={12} />
-                            </button>
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                    <button
-                      type="button"
-                      className={s.deleteTrigger}
-                      aria-label={confirmAction === "delete" ? "Cancel delete" : "Delete event"}
-                      data-tip={confirmAction === "delete" ? "Cancel delete" : "Delete event"}
-                      disabled={save.isPending}
-                      onClick={() =>
-                        setConfirmAction((prev) => (prev === "delete" ? null : "delete"))
-                      }
-                    >
-                      <Trash2 />
-                    </button>
-                  </div>
-                </div>
+                <DeleteConfirm
+                  label="Delete event"
+                  disabled={save.isPending}
+                  armed={confirmAction === "delete"}
+                  setArmed={(armed) => setConfirmAction(armed ? "delete" : null)}
+                  onConfirm={() => save.mutate(
+                    { item: writeCalendarEvent(draft), remove: true },
+                    { onSuccess: closeEditor },
+                  )}
+                >
+                  {editingSeries && (
+                    <>
+                      <button
+                        type="button"
+                        className={s.slideBtn}
+                        data-tip="Only this event"
+                        disabled={save.isPending}
+                        onClick={() => {
+                          const { master, occDay } = editingSeries;
+                          closeEditor();
+                          skipAndMaybeDetach(master, occDay);
+                        }}
+                      >
+                        This
+                      </button>
+                      <button
+                        type="button"
+                        className={s.slideDangerBtn}
+                        data-tip="All events in series"
+                        disabled={save.isPending}
+                        onClick={() => {
+                          const { master } = editingSeries;
+                          save.mutate(
+                            { item: writeCalendarEvent(master), remove: true },
+                            { onSuccess: closeEditor },
+                          );
+                        }}
+                      >
+                        All
+                      </button>
+                    </>
+                  )}
+                </DeleteConfirm>
               )}
               <button
                 type="submit"

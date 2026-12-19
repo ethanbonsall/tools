@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Plus, Pencil, Trash2, Wallet } from "lucide-react";
+import { ArrowRight, Plus, Pencil, Wallet } from "lucide-react";
 import { toast } from "sonner";
+import { DeleteConfirm } from "@/components/homebase/DeleteConfirm";
 import { Modal } from "@/components/homebase/Modal";
 import { formatMoney as money } from "@/lib/finance";
 import type { LedgerEntry } from "@/lib/financeView";
@@ -18,8 +19,7 @@ type Store = ReturnType<typeof useBudget>;
 type Group = "limits" | "income" | "holdings" | "expenses";
 export type Edit =
   | { kind: Group | "plan"; index?: number; name?: string; amount?: number }
-  | { kind: "transaction"; row: LedgerEntry }
-  | { kind: "limits"; name: string; index: number; deleting: true };
+  | { kind: "transaction"; row: LedgerEntry };
 const short = (date: string) =>
   new Date(date + "T12:00").toLocaleDateString("en-US", {
     month: "short",
@@ -203,58 +203,38 @@ export function BudgetPanel({
           );
           const diff = (c.limit ?? 0) - c.spent;
           return (
-            <div key={c.name} className={s.categoryRow}>
-              <button
-                className={s.category}
-                onClick={() =>
-                  edit({
-                    kind: "limits",
-                    index,
-                    name: c.name,
-                    amount: c.suggestion,
-                  })
-                }
-              >
-                <div className={s.line}>
-                  <b>{c.name}</b>
-                  <span>
-                    {money(c.spent)}
-                    {c.limit !== null ? " / " + money(c.limit) : ""}
-                  </span>
-                </div>
-                {c.limit !== null && <Meter amount={c.spent} limit={c.limit} />}
-                <div className={s.line}>
-                  <span
-                    className={diff < 0 && c.limit !== null ? s.warning : ""}
-                  >
-                    {c.limit === null
-                      ? c.suggestion
-                        ? "Suggested " + money(c.suggestion)
-                        : "Set a limit"
-                      : money(Math.abs(diff)) + (diff < 0 ? " over" : " left")}
-                    {c.carry > 0 ? " · " + money(c.carry) + " rolled over" : ""}
-                  </span>
-                  <span>At this pace {money(c.estimated)}</span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                className={s.deleteLimit}
-                aria-label={"Delete " + c.name + " budget"}
-                title="Delete category budget"
-                onClick={() =>
-                  edit({
-                    kind: "limits",
-                    index,
-                    name: c.name,
-                    deleting: true,
-                  })
-                }
-              >
-                <Trash2 size={16} /> Delete
-              </button>
-            </div>
+            <button
+              key={c.name}
+              className={s.category}
+              onClick={() =>
+                edit({
+                  kind: "limits",
+                  index,
+                  name: c.name,
+                  amount: c.suggestion,
+                })
+              }
+            >
+              <div className={s.line}>
+                <b>{c.name}</b>
+                <span>
+                  {money(c.spent)}
+                  {c.limit !== null ? " / " + money(c.limit) : ""}
+                </span>
+              </div>
+              {c.limit !== null && <Meter amount={c.spent} limit={c.limit} />}
+              <div className={s.line}>
+                <span className={diff < 0 && c.limit !== null ? s.warning : ""}>
+                  {c.limit === null
+                    ? c.suggestion
+                      ? "Suggested " + money(c.suggestion)
+                      : "Set a limit"
+                    : money(Math.abs(diff)) + (diff < 0 ? " over" : " left")}
+                  {c.carry > 0 ? " · " + money(c.carry) + " rolled over" : ""}
+                </span>
+                <span>At this pace {money(c.estimated)}</span>
+              </div>
+            </button>
           );
         })}
       </section>
@@ -415,7 +395,7 @@ export function PlanEditor({
     revision: store.query.data?.revision ?? null,
   }));
   const { plan, revision } = initial;
-  const [deleting, setDeleting] = useState("deleting" in edit);
+  const [deleting, setDeleting] = useState(false);
   const k = edit.kind;
   const i = "index" in edit ? (edit.index ?? -1) : -1;
   const pay = plan.income[i],
@@ -444,45 +424,7 @@ export function PlanEditor({
   };
   const category =
     edit.kind === "limits" ? (limit?.name ?? edit.name) : undefined;
-  if (deleting && category) {
-    return (
-      <Modal title="Delete category budget?" close={close}>
-        <div className="hb-form">
-          <p>
-            Remove <strong>{category}</strong> from category budgets
-            {limit ? " and delete its limit and rollover" : ""}? Your
-            transactions and monthly spending total will stay unchanged. You can
-            add it back with Add limit.
-          </p>
-          <footer className="hb-actions">
-            <button
-              type="button"
-              className="hb-secondary"
-              data-focus
-              disabled={store.saving}
-              onClick={close}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="hb-secondary"
-              style={{ color: "var(--rose)" }}
-              disabled={store.saving}
-              onClick={() => void persist(withoutCategoryLimit(plan, category))}
-            >
-              Delete budget
-            </button>
-          </footer>
-        </div>
-      </Modal>
-    );
-  }
   const remove = () => {
-    if (k === "limits") {
-      setDeleting(true);
-      return;
-    }
     if (
       k === "transaction" ||
       k === "plan" ||
@@ -583,7 +525,21 @@ export function PlanEditor({
     max: "999999999.99",
   };
   return (
-    <Modal title={labels[k]} close={close}>
+    <Modal
+      title={labels[k]}
+      close={close}
+      actions={
+        category && (
+          <DeleteConfirm
+            label={"Delete " + category + " budget"}
+            armed={deleting}
+            setArmed={setDeleting}
+            disabled={store.saving}
+            onConfirm={() => void persist(withoutCategoryLimit(plan, category))}
+          />
+        )
+      }
+    >
       <form className="hb-form" onSubmit={submit}>
         {row && (
           <p>
@@ -790,14 +746,14 @@ export function PlanEditor({
           </>
         )}
         <footer className="hb-actions">
-          {(i >= 0 || category) && (
+          {i >= 0 && k !== "limits" && (
             <button
               type="button"
               className="hb-secondary"
               onClick={remove}
               disabled={store.saving}
             >
-              {k === "limits" ? "Delete budget" : "Remove"}
+              Remove
             </button>
           )}
           <button type="button" className="hb-secondary" onClick={close}>

@@ -134,7 +134,7 @@
   grid-template-columns: 1.2fr 1fr;
   align-items: start;
 }
-.categoryRow,
+.category,
 .item {
   text-align: left;
   gap: 8px;
@@ -142,31 +142,6 @@
   border-top: 1px solid var(--border);
   padding-top: 16px;
   overflow-wrap: anywhere;
-}
-.categoryRow {
-  display: flex;
-  align-items: center;
-}
-.category {
-  flex: 1;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.deleteLimit {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 8px;
-  font-size: 13px;
-  font-weight: 550;
-  min-height: 44px;
-  flex: none;
-  border-radius: var(--pill);
-  color: var(--rose);
-}
-.deleteLimit:hover,
-.deleteLimit:focus-visible {
-  background: color-mix(in srgb, var(--rose) 10%, transparent);
 }
 .category:hover b,
 .item:hover b {
