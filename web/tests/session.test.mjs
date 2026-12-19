@@ -142,3 +142,46 @@ test("username update, password change, recovery, and reset never expose tokens"
   assert.equal(reset.value.access_token, undefined);
   assert.ok(reset.headers["Set-Cookie"].some((c) => c.includes("__Host-hb-access=")));
 });
+
+test("budget requests pass from the browser through the session route for their owner", async t => {
+  const { supabase, changeAccount } = await import("../lib/supabaseClient.ts");
+  const methods = [];
+  let saved = null;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (url === "/api/session") {
+      const res = await run(JSON.parse(options.body), cookies);
+      return new Response(res.value, { status: res.code, headers: res.headers });
+    }
+    if (String(url).endsWith("/auth/v1/user")) return Response.json(user);
+    assert.equal(url.pathname, "/rest/v1/finance_plans");
+    assert.equal(options.headers.Authorization, "Bearer access-test");
+    methods.push(options.method);
+    if (options.method === "GET") {
+      assert.equal(url.searchParams.get("user_id"), "eq.alice");
+      return Response.json(saved ? [saved] : []);
+    }
+    if (options.method === "PATCH")
+      assert.equal(url.searchParams.get("revision"), "eq." + saved.revision);
+    const row = JSON.parse(options.body);
+    assert.equal(row.user_id, user.id);
+    saved = { plan: row.plan, revision: row.revision };
+    return Response.json(saved);
+  });
+  changeAccount(user.id);
+  t.after(() => changeAccount(null));
+  const plans = () => supabase.from("finance_plans");
+  const load = () => plans().select("plan,revision").eq("user_id", user.id).maybeSingle();
+  const initial = await load();
+  assert.equal(initial.status, 200);
+  assert.equal(initial.data, null);
+  const row = { user_id: user.id, revision: crypto.randomUUID(), plan: { version: 1, cap: 250 } };
+  const created = await plans().insert(row).select("plan,revision").single();
+  assert.equal(created.data?.revision, row.revision);
+  const updated = await plans().update({ ...row, revision: crypto.randomUUID(), plan: { ...row.plan, cap: 300 } })
+    .eq("user_id", user.id).eq("revision", row.revision).select("plan,revision").single();
+  assert.equal(updated.data?.plan.cap, 300);
+  assert.deepEqual((await load()).data, updated.data);
+  changeAccount("bob");
+  assert.equal((await load()).status, 403);
+  assert.deepEqual(methods, ["GET", "POST", "PATCH", "GET"]);
+});

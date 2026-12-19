@@ -9,7 +9,7 @@ const windowCookie = "__Host-hb-window";
 const lifetime = 21 * 86400;
 const tables = new Set([
   "career_swelist", "career_discovery", "career_shortlists", "career_daily_resumes", "career_mail_links", "career_mail_events", "rpc/review_career_mail",
-  "users", "todos", "goals", "goal_progress", "workspace_entries", "accounts", "finance_profiles", "transactions", "recurring_rules",
+  "users", "todos", "goals", "goal_progress", "workspace_entries", "accounts", "finance_profiles", "finance_plans", "transactions", "recurring_rules",
   "health_profiles", "health_daily_logs", "health_meals", "health_meal_items",
   "health_exercises", "health_weight_goals", "health_events", "career_profiles", "career_applications", "suggestions", "rpc/move_todos",
 ]);
