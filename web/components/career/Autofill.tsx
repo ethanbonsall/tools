@@ -377,7 +377,7 @@ function Review({
       )}
       {setup && (
         <small className={s.note}>
-          Update to Homebase Review 1.5. In desktop Chrome,{" "}
+          Update to Homebase Review 1.6. In desktop Chrome,{" "}
           <a download href="/jobs/homebase-review.zip">
             download the extension
           </a>{" "}

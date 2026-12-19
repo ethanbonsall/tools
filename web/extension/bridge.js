@@ -53,18 +53,50 @@ if (chrome.runtime.onMessage)
       return;
     if (!["transcript", "assist"].includes(msg.type)) return;
     const transcript = msg.type === "transcript";
-    fetch("/api/career/" + (transcript ? "transcript" : "assist"), {
-      method: "POST",
-      cache: "no-store",
-      redirect: "error",
-      headers: { "Content-Type": "application/json", "x-homebase": "1" },
-      body: JSON.stringify(
-        transcript ? { action: "download", owner: msg.owner } : {},
-      ),
-    })
+    const post = () =>
+      fetch("/api/career/" + (transcript ? "transcript" : "assist"), {
+        method: "POST",
+        cache: "no-store",
+        redirect: "error",
+        headers: { "Content-Type": "application/json", "x-homebase": "1" },
+        body: JSON.stringify(
+          transcript
+            ? { action: "download", owner: msg.owner }
+            : (msg.payload ?? {}),
+        ),
+      });
+    post()
+      .then(async (res) => {
+        if (res.status !== 401) return res;
+        const renewed = await fetch("/api/session", {
+          method: "POST",
+          cache: "no-store",
+          redirect: "error",
+          headers: { "Content-Type": "application/json", "x-homebase": "1" },
+          body: JSON.stringify({ action: "session" }),
+        });
+        return renewed.ok ? post() : res;
+      })
       .then(async (res) => {
         if (transcript && res.status === 404) return { missing: true };
-        return res.ok ? res.json() : null;
+        if (!res.ok) {
+          if (transcript) return null;
+          if (res.status === 409)
+            return {
+              error:
+                "Experience Bank changed. Reopen Homebase to refresh your answers.",
+            };
+          return {
+            error:
+              res.status === 401
+                ? "Sign in to Homebase Career again."
+                : "Homebase couldn’t complete this step. Check your profile and retry.",
+          };
+        }
+        const result = await res.json();
+        if (!transcript && msg.payload?.action === "save" && result.version)
+          window.dispatchEvent(new Event("homebase-bank-saved"));
+        return result;
       })
       .then(reply, () => reply(null));
     return true;

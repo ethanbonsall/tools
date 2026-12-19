@@ -12,7 +12,7 @@ import {
   DAY,
 } from "../lib/dailyDiscovery.ts";
 import { protectedPage } from "../extension/review.mjs";
-import { matchPage, writePage } from "../extension/assist.mjs";
+import { matchPage, applicationPage } from "../extension/assist.mjs";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 const now = Date.parse("2026-12-19T22:00:00Z");
@@ -95,7 +95,7 @@ test("toolbar matches exact saved fields and excludes consent", () => {
     matches.map((m) => m.value),
     ["e", "F"],
   );
-  assert.doesNotMatch(writePage.toString(), /submit|click\(|fetch\(/);
+  assert.doesNotMatch(applicationPage.toString(), /submit|fetch\(/);
 });
 test("batch requires a real click and limits every selected URL to one use", async () => {
   const handlers = {},

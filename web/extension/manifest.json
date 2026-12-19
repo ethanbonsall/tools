@@ -1,9 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Homebase Application Review",
-  "version": "1.5.0",
-  "description": "Open a selected Greenhouse or Lever application, fill saved answers and attach the tailored PDF (and optional transcript) for review.",
-  "action": { "default_title": "Fill this page from Homebase" },
+  "version": "1.6.0",
+  "description": "Review saved answers and Gemini drafts, fill application fields and attach your Homebase résumé.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Fill this page from Homebase"
+  },
   "permissions": ["scripting", "activeTab"],
   "host_permissions": [
     "https://tools.ethanbonsall.com/*",

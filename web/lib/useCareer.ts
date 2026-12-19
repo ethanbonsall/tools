@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useRequireAuth } from "./auth";
@@ -60,6 +60,13 @@ export function useCareer() {
   const usingFallback = useRef(false);
 
   const profileKey = ["career", userId, "profile"];
+  useEffect(() => {
+    const refresh = () => {
+      void client.invalidateQueries({ queryKey: ["career", userId, "profile"] });
+    };
+    window.addEventListener("homebase-bank-saved", refresh);
+    return () => window.removeEventListener("homebase-bank-saved", refresh);
+  }, [client, userId]);
   const appsKey = ["career", userId, "applications"];
 
   const guard = useQuery({

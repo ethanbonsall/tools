@@ -31,7 +31,6 @@ export function DiscoverPanel({
   onDiscover,
   onQueueJob,
   blocked,
-  protectedCount,
   blocks,
   existingExternalIds,
 }: {
@@ -45,7 +44,6 @@ export function DiscoverPanel({
     profile: CareerProfile,
   ) => Promise<{ jobs: DiscoveredJob[]; errors: string[] }>;
   blocked: (job: DiscoveredJob) => boolean;
-  protectedCount: number;
   blocks: string[];
   onQueueJob: (
     job: DiscoveredJob,
@@ -305,12 +303,6 @@ export function DiscoverPanel({
               {config.data.enabled ? "Daily at 5 PM Eastern" : "Paused"} · Last
               72 hours
             </small>
-            {protectedCount > 0 && (
-              <small className={s.note}>
-                Employer protection on · {protectedCount.toLocaleString()}{" "}
-                private names and aliases
-              </small>
-            )}
             <div className={s.checkboxBlock}>
               <label className={s.checkboxRow}>
                 <input
@@ -323,9 +315,6 @@ export function DiscoverPanel({
                 />
                 <span>Prepare one-page résumés</span>
               </label>
-              <small className={s.note}>
-                Up to 10 tailored résumés per batch.
-              </small>
             </div>
             <label className={s.field}>
               Search area
@@ -472,7 +461,6 @@ export function DiscoverPanel({
               </h2>
               {daily.data && (
                 <small className={s.note}>
-                  {daily.data.sources} feeds checked ·{" "}
                   {new Date(daily.data.created_at).toLocaleString()}
                 </small>
               )}
@@ -482,15 +470,6 @@ export function DiscoverPanel({
             </small>
           </div>
         )}
-        <p className={s.note}>
-          Greenhouse and Lever can attach a prepared résumé. For other forms,
-          keep Career open and click the{" "}
-          <a href="/jobs/homebase-review.zip" download>
-            Homebase extension
-          </a>{" "}
-          on each page to preview saved answers. Attach files manually and
-          review before submitting.
-        </p>
         {batch.length > 0 && (
           <div className={"panel " + s.banner}>
             <span>

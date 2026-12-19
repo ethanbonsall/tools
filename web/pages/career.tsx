@@ -410,7 +410,6 @@ export default function CareerPage() {
           blocked={blocked}
           newsletter={inbox.data ?? []}
           existing={records}
-          protectedCount={employerBlocks.length}
           blocks={employerBlocks}
           profile={profile}
           onSaveBoards={(boards) =>

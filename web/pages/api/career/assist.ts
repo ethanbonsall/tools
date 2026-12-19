@@ -1,24 +1,37 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { requireApiSession } from "@/lib/serverAuth";
-import { normalizeProfile } from "@/lib/career";
+import { draftAnswers } from "@/lib/draftAnswersServer";
+import { filterAnswerableQuestions } from "@/lib/answerQuestions";
+import { employerGuard } from "@/lib/dailyDiscovery";
+import { onePage } from "@/lib/onePage";
+import {
+  buildTailoredResume,
+  normalizeProfile,
+  type QaItem,
+} from "@/lib/career";
 import { extraFields } from "@/lib/reviewFields";
 import { contactDraft, fillAnswers } from "@/lib/screening";
 
 // Only the signed-in owner can request an in-memory set of saved answers.
-// The extension never sends employer page contents to this route.
+// Only question labels, choices and role context are needed from the form.
 export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse,
 ) {
   const user = await requireApiSession(req, res);
   if (!user) return;
-  const read = async (table: string, columns: string) => {
+  const read = async (
+    table: string,
+    columns: string,
+    filters: Record<string, string> = {},
+  ) => {
     const url = new URL(
       "/rest/v1/" + table,
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
     );
     url.searchParams.set("select", columns);
     url.searchParams.set("user_id", "eq." + user.id);
+    for (const [k, v] of Object.entries(filters)) url.searchParams.set(k, v);
     const response = await fetch(url, {
       headers: {
         apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -34,13 +47,122 @@ export default async function handler(
     const [bank, guard] = await Promise.all([
       read(
         "career_profiles",
-        "full_name,email,phone,location,education,links,qa_defaults,targeting,experiences",
+        "full_name,email,phone,location,education,links,qa_defaults,targeting,experiences,skills,projects,certifications,summary,headline,updated_at",
       ),
       read("career_discovery", "employer_blocks"),
     ]);
     if (!bank || !Array.isArray(guard?.employer_blocks))
       return res.status(409).end();
     const p = normalizeProfile(bank, user.id);
+    const blocks = [...guard.employer_blocks, ...p.targeting.excludedCompanies];
+    const { action, owner, company, role, questions, version } = req.body ?? {};
+    if (action) {
+      if (
+        owner !== user.id ||
+        typeof company !== "string" ||
+        typeof role !== "string" ||
+        !company.trim() ||
+        !role.trim() ||
+        company.length > 180 ||
+        role.length > 180 ||
+        employerGuard(blocks)({ company, role })
+      )
+        return res.status(403).end();
+      if (action === "resume") {
+        const name =
+          (p.full_name + "_" + company + "_Resume").replace(
+            /[^a-z0-9-]+/gi,
+            "_",
+          ) + ".pdf";
+        const exact = await read("career_daily_resumes", "pdf,snapshot", {
+          "snapshot->>targetCompany": "eq." + company,
+          "snapshot->>targetRole": "eq." + role,
+          order: "run_day.desc",
+          limit: "1",
+        });
+        if (
+          exact?.pdf?.startsWith("JVBER") &&
+          exact.snapshot.targetCompany === company &&
+          exact.snapshot.targetRole === role
+        )
+          return res.json({ name, pdf: exact.pdf, source: "Daily match" });
+        const snapshot = buildTailoredResume({ company, role }, p);
+        const { pdf } = await onePage(p, snapshot);
+        return res.json({
+          name,
+          pdf: Buffer.from(pdf).toString("base64"),
+          source: "Generated from your Experience Bank for this title",
+        });
+      }
+      if (!Array.isArray(questions) || questions.length > 50)
+        return res.status(400).end();
+      if (action === "draft") {
+        const eligible = filterAnswerableQuestions(questions as QaItem[]);
+        if (!eligible.length) return res.json({ answers: [], aiUsed: false });
+        return res.json(
+          await draftAnswers(
+            user,
+            req.cookies["__Host-hb-access"],
+            p,
+            company,
+            role,
+            "",
+            eligible,
+          ),
+        );
+      }
+      if (action !== "save" || !questions.length || version !== bank.updated_at)
+        return res.status(409).end();
+      const next = p.qa_defaults.slice();
+      for (const q of questions) {
+        if (
+          typeof q?.question !== "string" ||
+          typeof q.answer !== "string" ||
+          !q.question.trim() ||
+          !q.answer.trim() ||
+          q.question.length > 500 ||
+          q.answer.length > 4000
+        )
+          return res.status(400).end();
+        const prior = next.find(
+          (a) =>
+            a.question.trim().toLowerCase() === q.question.trim().toLowerCase(),
+        );
+        if (prior) prior.answer = q.answer.trim();
+        else
+          next.push({
+            id: "qa-" + crypto.randomUUID(),
+            question: q.question.trim(),
+            answer: q.answer.trim(),
+          });
+      }
+      const update = new URL(
+        "/rest/v1/career_profiles",
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      );
+      update.searchParams.set("user_id", "eq." + user.id);
+      update.searchParams.set("updated_at", "eq." + version);
+      update.searchParams.set("select", "updated_at");
+      const result = await fetch(update, {
+        method: "PATCH",
+        redirect: "error",
+        cache: "no-store",
+        headers: {
+          apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+          Authorization: "Bearer " + req.cookies["__Host-hb-access"],
+          "Content-Type": "application/json",
+          Prefer: "return=representation",
+        },
+        body: JSON.stringify({
+          qa_defaults: next,
+          updated_at: new Date().toISOString(),
+        }),
+      });
+      if (!result.ok) return res.status(503).end();
+      const [row] = await result.json();
+      if (!row) return res.status(409).end();
+      return res.json({ version: row.updated_at });
+    }
     const saved = fillAnswers([], p.qa_defaults);
     const fields = [
       ...contactDraft(p, "https://boards.greenhouse.io"),
@@ -60,7 +182,9 @@ export default async function handler(
       .map((f) => [f.question, f.answer]);
     return res.json({
       fields,
-      blocks: [...guard.employer_blocks, ...p.targeting.excludedCompanies],
+      blocks,
+      owner: user.id,
+      version: p.updated_at,
     });
   } catch {
     return res.status(503).end();
