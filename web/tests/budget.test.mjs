@@ -5,6 +5,7 @@ import {
   blankPlan,
   monthlyBudget,
   plannedEvents,
+  withoutCategoryLimit,
 } from "../lib/budget.ts";
 import { summarizeAccounts } from "../lib/financeView.ts";
 
@@ -163,4 +164,23 @@ test("investments and student debt affect net worth but not liquid cash", () => 
   assert.equal(summary.cashTotal, 80);
   assert.equal(summary.invested, 400);
   assert.equal(summary.netBalance, 355);
+});
+
+test("removing a limit clears its rollover while retaining spending and other budgets", () => {
+  const food = {
+    name: "Food",
+    amount: 80,
+    since: "2027-05-01",
+    rollover: true,
+  };
+  const travel = { ...food, name: "Travel" };
+  const original = { ...plan, limits: [food, travel] };
+  const result = withoutCategoryLimit(original, "food");
+  assert.deepEqual(result, { ...original, limits: [travel] });
+  const report = monthlyBudget(result, [tx], [], "2027-06-10", 500);
+  const row = report.categories.find((c) => c.name === "Food");
+  assert.equal(row.limit, null);
+  assert.equal(row.carry, 0);
+  assert.equal(row.spent, tx.amount);
+  assert.equal(original.limits.length, 2);
 });

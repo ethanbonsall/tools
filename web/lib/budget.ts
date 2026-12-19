@@ -300,3 +300,10 @@ export function monthlyBudget(
     suggestedCap: categories.reduce((total, b) => total + b.suggestion, 0),
   };
 }
+
+export function withoutCategoryLimit(plan: Plan, category: string): Plan {
+  return {
+    ...plan,
+    limits: plan.limits.filter((l) => norm(l.name) !== norm(category)),
+  };
+}
