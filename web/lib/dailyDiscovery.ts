@@ -368,9 +368,11 @@ export function mergeOpenings(
     const keys = [name(job), job.externalId, job.url && link(job.url)].filter(
       Boolean,
     ) as string[];
-    if (keys.some((key) => seen.has(key))) return false;
+    // A second record for the same application may supply a different feed ID
+    // or posting URL. Remember those too so the listing cannot reappear.
+    const duplicate = keys.some((key) => seen.has(key));
     keys.forEach((key) => seen.add(key));
-    return true;
+    return !duplicate;
   }
   existing.forEach(fresh);
   return jobs
