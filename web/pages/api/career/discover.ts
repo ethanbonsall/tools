@@ -8,7 +8,7 @@ import {
 import { requireApiSession } from "@/lib/serverAuth";
 
 import { employerGuard } from "@/lib/dailyDiscovery";
-import {fetchBoard} from "@/lib/jobFeeds";
+import { fetchBoard } from "@/lib/jobFeeds";
 
 export default async function handler(
   req: NextApiRequest,
@@ -27,7 +27,11 @@ export default async function handler(
     return res.json({ jobs: [], errors: [] });
   }
 
-  const blocked = employerGuard(Array.isArray(body.employerBlocks) ? body.employerBlocks.filter((s: unknown) => typeof s === "string") : []);
+  const blocked = employerGuard(
+    Array.isArray(body.employerBlocks)
+      ? body.employerBlocks.filter((s: unknown) => typeof s === "string")
+      : [],
+  );
   const results = await Promise.allSettled(
     rawBoards.map((board) => fetchBoard(board)),
   );
@@ -42,7 +46,12 @@ export default async function handler(
     for (const item of result.value) {
       if (blocked(item)) continue;
       const fit = scoreJobFit(item, profile);
-      if (fit.excluded) continue;
+      if (
+        fit.excluded ||
+        fit.score < 70 ||
+        !(Date.parse(item.postedAt) > Date.now() - 72 * 3600000)
+      )
+        continue;
       jobs.push({
         ...item,
         fitScore: fit.score,

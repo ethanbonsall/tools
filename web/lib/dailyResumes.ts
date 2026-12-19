@@ -1,4 +1,5 @@
-import { employerGuard, manualGuard } from "./dailyDiscovery";
+import { fetchListing } from "./swelist";
+import { employerGuard } from "./dailyDiscovery";
 import {
   buildTailoredResume,
   normalizeProfile,
@@ -13,7 +14,7 @@ import { jobText } from "./postingText";
 export type ResumeRequest = {
   kind: "resumes";
   employerBlocks: string[];
-  manualKeys?: string[];
+
   profile: CareerProfile;
   jobs: DiscoveredJob[];
 };
@@ -96,14 +97,35 @@ async function analyze(descriptions: string[], key: string) {
 export async function dailyResumes(input: ResumeRequest) {
   const profile = normalizeProfile(input.profile);
   const key = resumeKey(profile.user_id);
-  const blocked = employerGuard(input.employerBlocks);
-  const manual = manualGuard(input.manualKeys ?? []);
+  const blocked = employerGuard([
+    ...input.employerBlocks,
+    ...profile.targeting.excludedCompanies,
+  ]);
+
   const jobs = input.jobs
-    .filter((job) => !blocked(job) && !manual(job))
+    .filter(
+      (job) =>
+        job.fitScore >= 70 &&
+        !blocked(job) &&
+        Date.parse(job.postedAt) > Date.now() - 72 * 3600000,
+    )
     .slice(0, 10);
   const descriptions = await Promise.all(
     jobs.map(async (job) => {
-      const description = await jobText(job).catch(() => "");
+      const id = job.url.match(
+        /^https:\/\/simplify\.jobs\/p\/([a-f0-9-]{36})$/,
+      )?.[1];
+      const listing = id ? await fetchListing(id).catch(() => null) : null;
+      if (
+        id &&
+        (!listing ||
+          listing.company !== job.company ||
+          listing.role !== job.role)
+      )
+        return "";
+      const description = await jobText(
+        listing ? { ...job, description: listing.requirements } : job,
+      ).catch(() => "");
       return blocked({ ...job, description }) ? "" : description;
     }),
   );

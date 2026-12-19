@@ -1,5 +1,12 @@
-import { Autofill } from "./Autofill";
-import { useState } from "react";
+import {
+  mergeOpenings,
+  newsletterJobs,
+  type NewsletterRow,
+} from "@/lib/dailyDiscovery";
+import type { CareerApplication } from "@/lib/career";
+import { target } from "@/extension/review.mjs";
+import { Autofill, type BatchFill } from "./Autofill";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
@@ -16,6 +23,9 @@ import {
 import s from "@/styles/career.module.css";
 
 export function DiscoverPanel({
+  now,
+  newsletter,
+  existing,
   profile,
   onSaveBoards,
   onDiscover,
@@ -25,6 +35,9 @@ export function DiscoverPanel({
   blocks,
   existingExternalIds,
 }: {
+  now: number;
+  newsletter: NewsletterRow[];
+  existing: CareerApplication[];
   profile: CareerProfile;
   onSaveBoards: (boards: BoardSource[]) => void;
   onDiscover: (
@@ -34,13 +47,19 @@ export function DiscoverPanel({
   blocked: (job: DiscoveredJob) => boolean;
   protectedCount: number;
   blocks: string[];
-  onQueueJob: (job: DiscoveredJob, prepared?: ResumeSnapshot, cached?: QaItem[]) => Promise<void>;
+  onQueueJob: (
+    job: DiscoveredJob,
+    prepared?: ResumeSnapshot,
+    cached?: QaItem[],
+  ) => Promise<void>;
   existingExternalIds: Set<string>;
 }) {
+  const [selectedUrls, setSelectedUrls] = useState<string[]>([]);
+  const handles = useRef(new Map<string, BatchFill>());
   const [kind, setKind] = useState<BoardSource["kind"]>("greenhouse");
   const [slug, setSlug] = useState("");
   const [label, setLabel] = useState("");
-  const [day, setDay] = useState("");
+
   const owner = profile.user_id;
   const client = useQueryClient();
   const boards = profile.targeting.boards;
@@ -75,28 +94,39 @@ export function DiscoverPanel({
         .select("run_day")
         .eq("user_id", owner)
         .order("run_day", { ascending: false })
-        .limit(31);
+        .limit(4);
       if (error) throw error;
       return data.map((row) => String(row.run_day));
     },
   });
-  const selected = day || dates.data?.[0];
+  const selected = dates.data?.[0];
   const daily = useQuery({
     queryKey: [...key, "jobs", selected],
     enabled: !!selected,
+    refetchInterval: 60000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("career_shortlists")
         .select("created_at,sources,jobs,review_forms")
         .eq("user_id", owner)
-        .eq("run_day", selected)
-        .single();
+        .in("run_day", dates.data ?? [])
+        .order("run_day", { ascending: false });
       if (error) throw error;
-      return data as {
+      const batches = data as {
         created_at: string;
         sources: number;
         review_forms: Record<string, QaItem[]>;
         jobs: DiscoveredJob[];
+      }[];
+      return {
+        ...batches[0],
+        jobs: batches.flatMap((b) =>
+          b.jobs.map((j) => ({ ...j, postedAt: j.postedAt || b.created_at })),
+        ),
+        review_forms: Object.assign(
+          {},
+          ...batches.map((b) => b.review_forms).reverse(),
+        ) as Record<string, QaItem[]>,
       };
     },
   });
@@ -133,7 +163,7 @@ export function DiscoverPanel({
   });
   const drafts = useQuery({
     queryKey: [...key, "drafts", selected],
-    enabled: !!selected && !manual.data,
+    enabled: !!selected,
     refetchInterval:
       config.data?.daily_resumes && selected === dates.data?.[0]
         ? 60000
@@ -141,11 +171,13 @@ export function DiscoverPanel({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("career_daily_resumes")
-        .select("external_id,snapshot,description")
+        .select("external_id,snapshot,description,run_day")
         .eq("user_id", owner)
-        .eq("run_day", selected);
+        .in("run_day", dates.data ?? [])
+        .order("run_day", { ascending: false });
       if (error) throw error;
       return data as {
+        run_day: string;
         external_id: string;
         snapshot: ResumeSnapshot;
         description: string;
@@ -153,32 +185,36 @@ export function DiscoverPanel({
     },
   });
   const prepared = (job: DiscoveredJob) =>
-    manual.data
-      ? undefined
-      : drafts.data?.find((d) => d.external_id === job.externalId);
+    drafts.data?.find((d) => d.external_id === job.externalId);
   const queue = useMutation({
     mutationFn: (job: DiscoveredJob) => {
       const draft = prepared(job);
-      const form = manual.data ? undefined : daily.data?.review_forms[job.url];
-      return onQueueJob(draft ? { ...job, description: draft.description } : job, draft?.snapshot, form);
+      const form = daily.data?.review_forms[job.url];
+      return onQueueJob(
+        draft ? { ...job, description: draft.description } : job,
+        draft?.snapshot,
+        form,
+      );
     },
     onError: () => toast.error("Couldn’t prepare the application draft."),
   });
   async function loadPdf(job: DiscoveredJob): Promise<string> {
-      const { data, error } = await supabase
-        .from("career_daily_resumes")
-        .select("pdf")
-        .eq("user_id", owner)
-        .eq("run_day", selected)
-        .eq("external_id", job.externalId)
-        .single();
-      if (error) throw error;
-      return data.pdf;
+    const { data, error } = await supabase
+      .from("career_daily_resumes")
+      .select("pdf")
+      .eq("user_id", owner)
+      .eq("run_day", prepared(job)!.run_day)
+      .eq("external_id", job.externalId)
+      .single();
+    if (error) throw error;
+    return data.pdf;
   }
   const download = useMutation({
     gcTime: 0,
     mutationFn: async (job: DiscoveredJob) => {
-      const bytes = Uint8Array.from(atob(await loadPdf(job)), (v) => v.charCodeAt(0));
+      const bytes = Uint8Array.from(atob(await loadPdf(job)), (v) =>
+        v.charCodeAt(0),
+      );
       const url = URL.createObjectURL(
         new Blob([bytes], { type: "application/pdf" }),
       );
@@ -194,14 +230,37 @@ export function DiscoverPanel({
     onError: () =>
       toast.error("Couldn’t download this résumé. Please try again."),
   });
-  const jobs = (manual.data?.jobs ?? daily.data?.jobs ?? []).filter(job => {
-    const form = !manual.data && daily.data?.review_forms[job.url];
-    return !blocked({...job, description: [job.description, prepared(job)?.description,
-      form ? form.map(q=>q.question).join(" ") : ""].join(" ")});
+  const jobs = mergeOpenings(
+    [
+      ...(daily.data?.jobs ?? []),
+      ...(manual.data?.jobs ?? []),
+      ...newsletterJobs(newsletter, now),
+    ].filter((job) => {
+      const form = daily.data?.review_forms[job.url];
+      return !blocked({
+        ...job,
+        description: [
+          job.description,
+          prepared(job)?.description,
+          form ? form.map((q) => q.question).join(" ") : "",
+        ].join(" "),
+      });
+    }),
+    existing.map((a) => ({
+      company: a.company,
+      role: a.role,
+      externalId: a.external_job_id,
+      url: a.job_url,
+    })),
+    now,
+  );
+  const batch = jobs.flatMap((job) => {
+    const url = target(job.url);
+    return url && prepared(job) && selectedUrls.includes(url) ? [url] : [];
   });
   const errors = manual.data?.errors ?? config.data?.last_errors ?? [];
   const loading = manual.isPending;
-  const searched = !!manual.data || !!daily.data;
+  const searched = jobs.length > 0 || !!manual.data || !!daily.data;
   const queuingId = queue.isPending ? queue.variables.externalId : null;
 
   function addBoard() {
@@ -243,10 +302,15 @@ export function DiscoverPanel({
               </button>
             </div>
             <small className={s.note}>
-              {config.data.enabled ? "Every morning at 7 AM Eastern" : "Paused"}{" "}
-              · Last 24 hours
+              {config.data.enabled ? "Daily at 5 PM Eastern" : "Paused"} · Last
+              72 hours
             </small>
-            {protectedCount > 0 && <small className={s.note}>Employer protection on · {protectedCount.toLocaleString()} private names and aliases</small>}
+            {protectedCount > 0 && (
+              <small className={s.note}>
+                Employer protection on · {protectedCount.toLocaleString()}{" "}
+                private names and aliases
+              </small>
+            )}
             <div className={s.checkboxBlock}>
               <label className={s.checkboxRow}>
                 <input
@@ -259,7 +323,9 @@ export function DiscoverPanel({
                 />
                 <span>Prepare one-page résumés</span>
               </label>
-              <small className={s.note}>Up to 10 each morning.</small>
+              <small className={s.note}>
+                Up to 10 tailored résumés per batch.
+              </small>
             </div>
             <label className={s.field}>
               Search area
@@ -401,35 +467,47 @@ export function DiscoverPanel({
           <div className={s.toolbar}>
             <div>
               <h2 style={{ fontSize: 18, fontWeight: 600 }}>
-                {manual.data ? "Board results" : "Daily shortlist"}
+                Application queue
                 {searched ? " · " + jobs.length : ""}
               </h2>
-              {!manual.data && daily.data && (
+              {daily.data && (
                 <small className={s.note}>
                   {daily.data.sources} feeds checked ·{" "}
                   {new Date(daily.data.created_at).toLocaleString()}
                 </small>
               )}
             </div>
-            {manual.data ? (
-              <button className="hb-secondary" onClick={() => manual.reset()}>
-                Daily shortlist
-              </button>
-            ) : dates.data?.length ? (
-              <select
-                className={s.select}
-                aria-label="Shortlist date"
-                value={day}
-                onChange={(e) => setDay(e.target.value)}
-              >
-                {dates.data.map((d, i) => (
-                  <option key={d} value={i === 0 ? "" : d}>
-                    {i === 0 ? "Latest · " : ""}
-                    {d}
-                  </option>
-                ))}
-              </select>
-            ) : null}
+            <small className={s.note}>
+              All sources · 70%+ fit · Last 72 hours
+            </small>
+          </div>
+        )}
+        <p className={s.note}>
+          Greenhouse and Lever can attach a prepared résumé. For other forms,
+          keep Career open and click the{" "}
+          <a href="/jobs/homebase-review.zip" download>
+            Homebase extension
+          </a>{" "}
+          on each page to preview saved answers. Attach files manually and
+          review before submitting.
+        </p>
+        {batch.length > 0 && (
+          <div className={"panel " + s.banner}>
+            <span>
+              Selected employers may save your answers and files immediately.
+              Review any Gemini drafts here first.
+            </span>
+            <button
+              type="button"
+              className="hb-primary"
+              data-homebase-batch={JSON.stringify(batch)}
+              onClick={() => {
+                for (const url of batch) handles.current.get(url)?.start();
+                setSelectedUrls([]);
+              }}
+            >
+              Autofill selected ({batch.length})
+            </button>
           </div>
         )}
         {errors.length > 0 && (
@@ -478,6 +556,7 @@ export function DiscoverPanel({
         ) : (
           <div className={s.jobGrid}>
             {jobs.map((job) => {
+              const destination = target(job.url);
               const draft = prepared(job);
               const saved = existingExternalIds.has(job.externalId);
               const salary = formatSalary(
@@ -524,8 +603,11 @@ export function DiscoverPanel({
                   {job.description && (
                     <p className={s.jobSnippet}>{job.description}</p>
                   )}
-                  {!manual.data && daily.data?.review_forms[job.url] && (
-                    <small className={s.note}>Form ready for review · {daily.data.review_forms[job.url].length} questions</small>
+                  {daily.data?.review_forms[job.url] && (
+                    <small className={s.note}>
+                      Form ready for review ·{" "}
+                      {daily.data.review_forms[job.url].length} questions
+                    </small>
                   )}
                   {draft && (
                     <div className={s.jobActions}>
@@ -542,9 +624,45 @@ export function DiscoverPanel({
                       >
                         Download résumé
                       </button>
-                      {!saved && <Autofill profile={profile} url={job.url} company={job.company}
-                        role={job.role} blocks={blocks} snapshot={draft.snapshot}
-                        questions={daily.data?.review_forms[job.url]} loadPdf={()=>loadPdf(job)} />}
+                      {!saved && destination && (
+                        <label className="flex items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={selectedUrls.includes(destination)}
+                            disabled={
+                              selectedUrls.length >= 10 &&
+                              !selectedUrls.includes(destination)
+                            }
+                            onChange={(e) =>
+                              setSelectedUrls(
+                                e.target.checked
+                                  ? [...selectedUrls, destination]
+                                  : selectedUrls.filter(
+                                      (u) => u !== destination,
+                                    ),
+                              )
+                            }
+                          />
+                          Include in batch
+                        </label>
+                      )}
+                      {!saved && destination && (
+                        <Autofill
+                          batchRef={(handle) => {
+                            if (handle)
+                              handles.current.set(destination, handle);
+                            else handles.current.delete(destination);
+                          }}
+                          profile={profile}
+                          url={job.url}
+                          company={job.company}
+                          role={job.role}
+                          blocks={blocks}
+                          snapshot={draft.snapshot}
+                          questions={daily.data?.review_forms[job.url]}
+                          loadPdf={() => loadPdf(job)}
+                        />
+                      )}
                     </div>
                   )}
                   <div className={s.jobActions}>

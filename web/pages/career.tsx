@@ -1,7 +1,8 @@
 import { fillAnswers, contactDraft } from "@/lib/screening";
 import Head from "next/head";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useState } from "react";
+import { activeApplication, followUpDays } from "@/lib/applicationTiming";
+import { useEffect, useState } from "react";
 import {
   BarChart3,
   BriefcaseBusiness,
@@ -9,7 +10,6 @@ import {
   FileUp,
   FileUser,
   Mail,
-  Newspaper,
 } from "lucide-react";
 import { GmailPanel } from "@/components/career/GmailPanel";
 import { AnalyticsPanel } from "@/components/career/AnalyticsPanel";
@@ -25,23 +25,23 @@ import type {
   DiscoveredJob,
   ResumeSnapshot,
 } from "@/lib/career";
-import { SweList, type InboxRow } from "@/components/career/SweList";
+
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabaseClient";
-import { employerGuard, manualGuard } from "@/lib/dailyDiscovery";
+import { employerGuard, type NewsletterRow } from "@/lib/dailyDiscovery";
 import type { QaItem } from "@/lib/career";
 import { boardEndpoint, mergeQuestions } from "@/lib/employerQuestions";
 import { toast } from "sonner";
 import { careerRequest, useCareer } from "@/lib/useCareer";
 import s from "@/styles/career.module.css";
 
-type CareerTab = "swelist" | "gmail" | "pipeline" | "discover" | "analytics" | "bank";
+type CareerTab = "gmail" | "pipeline" | "discover" | "analytics" | "bank";
 
 const TABS: { id: CareerTab; label: string; icon: typeof BriefcaseBusiness }[] =
   [
     { id: "pipeline", label: "Pipeline", icon: BriefcaseBusiness },
-    { id: "discover", label: "Discover", icon: Compass },
-    { id: "swelist", label: "SWE List", icon: Newspaper },
+    { id: "discover", label: "Jobs", icon: Compass },
+
     { id: "analytics", label: "Analytics", icon: BarChart3 },
     { id: "gmail", label: "Gmail", icon: Mail },
     { id: "bank", label: "Experience Bank", icon: FileUser },
@@ -91,7 +91,7 @@ export default function CareerPage() {
     isError,
     refetch,
     profile,
-    applications,
+    applications: records,
     legacyItems,
     saveProfile,
     saveApp,
@@ -107,6 +107,12 @@ export default function CareerPage() {
   const [importingResume, setImportingResume] = useState(false);
   const [importing, setImporting] = useState(false);
 
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const applications = records.filter((app) => activeApplication(app, nowMs));
   const existingExternalIds = new Set(
     applications
       .map((a) => a.external_job_id)
@@ -114,35 +120,45 @@ export default function CareerPage() {
   );
 
   const inbox = useQuery({
-    queryKey:["career",userId,"swelist"],
-    enabled:!!userId,
-    refetchInterval:60000,
-    queryFn:async()=>{
-      const since=new Date(Date.now()-45*86400000).toISOString().slice(0,10);
-      const result: InboxRow[]=[];
-      for(let start=0;;start+=500){
-        const {data,error}=await supabase.from("career_swelist")
-          .select("listing_id,received,manual_keys,details").eq("user_id",userId!)
-          .gte("received",since).order("received",{ascending:false}).order("listing_id").range(start,start+499);
-        if(error)throw error;
-        result.push(...data as InboxRow[]);
-        if(data.length<500)return result;
+    queryKey: ["career", userId, "swelist"],
+    enabled: !!userId,
+    refetchInterval: 60000,
+    queryFn: async () => {
+      const since = new Date(Date.now() - 4 * 86400000)
+        .toISOString()
+        .slice(0, 10);
+      const result: NewsletterRow[] = [];
+      for (let start = 0; ; start += 500) {
+        const { data, error } = await supabase
+          .from("career_swelist")
+          .select("listing_id,received,details")
+          .eq("user_id", userId!)
+          .gte("received", since)
+          .order("received", { ascending: false })
+          .order("listing_id")
+          .range(start, start + 499);
+        if (error) throw error;
+        result.push(...(data as NewsletterRow[]));
+        if (data.length < 500) return result;
       }
-    }
+    },
   });
-  const blocked = employerGuard(employerBlocks);
-  const manual=manualGuard((inbox.data??[]).flatMap(r=>[...r.manual_keys,r.listing_id]));
+  const blocked = employerGuard([
+    ...employerBlocks,
+    ...profile.targeting.excludedCompanies,
+  ]);
+  const reminders = applications.filter(
+    (app) => followUpDays(app, nowMs) && !blocked(app),
+  );
   async function queueDiscoveredJob(
     job: DiscoveredJob,
     prepared?: ResumeSnapshot,
     cached?: QaItem[],
   ) {
-    if (!inbox.data || inbox.isError || manual(job)) {
-      toast.error("Check SWE List before preparing this job.");
-      return;
-    }
     if (blocked(job)) {
-      toast.error("Your employer blocklist prevents preparing this application.");
+      toast.error(
+        "Your employer blocklist prevents preparing this application.",
+      );
       return;
     }
     const { snapshot } = prepared
@@ -163,19 +179,29 @@ export default function CareerPage() {
         if (!fields) {
           const form = await careerRequest("questions", { url: job.url });
           if (!form.ok) throw Error();
-          fields = await form.json() as QaItem[];
+          fields = (await form.json()) as QaItem[];
         }
-        if (blocked({...job, description: fields.map(f=>f.question).join(" ")})) {
+        if (
+          blocked({
+            ...job,
+            description: fields.map((f) => f.question).join(" "),
+          })
+        ) {
           toast.error("This form mentions an excluded employer.");
           return;
         }
-        answers = [...contactDraft(profile,job.url), ...mergeQuestions(answers, fields, profile.links, [
-          ...profile.skills.flatMap(g => g.items),
-          ...profile.experiences.flatMap(e => e.tools),
-          ...profile.projects.flatMap(e => e.tools),
-        ])];
+        answers = [
+          ...contactDraft(profile, job.url),
+          ...mergeQuestions(answers, fields, profile.links, [
+            ...profile.skills.flatMap((g) => g.items),
+            ...profile.experiences.flatMap((e) => e.tools),
+            ...profile.projects.flatMap((e) => e.tools),
+          ]),
+        ];
       } catch {
-        toast.error("Couldn’t load employer questions. Check the original posting.");
+        toast.error(
+          "Couldn’t load employer questions. Check the original posting.",
+        );
       }
     }
     const now = new Date().toISOString();
@@ -196,9 +222,7 @@ export default function CareerPage() {
       fit_score: job.fitScore,
       fit_reasons: job.fitReasons,
       last_activity_at: now,
-      stage_history: [
-        { stage: "Saved", at: now },
-      ],
+      stage_history: [{ stage: "Saved", at: now, postedAt: job.postedAt }],
       resume_snapshot: snapshot,
       cover_letter: "",
       qa_answers: answers,
@@ -325,10 +349,36 @@ export default function CareerPage() {
         </button>
       ) : tab === "pipeline" ? (
         applications.length ? (
-          <PipelineView
-            applications={applications}
-            onSelect={(app) => setSelected(app)}
-          />
+          <>
+            {reminders.length > 0 && (
+              <details className="panel mb-3 p-4">
+                <summary className="cursor-pointer text-sm font-medium">
+                  Follow up · {reminders.length}
+                </summary>
+                <p className={s.note}>
+                  No activity for at least a week. Open a record to review it.
+                  No messages are sent.
+                </p>
+                {reminders.map((app) => (
+                  <button
+                    key={app.id}
+                    type="button"
+                    className="mt-2 flex w-full justify-between gap-3 text-left text-sm"
+                    onClick={() => setSelected(app)}
+                  >
+                    <span>
+                      {app.company} · {app.role}
+                    </span>
+                    <span>{followUpDays(app, nowMs)} days</span>
+                  </button>
+                ))}
+              </details>
+            )}
+            <PipelineView
+              applications={applications}
+              onSelect={(app) => setSelected(app)}
+            />
+          </>
         ) : (
           <div className="panel hb-empty">
             <BriefcaseBusiness />
@@ -348,15 +398,18 @@ export default function CareerPage() {
             </button>
           </div>
         )
-      ) : (tab==="discover" || tab==="swelist") && inbox.isError ? (
-        <button className="hb-secondary" onClick={()=>inbox.refetch()}>Retry loading SWE List</button>
-      ) : (tab==="discover" || tab==="swelist") && !inbox.data ? (
+      ) : tab === "discover" && inbox.isError ? (
+        <button className="hb-secondary" onClick={() => inbox.refetch()}>
+          Retry loading jobs
+        </button>
+      ) : tab === "discover" && !inbox.data ? (
         <Skeleton className="h-64" />
-      ) : tab==="swelist" ? (
-        <SweList rows={inbox.data??[]} blocked={blocked}/>
       ) : tab === "discover" ? (
         <DiscoverPanel
-          blocked={job=>blocked(job)||manual(job)}
+          now={nowMs}
+          blocked={blocked}
+          newsletter={inbox.data ?? []}
+          existing={records}
           protectedCount={employerBlocks.length}
           blocks={employerBlocks}
           profile={profile}
@@ -403,7 +456,7 @@ export default function CareerPage() {
           <ApplicationDrawer
             blocked={blocked}
             blocks={employerBlocks}
-            allowFill={!!inbox.data && !inbox.isError && !manual({company:selected.company,role:selected.role,externalId:selected.external_job_id})}
+            allowFill={activeApplication(selected, nowMs)}
             aiMode={aiMode}
             key={selected.id}
             app={selected}

@@ -1,14 +1,21 @@
-// One request per real click, including keyboard-activated buttons.
+// Each selected destination gets one use per trusted click.
 let armed;
 document.addEventListener(
   "click",
   (event) => {
     if (!event.isTrusted || location.pathname !== "/career") return;
-    const button = event.target.closest("button[data-homebase-fill]");
+    const button = event.target.closest(
+      "button[data-homebase-fill],button[data-homebase-batch]",
+    );
     if (!button) return;
+    armed = null;
+    const urls = button.dataset.homebaseBatch
+      ? JSON.parse(button.dataset.homebaseBatch)
+      : [button.dataset.homebaseFill];
+    if (!Array.isArray(urls) || !urls.length || urls.length > 10) return;
     armed = {
-      url: button.dataset.homebaseFill,
-      expires: Date.now() + 30000,
+      urls: new Set(urls),
+      expires: Date.now() + 60000,
     };
   },
   true,
@@ -21,9 +28,9 @@ window.addEventListener("message", async (event) => {
   )
     return;
   const { id, payload } = event.data;
-  if (!armed || armed.expires < Date.now() || armed.url !== payload?.url)
+  if (!armed || armed.expires < Date.now() || !armed.urls.delete(payload?.url))
     return;
-  armed = null;
+  if (!armed.urls.size) armed = null;
   const reply = (result) =>
     window.postMessage(
       { type: "homebase-result", id, result },
@@ -37,5 +44,28 @@ window.addEventListener("message", async (event) => {
 });
 document.addEventListener(
   "DOMContentLoaded",
-  () => (document.documentElement.dataset.homebaseReview = "1"),
+  () => (document.documentElement.dataset.homebaseReview = "2"),
 );
+
+if (chrome.runtime.onMessage)
+  chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+    if (sender.id !== chrome.runtime.id || location.pathname !== "/career")
+      return;
+    if (!["transcript", "assist"].includes(msg.type)) return;
+    const transcript = msg.type === "transcript";
+    fetch("/api/career/" + (transcript ? "transcript" : "assist"), {
+      method: "POST",
+      cache: "no-store",
+      redirect: "error",
+      headers: { "Content-Type": "application/json", "x-homebase": "1" },
+      body: JSON.stringify(
+        transcript ? { action: "download", owner: msg.owner } : {},
+      ),
+    })
+      .then(async (res) => {
+        if (transcript && res.status === 404) return { missing: true };
+        return res.ok ? res.json() : null;
+      })
+      .then(reply, () => reply(null));
+    return true;
+  });

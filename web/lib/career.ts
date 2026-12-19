@@ -115,6 +115,7 @@ export type CareerProfile = {
 };
 
 export type StageEvent = {
+  postedAt?: string;
   stage: CareerStatus;
   at: string;
   note?: string;

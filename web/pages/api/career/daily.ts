@@ -59,7 +59,7 @@ export default async function daily(req: NextApiRequest, res: NextApiResponse) {
       const saved = await exchange(ticket, result);
       return res.status(saved === true ? 204 : 409).end();
     }
-    const since = Date.parse(input.started) - DAY;
+    const since = Date.parse(input.started) - 3 * DAY;
     const feeds = new Map<string, Promise<Listing[]>>();
     for (const repo of Object.keys(repos) as Repo[])
       feeds.set(repo, fetchRepo(repo, since));

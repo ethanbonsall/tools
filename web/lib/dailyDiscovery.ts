@@ -3,7 +3,7 @@ import type { DiscoveredJob, TargetingPrefs } from "./career";
 
 export type DiscoveryInput = {
   employerBlocks?: string[];
-  manualKeys?: string[];
+  newsletter?: NewsletterRow[];
   region: "us" | "local_remote" | "local";
   focus: "both" | "data" | "software";
   targeting: TargetingPrefs;
@@ -86,8 +86,11 @@ export function shortlist(
         .filter((s) => typeof s === "string" && s.length > 1),
     ),
   ];
-  const blocked = employerGuard(input.employerBlocks ?? []);
-  const manual = manualGuard(input.manualKeys ?? []);
+  const blocked = employerGuard([
+    ...(input.employerBlocks ?? []),
+    ...(prefs.excludedCompanies ?? []),
+  ]);
+
   const candidates: DiscoveredJob[] = [];
   for (const j of listings) {
     const { role, company, location, description } = j;
@@ -95,7 +98,7 @@ export function shortlist(
     if (
       !Number.isFinite(at) ||
       at > end ||
-      at <= end - DAY ||
+      at <= end - 3 * DAY ||
       !role ||
       !company ||
       !location ||
@@ -108,7 +111,6 @@ export function shortlist(
     if (
       !url ||
       blocked(j) ||
-      manual(j) ||
       url.length > 2048 ||
       senior.test(role) ||
       doctorate.test(description) ||
@@ -202,6 +204,7 @@ export function shortlist(
         Math.min(18, matches.length * 3) +
         (salaryMax ? 4 : 0),
     );
+    if (score < 70) continue;
     const reasons = [
       local ? "Preferred location" : remote ? "US remote" : "US",
       entry.test(role)
@@ -222,6 +225,9 @@ export function shortlist(
       fitReasons: reasons,
       excluded: false,
     });
+  }
+  for (const job of newsletterJobs(input.newsletter ?? [], end)) {
+    if (!blocked(job)) candidates.push(job);
   }
   const known = new Set<string>();
   function duplicate(j: Known) {
@@ -249,7 +255,7 @@ export function employerGuard(blocks: string[]) {
   const norm = (text: string) =>
     text
       .normalize("NFKD")
-      .replace(/\p{M}/gu, "")
+      .replace(/[\p{M}\p{Cf}]/gu, "")
       .toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, " ")
       .trim();
@@ -275,6 +281,7 @@ export function employerGuard(blocks: string[]) {
     let url = job.url || "";
     try {
       url = decodeURIComponent(url);
+      if (/%[a-f0-9]{2}/i.test(url)) url = decodeURIComponent(url);
     } catch {
       return true;
     }
@@ -287,9 +294,14 @@ export function employerGuard(blocks: string[]) {
       norm((job.role || "") + " " + (job.description || "")) +
       " ";
     const flat = identity.replaceAll(" ", "");
+    const text = words.replaceAll(" ", "");
     return keys.some(
       ({ key, compact }) =>
         words.includes(key) ||
+        (compact.length >= 8 && text.includes(compact)) ||
+        (compact.length >= 3 &&
+          compact.length < 5 &&
+          words.includes(" " + compact.split("").join(" ") + " ")) ||
         (compact.length >= 5 &&
           (flat.includes(compact) || companyId.startsWith(compact))) ||
         (compact.length >= 3 && companyId === compact),
@@ -304,9 +316,76 @@ export function newsKey(company: string, role: string) {
     .replace(/[^a-z0-9|]/g, "");
 }
 
-export function manualGuard(keys: string[]) {
-  const seen = new Set(keys);
-  return (j: { company: string; role: string; externalId?: string | null }) =>
-    seen.has(newsKey(j.company, j.role)) ||
-    seen.has(j.externalId?.split(":").pop() ?? "");
+export type NewsletterRow = {
+  listing_id: string;
+  received: string;
+  details: import("./swelist").Match | null;
+};
+
+export function newsletterJobs(
+  rows: NewsletterRow[],
+  now: number,
+): DiscoveredJob[] {
+  return rows.flatMap(({ listing_id, received, details: d }) => {
+    if (
+      !d ||
+      !(d.score >= 70 && d.score <= 100) ||
+      !/^[a-f0-9-]{36}$/i.test(listing_id)
+    )
+      return [];
+    const postedAt = d.posted || received;
+    const age = now - Date.parse(postedAt);
+    if (!(age >= 0 && age < 3 * DAY)) return [];
+    return [
+      {
+        externalId: "Simplify:" + listing_id,
+        source: "Simplify" as const,
+        url: "https://simplify.jobs/p/" + listing_id,
+        company: d.company,
+        role: d.role,
+        location: d.location,
+        postedAt,
+        description: "",
+        remoteType: /remote/i.test(d.location) ? "Remote" : "",
+        fitScore: d.score,
+        fitReasons: ["SWEList", ...d.matched],
+        salaryMin: d.min,
+        salaryMax: d.max,
+        salaryCurrency: "USD",
+        excluded: false,
+      },
+    ];
+  });
+}
+
+export function mergeOpenings(
+  jobs: DiscoveredJob[],
+  existing: Known[],
+  now: number,
+) {
+  const seen = new Set<string>();
+  function fresh(job: Known) {
+    const keys = [name(job), job.externalId, job.url && link(job.url)].filter(
+      Boolean,
+    ) as string[];
+    if (keys.some((key) => seen.has(key))) return false;
+    keys.forEach((key) => seen.add(key));
+    return true;
+  }
+  existing.forEach(fresh);
+  return jobs
+    .filter(
+      (j) =>
+        j.fitScore >= 70 &&
+        !j.excluded &&
+        (!j.postedAt ||
+          (Date.parse(j.postedAt) <= now &&
+            Date.parse(j.postedAt) > now - 3 * DAY)) &&
+        fresh(j),
+    )
+    .sort(
+      (a, b) =>
+        b.fitScore - a.fitScore ||
+        Date.parse(b.postedAt) - Date.parse(a.postedAt),
+    );
 }

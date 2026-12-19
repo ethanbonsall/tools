@@ -23,19 +23,38 @@ export function protectedPage({ company, url, blocks }, text) {
   const norm = (s) =>
     s
       .normalize("NFKD")
-      .replace(/\p{M}/gu, "")
+      .replace(/[\p{M}\p{Cf}]/gu, "")
       .toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, " ")
       .trim();
+  if (
+    !Array.isArray(blocks) ||
+    !norm(company) ||
+    /^(confidential|unknown|undisclosed|private company|stealth)( |$)/.test(
+      norm(company),
+    )
+  )
+    return true;
+  try {
+    url = decodeURIComponent(url);
+    if (/%[a-f0-9]{2}/i.test(url)) url = decodeURIComponent(url);
+  } catch {
+    return true;
+  }
   const identity = norm(company + " " + url).replaceAll(" ", "");
   const words = " " + norm(company + " " + url + " " + text) + " ";
+  const flat = words.replaceAll(" ", "");
   return blocks.some((item) => {
     const key = norm(item),
       compact = key.replaceAll(" ", "");
     return (
       key &&
       (words.includes(" " + key + " ") ||
-        (compact.length >= 5 && identity.includes(compact)))
+        (compact.length >= 5 && identity.includes(compact)) ||
+        (compact.length >= 8 && flat.includes(compact)) ||
+        (compact.length >= 3 &&
+          compact.length < 5 &&
+          words.includes(" " + compact.split("").join(" ") + " ")))
     );
   });
 }
@@ -77,6 +96,27 @@ export function inspectForm() {
     }
   }
   return {
+    transcriptLabels: [...document.querySelectorAll("input[type=file]")]
+      .filter(
+        (el) =>
+          el.type === "file" &&
+          !el.disabled &&
+          !el.files.length &&
+          !el.matches("[name=resume],#resume,#resume-upload-input"),
+      )
+      .map((el) =>
+        [
+          el.labels?.[0]?.innerText,
+          el.getAttribute("aria-label"),
+          el
+            .closest(".application-question,.field,.question,fieldset")
+            ?.querySelector(".application-label,legend,label")?.innerText,
+          el.name,
+          el.id,
+        ]
+          .filter(Boolean)
+          .join(" "),
+      ),
     url: location.href,
     ready: !!document.querySelector(
       "input[type=file][name=resume],input[type=file]#resume,input#resume-upload-input",
@@ -88,7 +128,13 @@ export function inspectForm() {
 // Helper to recognize transcript file inputs without touching resume/cover letter fields.
 export function isTranscriptField(label) {
   const clean = (label || "").toLowerCase().trim();
-  if (!clean) return false;
+  if (
+    !clean ||
+    /do not|not required to upload|official (?:academic )?transcript.*only/i.test(
+      clean,
+    )
+  )
+    return false;
   if (/cover\s*letter|r[eé]sum[eé]|cv\b|portfolio/.test(clean)) return false;
   return /\b(academic\s+|unofficial\s+|official\s+)?transcripts?\b/.test(clean);
 }
@@ -259,11 +305,7 @@ export async function fill(url, fields, pdf, name, transcript = null) {
   let count = 0;
   for (const el of document.querySelectorAll("input,textarea,select")) {
     if (location.href !== url) throw Error();
-    if (
-      !["checkbox", "radio"].includes(el.type) &&
-      !visible(el)
-    )
-      continue;
+    if (!["checkbox", "radio"].includes(el.type) && !visible(el)) continue;
     if (
       ![
         "text",
@@ -524,8 +566,27 @@ export async function fill(url, fields, pdf, name, transcript = null) {
   } else if (transcriptAttached === false) {
     notice.textContent += " Transcript upload unconfirmed — check the field.";
   }
+  const remaining = [
+    ...document.querySelectorAll(
+      "input:required,textarea:required,select:required,[aria-required=true]",
+    ),
+  ]
+    .filter(
+      (el) =>
+        el.getClientRects().length && !el.disabled && el.validity?.valueMissing,
+    )
+    .map(
+      (el) =>
+        el.labels?.[0]?.innerText ||
+        el.getAttribute("aria-label") ||
+        el.name ||
+        "Required field",
+    );
+  if (remaining.length)
+    notice.textContent +=
+      " Required: " + [...new Set(remaining)].join(", ") + ".";
   if (missed.length)
     notice.textContent += " Check dropdowns: " + missed.join(", ") + ".";
   document.body.prepend(notice);
-  return { count, attached, transcriptAttached, missed };
+  return { count, attached, transcriptAttached, missed, remaining };
 }

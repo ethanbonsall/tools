@@ -66,6 +66,7 @@ export function useCareer() {
     queryKey: ["career", userId, "employer-blocks"],
     enabled: !!userId,
     refetchOnMount: "always",
+    refetchInterval: 60000,
     queryFn: async () => {
       const { data, error } = await supabase.from("career_discovery")
         .select("employer_blocks").eq("user_id",userId!).maybeSingle();

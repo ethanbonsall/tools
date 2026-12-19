@@ -146,6 +146,7 @@ export default async function handler(
     }
 
     if (action === "download") {
+      if (req.body.owner && req.body.owner !== user.id) return res.status(403).end();
       const meta = await readMetadata(user.id, jwt);
       if (!meta.exists || !meta.filename) {
         return res.status(404).json({ error: "No transcript uploaded." });

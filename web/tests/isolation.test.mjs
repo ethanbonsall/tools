@@ -349,6 +349,19 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     assert.equal(await send([]),false);
     await db.exec("reset role");
   });
+  await t.test("silent applications age once, with recent replies and terminal decisions protected",async()=>{
+    await db.exec(`reset role;
+      insert into career_discovery(user_id,enabled) values('${first}',true);
+      insert into career_applications(user_id,company,role,status,last_activity_at,last_email_at)
+      select '${first}','Timing',stage,stage,now()-interval '32 days',
+        case when stage='Interview' then now()-interval '2 days' end
+      from unnest(array['Applied','Assessment','Interview','Accepted','Saved','Offer']) stage;
+      select career_private.mark_silent(); select career_private.mark_silent();`);
+    assert.deepEqual(await rows("select role,jsonb_array_length(stage_history) as n from career_applications where company='Timing' and status='No response' order by role"),[{role:'Applied',n:1},{role:'Assessment',n:1}]);
+    await db.exec("set role authenticated");
+    await assert.rejects(rows("select career_private.mark_silent()"),{code:"42501"});
+    await db.exec(`reset role;delete from career_applications where company='Timing';delete from career_discovery where user_id='${first}'`);
+  });
   await t.test("newsletter jobs are owner-only and enforce the score threshold",async()=>{
     await db.exec(`reset role;insert into career_swelist values('${first}','${first}',current_date,'{manual}','{"score":60}');`);
     await assert.rejects(rows(`insert into career_swelist values('${first}','${second}',current_date,'{manual}','{"score":59}')`));
@@ -386,9 +399,13 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     key=ticket;
     const save=`'{"jobs":[],"errors":[],"sources":2}'`;
     assert.equal(await exchange(save),null);
+    await db.exec(`reset role;
+      insert into career_swelist values ('${first}','${second}',current_date,'{sample}','{"score":70}'),
+        ('${second}','${first}',current_date,'{other}','{"score":88}');
+      set role anon;`);
     const context=await exchange();
     assert.equal(context.region,"us");
-    assert.ok(context.manualKeys.includes("manual"));
+    assert.deepEqual(context.newsletter.map(j=>j.details.score),[70]);
     assert.deepEqual(context.employerBlocks,[]);
     assert.ok(!JSON.stringify(context).includes("Alice"));
     assert.equal(await exchange(),null);

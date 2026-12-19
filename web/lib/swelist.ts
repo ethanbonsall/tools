@@ -164,7 +164,7 @@ export function assess(
     (preferred ? 10 : remote ? 8 : 5) +
     Math.min(40, matches.length * 8) +
     (job.max !== null ? 5 : 0);
-  if (score < 60) return null;
+  if (score < 70) return null;
   return {
     company,
     role,

@@ -3,18 +3,15 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 import { assess,fetchListing } from "../lib/swelist.ts";
-import {manualGuard,newsKey} from "../lib/dailyDiscovery.ts";
+
 const job={company:"Example",role:"Junior Software Developer",entry:true,location:"Denver",skills:["Python"],requirements:"Python required",max:null,min:null};
-test("manual list gates on 60%, hard requirements and eligibility",async()=>{
+test("newsletter gates on 70%, hard requirements and eligibility",async()=>{
  assert.equal(assess(job,["Python"],75000),null);
- assert.equal(assess({...job,location:"Remote in USA"},["Python"],75000).score,61);
- const fit={...job,skills:["Python","SQL"]};
- assert.equal(assess(fit,fit.skills,75000).score,66);
+ assert.equal(assess({...job,location:"Remote in USA"},["Python"],75000),null);
+ const fit={...job,skills:["Python","SQL","Java"]};
+ assert.equal(assess(fit,fit.skills,75000).score,74);
  for (const patch of [{entry:false},{role:"Senior Developer"},{max:72000},{requirements:"5+ years experience"},{requirements:"Secret clearance required"}])assert.equal(assess({...fit,...patch},fit.skills,75000,[],{defense:false}),null);
  await assert.rejects(fetchListing("https://example.com/"));
- const manual=manualGuard([newsKey("Example","Junior Software Developer"),"abc"]);
- assert.ok(manual({...job,role:"Junior Software Developer!"}));
- assert.ok(manual({...job,company:"Other",externalId:"Simplify:abc"}));
 });
 test("newsletter script sends only deduplicated job fields and skips unrelated mail",async()=>{
  const source=await readFile("public/jobs/SweList.gs","utf8");
