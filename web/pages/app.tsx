@@ -8,6 +8,12 @@ import {
 import { followUpDays } from "@/lib/applicationTiming";
 import { beforeEvent } from "@/lib/briefing";
 import Head from "next/head";
+import {
+  InterviewPlan,
+  ProgressMatches,
+} from "@/components/homebase/Connections";
+import { activitySignals } from "@/lib/progressMatches";
+import type { Exercise } from "@/lib/health";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -154,7 +160,9 @@ export default function Dashboard() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("career_applications")
-        .select("status,applied_at,last_activity_at,last_email_at,source")
+        .select(
+          "id,company,role,status,applied_at,last_activity_at,last_email_at,source",
+        )
         .eq("user_id", userId)
         .in("status", ["Applied", "Assessment", "Interview", "Offer"]);
       if (error) throw error;
@@ -169,7 +177,7 @@ export default function Dashboard() {
     enabled: on("finances"),
     queryFn: () => fetchFinanceSnapshot(userId!),
   });
-  const spending = useMemo(() => {
+  const ledger = useMemo(() => {
     if (
       !finance.data ||
       !plaid.data ||
@@ -177,28 +185,44 @@ export default function Dashboard() {
     )
       return null;
     const apple = findAppleAccount(finance.data.accounts);
-    const ledger = buildUnifiedLedger(
+    return buildUnifiedLedger(
       plaid.data.banks,
       apple ? finance.data.txs.filter((t) => t.account_id === apple.id) : [],
     );
+  }, [finance.data, plaid.data]);
+  const spending = useMemo(() => {
+    if (!ledger) return null;
     return buildDailyCashflow(
       ledger,
       Math.max(15, Number(today.slice(8))),
       today,
     ).series.map((d) => d.spending);
-  }, [finance.data, plaid.data, today]);
+  }, [ledger, today]);
   const health = useQuery({
-    queryKey: ["home", userId, "health", today],
+    queryKey: ["health", userId, "home", today],
     enabled: on("health"),
     queryFn: async () => {
       const { data, error } = await supabase
         .from("health_daily_logs")
-        .select("log_date")
+        .select("id,log_date")
         .eq("user_id", userId)
         .gte("log_date", dateKey(week[0]))
         .lte("log_date", today);
       if (error) throw error;
-      return data.map((r) => r.log_date);
+      return data;
+    },
+  });
+  const logId = health.data?.find((log) => log.log_date === today)?.id;
+  const exercise = useQuery({
+    queryKey: ["health", userId, "home-exercise", logId],
+    enabled: on("health") && on("goals") && !!logId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("health_exercises")
+        .select("id,daily_log_id,activity_type,duration_minutes,sort_order")
+        .eq("daily_log_id", logId);
+      if (error) throw error;
+      return data as Exercise[];
     },
   });
   if (!user) return null;
@@ -235,7 +259,7 @@ export default function Dashboard() {
   const goal =
     goals.items.find((g) => !goalProgress(g, today).done) ?? goals.items[0];
   const progress = goal ? goalProgress(goal, today).percent : 0;
-  const logs = new Set(health.data);
+  const logs = new Set(health.data?.map((row) => row.log_date));
   const highlights: Highlight[] = [];
   if (due)
     highlights.push({
@@ -388,6 +412,29 @@ export default function Dashboard() {
             }
           />
         )}
+      <div className="hb-connections">
+        {on("goals") && (
+          <ProgressMatches
+            key={user.id}
+            today={today}
+            owner={user.id}
+            goals={goals}
+            signals={activitySignals(
+              today,
+              on("todo") ? todos : [],
+              on("health") ? (exercise.data ?? []) : [],
+              on("finances") ? (ledger ?? []) : [],
+            )}
+          />
+        )}
+        {on("career") && on("calendar") && (
+          <InterviewPlan
+            today={today}
+            calendar={calendar}
+            jobs={jobs.filter((j) => j.status === "Interview")}
+          />
+        )}
+      </div>
       <div className="hb-grid">
         {on("todo") && (
           <Widget id="todo" title="Today’s to-dos" query={tasks.query}>

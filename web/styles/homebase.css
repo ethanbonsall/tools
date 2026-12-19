@@ -1490,3 +1490,9 @@ body {
   .hb-focus button { padding: 0 10px; }
   .hb-focus button span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 }
+.hb-connections:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: var(--gap);
+}

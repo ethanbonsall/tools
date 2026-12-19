@@ -27,6 +27,7 @@ import {
   Plus,
   ChevronRight,
 } from "lucide-react";
+import { QuickAdd } from "@/components/homebase/QuickAdd";
 import { Modal } from "@/components/homebase/Modal";
 import { Skeleton } from "@/components/tools/Skeleton";
 import {
@@ -276,6 +277,8 @@ function Detail({
   remove: () => void;
 }) {
   const [editor, setEditor] = useState<string | null>(null);
+  const {hidden}=useWorkspace();
+  const [taskStep,setTaskStep]=useState<Step|null>(null);
   const stop = () => setEditor(null);
   function changeStatus(status: Status) {
     if (
@@ -385,6 +388,11 @@ function Detail({
                         {step.notes && <small>{step.notes}</small>}
                       </span>
                     </label>
+                    {!step.done && !hidden.includes("todo") && (
+                      <button disabled={!!editor} aria-label={"Create ToDo from " + step.title} onClick={()=>setTaskStep(step)}>
+                        + ToDo
+                      </button>
+                    )}
                     <button
                       disabled={!!editor}
                       aria-label={"Edit step: " + step.title}
@@ -405,6 +413,12 @@ function Detail({
             </div>
           )}
         </section>
+        {taskStep && (
+          <QuickAdd initial="task" preset={{
+            title: taskStep.title.slice(0,180),
+            notes: [idea.title,taskStep.title.length>180?taskStep.title:"",taskStep.notes].filter(Boolean).join("\n"),
+          }} close={()=>setTaskStep(null)} />
+        )}
         <button
           className={s.deleteIdea}
           onClick={() => {

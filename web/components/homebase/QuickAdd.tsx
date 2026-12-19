@@ -10,16 +10,18 @@ import { supabase } from "@/lib/supabaseClient";
 
 export function QuickAdd({
   initial,
+  preset,
   close,
 }: {
   initial: "task" | "idea";
+  preset?: { title: string; notes: string };
   close: () => void;
 }) {
   const { userId } = useOptionalAuth();
   const { hidden } = useWorkspace();
   const [kind, setKind] = useState(initial);
-  const [title, setTitle] = useState("");
-  const [notes, setNotes] = useState("");
+  const [title, setTitle] = useState(preset?.title ?? "");
+  const [notes, setNotes] = useState(preset?.notes ?? "");
   const [date, setDate] = useState(dateKey);
   const [backlog, setBacklog] = useState(false);
   const [due, setDue] = useState("");
@@ -56,28 +58,30 @@ export function QuickAdd({
     close();
   };
   return (
-    <Modal title="Quick add" close={close}>
+    <Modal title={preset ? "Create ToDo" : "Quick add"} close={close}>
       <form className="hb-form" onSubmit={submit}>
-        <div className="hb-choice">
-          {!hidden.includes("todo") && (
-            <button
-              type="button"
-              aria-pressed={kind === "task"}
-              onClick={() => setKind("task")}
-            >
-              <TodoMark />
-            </button>
-          )}
-          {!hidden.includes("ideas") && (
-            <button
-              type="button"
-              aria-pressed={kind === "idea"}
-              onClick={() => setKind("idea")}
-            >
-              Idea
-            </button>
-          )}
-        </div>
+        {!preset && (
+          <div className="hb-choice">
+            {!hidden.includes("todo") && (
+              <button
+                type="button"
+                aria-pressed={kind === "task"}
+                onClick={() => setKind("task")}
+              >
+                <TodoMark />
+              </button>
+            )}
+            {!hidden.includes("ideas") && (
+              <button
+                type="button"
+                aria-pressed={kind === "idea"}
+                onClick={() => setKind("idea")}
+              >
+                Idea
+              </button>
+            )}
+          </div>
+        )}
         <label>
           Title
           <input
