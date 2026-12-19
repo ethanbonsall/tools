@@ -26,8 +26,9 @@ import type {
   ResumeSnapshot,
 } from "@/lib/career";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabaseClient";
+import { notifySync } from "@/lib/sync";
 import { employerGuard, type NewsletterRow } from "@/lib/dailyDiscovery";
 import type { QaItem } from "@/lib/career";
 import { boardEndpoint, mergeQuestions } from "@/lib/employerQuestions";
@@ -102,6 +103,7 @@ export default function CareerPage() {
     aiMode,
   } = useCareer();
 
+  const queryClient = useQueryClient();
   const [tab, setTab] = useState<CareerTab>("pipeline");
   const [selected, setSelected] = useState<CareerApplication | null>(null);
   const [importingResume, setImportingResume] = useState(false);
@@ -418,6 +420,76 @@ export default function CareerPage() {
               targeting: { ...profile.targeting, boards },
             })
           }
+          onDismissJob={(key) => {
+            if (!userId) return;
+            const prev = profile.targeting.dismissedJobs ?? [];
+            if (prev.includes(key)) return;
+            const nextList = [...prev, key].slice(-500);
+            const updateDismissed = async (list: string[]) => {
+              const nextProfile = {
+                ...profile,
+                targeting: { ...profile.targeting, dismissedJobs: list },
+                updated_at: new Date().toISOString(),
+              };
+              queryClient.setQueryData(
+                ["career", userId, "profile"],
+                nextProfile,
+              );
+              const { error } = await supabase
+                .from("career_profiles")
+                .update({
+                  targeting: nextProfile.targeting,
+                  updated_at: nextProfile.updated_at,
+                })
+                .eq("user_id", userId);
+              if (error) {
+                queryClient.setQueryData(
+                  ["career", userId, "profile"],
+                  profile,
+                );
+                toast.error("Couldn’t hide this job. Please try again.");
+                return false;
+              }
+              notifySync(userId, "career");
+              return true;
+            };
+            void updateDismissed(nextList).then((ok) => {
+              if (!ok) return;
+              toast.success("Job hidden", {
+                duration: 4000,
+                action: {
+                  label: "Undo",
+                  onClick: () => void updateDismissed(prev),
+                },
+              });
+            });
+          }}
+          onRestoreJobs={() => {
+            if (!userId) return;
+            const prev = profile;
+            const nextProfile = {
+              ...profile,
+              targeting: { ...profile.targeting, dismissedJobs: [] },
+              updated_at: new Date().toISOString(),
+            };
+            queryClient.setQueryData(["career", userId, "profile"], nextProfile);
+            void supabase
+              .from("career_profiles")
+              .update({
+                targeting: nextProfile.targeting,
+                updated_at: nextProfile.updated_at,
+              })
+              .eq("user_id", userId)
+              .then(({ error }) => {
+                if (error) {
+                  queryClient.setQueryData(["career", userId, "profile"], prev);
+                  toast.error("Couldn’t restore hidden jobs.");
+                  return;
+                }
+                notifySync(userId, "career");
+                toast.success("Restored hidden jobs");
+              });
+          }}
           onDiscover={discoverJobs}
           onQueueJob={queueDiscoveredJob}
           existingExternalIds={existingExternalIds}

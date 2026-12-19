@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Homebase Application Review",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": "Review saved answers and Gemini drafts, fill application fields and attach your Homebase r\u00e9sum\u00e9.",
   "action": {
     "default_title": "Open Homebase sidebar"

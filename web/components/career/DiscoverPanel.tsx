@@ -11,9 +11,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import { Skeleton } from "@/components/tools/Skeleton";
-import { ArrowUpRight, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { ArrowUpRight, Plus, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 import {
   formatSalary,
+  jobDismissKey,
   type BoardSource,
   type CareerProfile,
   type DiscoveredJob,
@@ -28,6 +29,8 @@ export function DiscoverPanel({
   existing,
   profile,
   onSaveBoards,
+  onDismissJob,
+  onRestoreJobs,
   onDiscover,
   onQueueJob,
   blocked,
@@ -39,6 +42,8 @@ export function DiscoverPanel({
   existing: CareerApplication[];
   profile: CareerProfile;
   onSaveBoards: (boards: BoardSource[]) => void;
+  onDismissJob?: (key: string) => void;
+  onRestoreJobs?: () => void;
   onDiscover: (
     boards: BoardSource[],
     profile: CareerProfile,
@@ -53,6 +58,7 @@ export function DiscoverPanel({
   existingExternalIds: Set<string>;
 }) {
   const [selectedUrls, setSelectedUrls] = useState<string[]>([]);
+  const [showDismissed, setShowDismissed] = useState(false);
   const handles = useRef(new Map<string, BatchFill>());
   const [kind, setKind] = useState<BoardSource["kind"]>("greenhouse");
   const [slug, setSlug] = useState("");
@@ -228,7 +234,8 @@ export function DiscoverPanel({
     onError: () =>
       toast.error("Couldn’t download this résumé. Please try again."),
   });
-  const jobs = mergeOpenings(
+  const dismissedSet = new Set(profile.targeting.dismissedJobs ?? []);
+  const allJobs = mergeOpenings(
     [
       ...(daily.data?.jobs ?? []),
       ...(manual.data?.jobs ?? []),
@@ -252,6 +259,12 @@ export function DiscoverPanel({
     })),
     now,
   );
+  const dismissedCount = allJobs.filter((j) =>
+    dismissedSet.has(jobDismissKey(j)),
+  ).length;
+  const jobs = showDismissed
+    ? allJobs
+    : allJobs.filter((j) => !dismissedSet.has(jobDismissKey(j)));
   const batch = jobs.flatMap((job) => {
     const url = target(job.url);
     return url && prepared(job) && selectedUrls.includes(url) ? [url] : [];
@@ -528,13 +541,53 @@ export function DiscoverPanel({
           <div className="panel hb-empty">
             <h2>No matching openings found</h2>
             <p>
-              Check your board slugs or relax excluded keywords in the
-              Experience Bank.
+              {dismissedCount > 0
+                ? `You hid ${dismissedCount} job${dismissedCount === 1 ? "" : "s"}. Restore them to view again.`
+                : "Check your board slugs or relax excluded keywords in the Experience Bank."}
             </p>
+            {dismissedCount > 0 && onRestoreJobs && (
+              <button
+                type="button"
+                className="hb-secondary"
+                onClick={onRestoreJobs}
+              >
+                Restore hidden jobs
+              </button>
+            )}
           </div>
         ) : (
           <div className={s.jobGrid}>
+            {dismissedCount > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                <span>
+                  {dismissedCount} hidden job{dismissedCount === 1 ? "" : "s"}
+                </span>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    className="underline hover:text-ink"
+                    onClick={() => setShowDismissed((v) => !v)}
+                  >
+                    {showDismissed ? "Hide dismissed" : "Show dismissed"}
+                  </button>
+                  {onRestoreJobs && (
+                    <button
+                      type="button"
+                      className="underline hover:text-ink"
+                      onClick={() => {
+                        setShowDismissed(false);
+                        onRestoreJobs();
+                      }}
+                    >
+                      Restore all
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
             {jobs.map((job) => {
+              const dismissKey = jobDismissKey(job);
+              const isDismissed = dismissedSet.has(dismissKey);
               const destination = target(job.url);
               const draft = prepared(job);
               const saved = existingExternalIds.has(job.externalId);
@@ -557,18 +610,38 @@ export function DiscoverPanel({
                         {salary ? ` · ${salary}` : ""}
                       </p>
                     </div>
-                    <span
-                      className={s.pill}
-                      data-tone={
-                        job.fitScore >= 70
-                          ? "good"
-                          : job.fitScore >= 45
-                            ? "warn"
-                            : undefined
-                      }
-                    >
-                      {job.fitScore}% fit
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={s.pill}
+                        data-tone={
+                          job.fitScore >= 70
+                            ? "good"
+                            : job.fitScore >= 45
+                              ? "warn"
+                              : undefined
+                        }
+                      >
+                        {job.fitScore}% fit
+                      </span>
+                      {onDismissJob && !saved && !isDismissed && (
+                        <button
+                          type="button"
+                          aria-label={`Hide ${job.role} at ${job.company}`}
+                          title="Hide this job"
+                          className="hb-icon"
+                          onClick={() => {
+                            if (destination) {
+                              setSelectedUrls((prev) =>
+                                prev.filter((u) => u !== destination),
+                              );
+                            }
+                            onDismissJob(dismissKey);
+                          }}
+                        >
+                          <X size={15} />
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {job.fitReasons.length > 0 && (
                     <div className={s.appMetaRow}>

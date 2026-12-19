@@ -138,6 +138,61 @@ async function start() {
   tracking.hidden = false;
   byId("company").value = company === host ? "" : company;
   byId("title").value = page.role;
+  const ask = byId("ask");
+  ask.hidden = false;
+  if (!page.labels.length) ask.open = true;
+  const manualQ = byId("manual-q");
+  const manualA = byId("manual-a");
+  const manualOut = byId("manual-out");
+  action(byId("ask-btn"), async () => {
+    const question = manualQ.value.trim();
+    if (!question) throw Error("Enter a question first.");
+    notify("Drafting answer with Gemini…");
+    const response = await call({
+      ...context,
+      action: "draft",
+      questions: [{ id: "manual", question, answer: "" }],
+    });
+    const draft = response.answers?.[0]?.answer?.trim() || "";
+    if (!draft) {
+      throw Error(
+        "Couldn’t draft an answer for that question. Check if it’s sensitive or try rephrasing.",
+      );
+    }
+    manualA.value = draft;
+    manualOut.hidden = false;
+    notify("Review the draft answer, copy it, or save it to your bank.");
+  });
+  byId("manual-copy").onclick = async () => {
+    const text = manualA.value.trim();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      notify("Copied answer to clipboard.");
+    } catch {
+      manualA.select();
+      notify("Select and copy the answer above.");
+    }
+  };
+  action(byId("manual-save"), async () => {
+    const question = manualQ.value.trim();
+    const answer = manualA.value.trim();
+    if (!question || !answer) throw Error("Enter both a question and answer.");
+    if (/\[(add|insert|provide|enter|your)\b/i.test(answer)) {
+      throw Error("Replace the bracketed placeholder before saving.");
+    }
+    const result = await call({
+      ...context,
+      action: "save",
+      questions: [{ question, answer }],
+      version: bank.version,
+    });
+    if (!result.version) {
+      throw Error("Couldn’t save this answer. Refresh Career and try again.");
+    }
+    bank.version = result.version;
+    notify("Saved to your Experience Bank.");
+  });
   action(byId("record"), async () => {
     const employer = byId("company").value.trim(),
       title = byId("title").value.trim();

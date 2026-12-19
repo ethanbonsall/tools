@@ -93,6 +93,7 @@ export type TargetingPrefs = {
   excludedCompanies: string[];
   excludedKeywords: string[];
   boards: BoardSource[];
+  dismissedJobs?: string[];
 };
 
 export type CareerProfile = {
@@ -221,6 +222,7 @@ export const DEFAULT_TARGETING: TargetingPrefs = {
   excludedCompanies: [],
   excludedKeywords: [],
   boards: [],
+  dismissedJobs: [],
 };
 
 export function emptyProfile(userId = ""): CareerProfile {
@@ -274,8 +276,18 @@ export function normalizeProfile(
         ? t.excludedKeywords
         : [],
       boards: Array.isArray(t.boards) ? t.boards : [],
+      dismissedJobs: Array.isArray(t.dismissedJobs)
+        ? t.dismissedJobs.filter((x): x is string => typeof x === "string").slice(-500)
+        : [],
     },
   };
+}
+
+export function jobDismissKey(job: Pick<DiscoveredJob, "externalId" | "company" | "role" | "url">): string {
+  return (
+    job.externalId ||
+    [job.company, job.role, job.url].map((v) => (v || "").trim().toLowerCase()).join("|")
+  );
 }
 
 const STOP_WORDS = new Set([

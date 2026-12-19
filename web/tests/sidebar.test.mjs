@@ -156,6 +156,13 @@ test("panel reviews drafts before filling, refreshes a changed step and records 
       "remaining",
       "apply",
       "questions",
+      "ask",
+      "manual-q",
+      "manual-a",
+      "manual-out",
+      "ask-btn",
+      "manual-copy",
+      "manual-save",
       "refresh",
     ].map((id) => [id, node(id)]),
   );
