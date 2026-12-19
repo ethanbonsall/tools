@@ -6,6 +6,23 @@ export function matchPage(labels, fields) {
       .replace(/\s+/g, " ")
       .trim();
   const aliases = {
+    "personal email address": "email",
+    "contact number": "phone",
+    "current employer name": "current company",
+    "current title": "current job title",
+    college: "school",
+    "university name": "school",
+    "cumulative gpa": "gpa",
+    "graduation year": "end date year",
+    "graduation month": "end date month",
+    "expected graduation date": "graduation date",
+    "portfolio link": "portfolio",
+    "portfolio website": "portfolio",
+    "are you hispanic or latino": "are you hispanic/latino",
+    "please identify your gender": "gender",
+    "please select your gender": "gender",
+    "please identify your veteran status": "veteran status",
+    "please identify your disability status": "disability status",
     firstname: "first name",
     "given name": "first name",
     lastname: "last name",
@@ -15,9 +32,14 @@ export function matchPage(labels, fields) {
     "phone number": "phone",
     "mobile phone": "phone",
     "mobile number": "phone",
-    "linkedin profile": "linkedin",
-    "linkedin url": "linkedin",
-    "github url": "github",
+    "website link": "website",
+    "website url": "website",
+    "personal website": "website",
+    "personal website link": "website",
+    "personal website url": "website",
+    "please identify your race": "race",
+    "please select your race": "race",
+    "identify your race": "race",
     "portfolio url": "portfolio",
     university: "school",
     "school name": "school",
@@ -28,9 +50,18 @@ export function matchPage(labels, fields) {
     location: "current location",
   };
   const key = (label) => {
-    const n = normalize(label).replace(/\s*\(required\)$/, "");
-    return Object.hasOwn(aliases, n) ? aliases[n] : n;
+    const n = normalize(label).replace(/\s*\((?:required|optional)\)$/, "");
+    const plain = n
+      .replace(
+        /^(?:please )?(?:enter|provide|share|paste) (?:a link to )?(?:your )?/,
+        "",
+      )
+      .replace(/^(?:what is your|your) /, "");
+    if (/^(?:linked ?in|github)(?: profile)?(?: url| link)?$/.test(plain))
+      return plain.startsWith("linked") ? "linkedin" : "github";
+    return Object.hasOwn(aliases, plain) ? aliases[plain] : plain;
   };
+  const exact = new Map(fields.map(([q, a]) => [normalize(q), a]));
   const bank = new Map(fields.map(([q, a]) => [key(q), a]));
   return labels.flatMap(({ index, label }) => {
     const q = key(label);
@@ -41,7 +72,11 @@ export function matchPage(labels, fields) {
       )
     )
       return [];
-    const value = bank.get(q);
+    const value =
+      exact.get(normalize(label)) ||
+      bank.get(q) ||
+      (q === "website" && bank.get("portfolio")) ||
+      (q === "portfolio" && bank.get("website"));
     return value ? [{ index, label, value }] : [];
   });
 }
@@ -87,7 +122,66 @@ export async function applicationPage(request = null) {
       .trim()
       .slice(0, 500);
   };
-  const controls = [...document.querySelectorAll("input,textarea,select")];
+  const rippling = location.hostname === "ats.rippling.com";
+  const controls = [
+    ...document.querySelectorAll(
+      rippling
+        ? 'input,textarea,select,div[role="combobox"][aria-labelledby]'
+        : "input,textarea,select",
+    ),
+  ];
+  const isCombo = (el) =>
+    rippling &&
+    el.getAttribute("role") === "combobox" &&
+    !!el.getAttribute("aria-labelledby");
+  const emptyCombo = (el) =>
+    !el.value &&
+    !el.innerText?.trim().replace(/^select[.…]*$/i, "") &&
+    /^select[.…]*$/i.test(el.getAttribute("aria-label") || "") &&
+    el.getAttribute("aria-expanded") === "false";
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 50));
+  async function choose(el, m) {
+    if (!emptyCombo(el) || labelOf(el) !== m.label) return false;
+    el.focus();
+    if (el.getAttribute("aria-expanded") !== "true") el.click();
+    try {
+      for (let i = 0; i < 14; i++) {
+        await pause();
+        if (
+          !el.isConnected ||
+          location.href !== url ||
+          labelOf(el) !== m.label ||
+          el.value ||
+          el.getAttribute("aria-expanded") !== "true"
+        )
+          break;
+        const list = document.getElementById(el.getAttribute("aria-controls"));
+        if (list?.getAttribute("role") !== "listbox") continue;
+        const options = [...list.querySelectorAll('[role="option"]')].filter(
+          (o) =>
+            o.getClientRects().length && clean(o.innerText) === clean(m.value),
+        );
+        if (!options.length) continue;
+        const [option] = options;
+        if (
+          options.length !== 1 ||
+          option.disabled ||
+          option.getAttribute("aria-disabled") === "true" ||
+          list.querySelector('[aria-selected="true"]')
+        )
+          break;
+        option.click();
+        await pause();
+        return true;
+      }
+      return false;
+    } finally {
+      if (el.getAttribute("aria-expanded") === "true")
+        el.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+    }
+  }
   const files = controls.filter((el) => el.type === "file");
   const resumes = files.filter((el) => {
     if (
@@ -121,17 +215,18 @@ export async function applicationPage(request = null) {
   const groups = new Set();
   for (const [index, el] of controls.entries()) {
     if (
-      ![
-        "email",
-        "tel",
-        "text",
-        "number",
-        "url",
-        "select-one",
-        "textarea",
-        "date",
-        "radio",
-      ].includes(el.type) ||
+      (!isCombo(el) &&
+        ![
+          "email",
+          "tel",
+          "text",
+          "number",
+          "url",
+          "select-one",
+          "textarea",
+          "date",
+          "radio",
+        ].includes(el.type)) ||
       el.disabled ||
       el.readOnly ||
       el.closest("[hidden],[inert],[aria-hidden=true]") ||
@@ -142,7 +237,12 @@ export async function applicationPage(request = null) {
     let label = labelOf(el),
       choices = [],
       options;
-    if (el.type === "radio") {
+    if (isCombo(el)) {
+      if (!emptyCombo(el)) {
+        filled++;
+        continue;
+      }
+    } else if (el.type === "radio") {
       const group = el.closest(
         'fieldset,[role=radiogroup],[data-test-component="StencilReactRadioGroup"]',
       );
@@ -181,7 +281,12 @@ export async function applicationPage(request = null) {
       /one-time-code|password|cc-|bday/.test(el.autocomplete || "")
     )
       continue;
-    labels.push({ index, label, choices, type: el.type });
+    labels.push({
+      index,
+      label,
+      choices,
+      type: isCombo(el) ? "combobox" : el.type,
+    });
     elements.set(index, { el, options });
   }
   const scan = {
@@ -247,6 +352,21 @@ export async function applicationPage(request = null) {
       !el.getClientRects().length
     )
       continue;
+    if (field.type === "combobox") {
+      if (await choose(el, m))
+        written.push(
+          () =>
+            el.isConnected &&
+            el.getAttribute("aria-expanded") === "false" &&
+            [
+              el.value,
+              el.innerText,
+              el.getAttribute("aria-label"),
+              el.parentElement?.innerText,
+            ].some((s) => clean(s) === clean(m.value)),
+        );
+      continue;
+    }
     if (options) {
       const ids = field.choices.flatMap((c, i) =>
         clean(c) === clean(m.value) ? [i] : [],
@@ -291,16 +411,37 @@ export async function applicationPage(request = null) {
 
 export function reviewRows(labels, fields, drafts = []) {
   const known = matchPage(labels, fields);
+  const nonHispanic =
+    matchPage([{ index: -1, label: "Are you Hispanic/Latino?" }], fields)[0]
+      ?.value?.trim()
+      .toLowerCase() === "no";
   return labels.map((field) => {
     const saved = known.find((m) => m.index === field.index);
-    const draft = drafts.find(
-      (q) => q.id === String(field.index) && q.question === field.label,
-    );
+    const draft =
+      !/\b(race|racial|ethnic\w*|hispanic|latino|gender|veteran|disabilit\w*|pronouns?|linkedin|website|github)\b/i.test(
+        field.label,
+      ) &&
+      drafts.find(
+        (q) => q.id === String(field.index) && q.question === field.label,
+      );
     const value = saved?.value || draft?.answer || "";
     const choices = field.choices || [];
-    const selected = choices.length
+    let selected = choices.length
       ? choices.find((c) => c.toLowerCase() === value.toLowerCase())
       : value;
+    if (
+      !selected &&
+      saved &&
+      /\brace\b/i.test(field.label) &&
+      /^white$/i.test(value)
+    ) {
+      const equivalent = choices.filter(
+        (c) =>
+          /^white\s*\/\s*caucasian$/i.test(c) ||
+          (nonHispanic && /^white \(not hispanic or latino\)$/i.test(c)),
+      );
+      if (equivalent.length === 1) selected = equivalent[0];
+    }
     return {
       ...field,
       value: selected || "",

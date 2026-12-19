@@ -88,13 +88,18 @@ test("buildAnswerPrompt grounds strictly on profile facts and omits sensitive Q&
       projects: [],
       education: [],
       skills: [{ id: "s1", category: "Langs", items: ["Java", "TypeScript"] }],
-      certifications: [],
+      certifications: [{ name: "Cloud Basics", issuer: "Demo", date: "2025" }],
       qa_defaults: [
         { id: "qa1", question: "Why CS?", answer: "Love building tools." },
+        {
+          id: "qa3",
+          question: "Are you Hispanic/Latino?",
+          answer: "SHOULD_NOT_APPEAR",
+        },
         { id: "qa2", question: "Race", answer: "SHOULD_NOT_APPEAR" },
       ],
       targeting: {
-        targetTitles: [],
+        targetTitles: ["Data Engineer"],
         locations: [],
         remotePreference: "any",
         minSalary: null,
@@ -107,6 +112,8 @@ test("buildAnswerPrompt grounds strictly on profile facts and omits sensitive Q&
       { id: "q1", question: "Briefly tell us about yourself.", answer: "" },
     ],
   });
+  assert.match(prompt, /Cloud Basics/);
+  assert.match(prompt, /Data Engineer/);
   assert.match(prompt, /Full-stack builder/);
   assert.match(prompt, /Love building tools/);
   assert.doesNotMatch(prompt, /SHOULD_NOT_APPEAR/);

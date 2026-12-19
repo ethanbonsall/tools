@@ -103,7 +103,9 @@ test("assist saves only selected edits for the signed-in owner, guarded by the p
     writes = [];
   const api = {
     requireApiSession: async () => ({ id: "me" }),
-    normalizeProfile: (p) => p,
+    ...(await import("../lib/career.ts")),
+    ...(await import("../lib/screening.ts")),
+    ...(await import("../lib/reviewFields.ts")),
     employerGuard: () => () => false,
     filterAnswerableQuestions: (q) => q,
     validateAiAnswers: (q) => q,
@@ -131,6 +133,12 @@ test("assist saves only selected edits for the signed-in owner, guarded by the p
                   summary: "Grounded",
                   updated_at: "v1",
                   targeting: { excludedCompanies: [] },
+                  links: [
+                    { label: "Website", url: "https://example.org" },
+                    { label: "Network", url: "https://linkedin.com/in/test" },
+                  ],
+                  skills: [{ category: "Coding", items: ["SQL", "Java"] }],
+                  education: [{ school: "Example", gradDate: "May 2027" }],
                   qa_defaults: [{ question: "Prior", answer: "Kept" }],
                 },
               ],
@@ -153,6 +161,27 @@ test("assist saves only selected edits for the signed-in owner, guarded by the p
       },
       { json: (o) => o, status: (n) => ({ end: () => n }) },
     );
+  const bank = await call({});
+  const mapped = reviewRows(
+    [
+      "Website link",
+      "LinkedIn Link",
+      "Skills",
+      "Expected graduation date",
+      "Prior",
+    ].map((label, index) => ({ label, index })),
+    bank.fields,
+  );
+  assert.deepEqual(
+    mapped.map((row) => row.value),
+    [
+      "https://example.org",
+      "https://linkedin.com/in/test",
+      "SQL, Java",
+      "May 2027",
+      "Kept",
+    ],
+  );
   const questions = [{ question: "Why this role?", answer: "Reviewed" }];
   assert.equal(
     (await call({ action: "draft", questions })).answers[0],
@@ -173,4 +202,148 @@ test("assist saves only selected edits for the signed-in owner, guarded by the p
     writes[0].qa_defaults.map((q) => q.answer),
     ["Kept", "Reviewed"],
   );
+});
+
+test("saved profile links and disclosures win over drafts, with no guesses", () => {
+  const fields = [
+    ["Website", "https://example.org"],
+    ["LinkedIn", "https://linkedin.com/in/example"],
+    ["GitHub", "https://github.com/example"],
+    ["Race", "White"],
+    ["Are you Hispanic/Latino?", "No"],
+  ];
+  const labels = [
+    "Website link",
+    "LinkedIn Link",
+    "Please identify your race",
+    "Please provide your GitHub profile link (optional)",
+    "Previous employer website",
+    "Are you Hispanic or Latino?",
+  ].map((label, index) => ({ label, index }));
+  const rows = reviewRows(labels, fields, [
+    { id: "2", question: labels[2].label, answer: "Other" },
+  ]);
+  assert.deepEqual(
+    rows.map((r) => r.value),
+    [fields[0][1], fields[1][1], "White", fields[2][1], "", "No"],
+  );
+  assert.equal(rows[2].source, "Saved");
+  assert.equal(
+    reviewRows(
+      [labels[2]],
+      [],
+      [{ id: "2", question: labels[2].label, answer: "Other" }],
+    )[0].value,
+    "",
+  );
+  const combined = {
+    ...labels[2],
+    choices: ["White (Not Hispanic or Latino)"],
+  };
+  assert.equal(reviewRows([combined], fields.slice(0, -1))[0].value, "");
+  assert.equal(reviewRows([combined], fields)[0].value, combined.choices[0]);
+});
+
+test("Rippling picks only an approved exact option from its linked listbox and preserves populated links", async () => {
+  const attrs = {
+    role: "combobox",
+    "aria-labelledby": "race-label",
+    "aria-label": "Select...",
+    "aria-expanded": "false",
+  };
+  let clicks = 0;
+  const combo = {
+    type: "text",
+    isConnected: true,
+    value: "",
+    getAttribute: (k) => attrs[k],
+    getClientRects: () => [{}],
+    closest: () => null,
+    focus() {},
+    click() {
+      attrs["aria-expanded"] = "true";
+      attrs["aria-controls"] = "list";
+    },
+    dispatchEvent() {
+      attrs["aria-expanded"] = "false";
+    },
+  };
+  const option = {
+    innerText: "White",
+    getClientRects: () => [{}],
+    getAttribute: () => null,
+    click() {
+      clicks++;
+      attrs["aria-expanded"] = "false";
+      attrs["aria-label"] = "White";
+    },
+  };
+  const list = {
+    getAttribute: () => "listbox",
+    querySelector: () => null,
+    querySelectorAll: () => [option],
+  };
+  class Link {
+    constructor(id) {
+      this.id = id;
+      this.isConnected = true;
+      this.type = "text";
+      this.content = "";
+    }
+    get value() {
+      return this.content;
+    }
+    set value(v) {
+      this.content = v;
+    }
+    getAttribute(k) {
+      return k === "aria-labelledby" ? this.id : null;
+    }
+    closest() {
+      return null;
+    }
+    getClientRects() {
+      return [{}];
+    }
+    dispatchEvent() {}
+  }
+  const website = new Link("site"),
+    linkedin = new Link("profile");
+  const ids = {
+    "race-label": { innerText: "Please identify your race" },
+    site: { innerText: "Website link" },
+    profile: { innerText: "LinkedIn Link" },
+    list,
+  };
+  const document = {
+    title: "Apply",
+    body: { innerText: "Apply" },
+    querySelector: () => null,
+    querySelectorAll: () => [combo, website, linkedin],
+    getElementById: (k) => ids[k],
+  };
+  const run = runInNewContext("(" + applicationPage.toString() + ")", {
+    document,
+    location: new URL("https://ats.rippling.com/example"),
+    Event,
+    KeyboardEvent: Event,
+    getComputedStyle: () => ({ visibility: "visible" }),
+    setTimeout: (f) => f(),
+  });
+  const page = await run();
+  const matches = reviewRows(page.labels, [
+    ["Race", "White"],
+    ["Website", "https://example.org"],
+    ["LinkedIn", "https://linkedin.com/in/example"],
+  ]);
+  assert.equal(clicks, 0);
+  assert.equal(
+    (await run({ ...page, matches: [{ ...matches[0], value: "Wh" }] })).count,
+    0,
+  );
+  assert.equal((await run({ ...page, matches })).count, 3);
+  assert.equal(clicks, 1);
+  assert.equal(website.value, "https://example.org");
+  assert.equal(linkedin.value, "https://linkedin.com/in/example");
+  assert.equal((await run()).labels.length, 0);
 });

@@ -280,7 +280,7 @@ export function suggestedAnswer(
     /^https?:\/\/(www\.)?github\.com\/[\w-]+\/?$/i.test(u),
   );
   if (!q.choices) {
-    if (/^linkedin (profile|url|profile url)$/.test(label))
+    if (/^linkedin(?: profile)?(?: link| url)?$/.test(label))
       return (
         urls.find((u) => /^https?:\/\/(www\.)?linkedin\.com\/in\//i.test(u)) ??
         ""
@@ -291,7 +291,7 @@ export function suggestedAnswer(
       )
     )
       return github ?? "";
-    if (/^(portfolio( url| website)?|website|personal website)$/.test(label))
+    if (/^(portfolio( url| website)?|(?:personal )?website(?: link| url)?)$/.test(label))
       return urls.find((u) => !/(linkedin\.com|github\.com)/i.test(u)) ?? "";
     if (/^(earliest (available )?start date|when can you start)$/.test(label))
       return answer("start-date") ?? "";

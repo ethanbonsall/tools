@@ -35,7 +35,7 @@ export async function draftAnswers(
       profile,
       questions,
     });
-    if (prompt.length > 48000) {
+    if (prompt.length > 160000) {
       return { answers: [], aiUsed: false };
     }
 

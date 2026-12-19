@@ -285,16 +285,38 @@ export default async function handler(
       return res.json({ version: row.updated_at });
     }
     const saved = fillAnswers([], p.qa_defaults);
+    const job = p.experiences.find((e) => e.current && e.kind !== "leadership");
     const fields = [
       ...contactDraft(p, "https://boards.greenhouse.io"),
       { question: "Full name", answer: p.full_name },
       { question: "Current location", answer: p.location },
+      { question: "Current company", answer: job?.company },
+      { question: "Current job title", answer: job?.role },
+      { question: "Graduation date", answer: p.education[0]?.gradDate },
+      { question: "Headline", answer: p.headline },
+      { question: "Professional summary", answer: p.summary },
       {
-        question: "Current company",
-        answer: p.experiences.find((e) => e.current && e.kind !== "leadership")
-          ?.company,
+        question: "Skills",
+        answer: p.skills.flatMap((group) => group.items).join(", "),
+      },
+      {
+        question: "Certifications",
+        answer: p.certifications.map((cert) => cert.name).join(", "),
       },
       { question: "GPA", answer: p.education[0]?.gpa },
+      ...p.projects
+        .filter((project) => project.name && project.url)
+        .map((project) => ({
+          question: project.name + " URL",
+          answer: project.url,
+        })),
+      ...p.links.flatMap(({ url }) => {
+        if (/^https?:\/\/(?:www\.)?linkedin\.com\/in\//i.test(url))
+          return [{ question: "LinkedIn", answer: url }];
+        if (/^https?:\/\/(?:www\.)?github\.com\/[\w-]+\/?$/i.test(url))
+          return [{ question: "GitHub", answer: url }];
+        return [];
+      }),
       ...p.links.map((link) => ({ question: link.label, answer: link.url })),
       ...extraFields(p, saved),
       ...saved,

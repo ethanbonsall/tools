@@ -7,7 +7,7 @@ export type DraftAnswer = {
 };
 
 const SENSITIVE_QUESTION =
-  /\b(gender|pronouns?|race|racial|ethnic\w*|sexual|disabilit\w*|veteran\w*|demographic\w*|religion|orientation|attest|certify|consent|signature|privacy|agree|disclosure|date of birth|social security|criminal|national origin|accommodation|medical|protected status)\b/i;
+  /\b(hispanic|latino|latina|gender|pronouns?|race|racial|ethnic\w*|sexual|disabilit\w*|veteran\w*|demographic\w*|religion|orientation|attest|certify|consent|signature|privacy|agree|disclosure|date of birth|social security|criminal|national origin|accommodation|medical|protected status)\b/i;
 
 export function filterAnswerableQuestions(questions: QaItem[]): QaItem[] {
   const seen = new Set<string>();
@@ -42,6 +42,15 @@ export function buildAnswerPrompt(input: {
 }): string {
   const facts = {
     location: input.profile.location,
+    certifications: input.profile.certifications.map(
+      ({ name, issuer, date }) => ({ name, issuer, date }),
+    ),
+    preferences: {
+      titles: input.profile.targeting.targetTitles,
+      locations: input.profile.targeting.locations,
+      remote: input.profile.targeting.remotePref,
+      experience: input.profile.targeting.experienceLevel,
+    },
     summary: input.profile.summary,
     headline: input.profile.headline,
     education: input.profile.education.map(
@@ -56,6 +65,7 @@ export function buildAnswerPrompt(input: {
     ),
     experiences: input.profile.experiences.map(
       ({
+        kind,
         company,
         role,
         location,
@@ -66,6 +76,7 @@ export function buildAnswerPrompt(input: {
         tools,
         metrics,
       }) => ({
+        kind,
         company,
         role,
         location,
@@ -97,7 +108,8 @@ export function buildAnswerPrompt(input: {
 
   return [
     "You are helping a candidate draft answers to job application questions for their manual review before submission.",
-    "STRICT GROUNDING RULE: Use ONLY facts from the Candidate Profile below. Never invent employers, dates, degrees, GPAs, certifications, or metrics. If a personal detail (like childhood jobs or personal anecdotes) is not in the profile, write an honest, clearly bracketed placeholder prompt like [Add a brief note about ...] combined with any relevant verified profile context so the candidate can review and finalize it before submitting.",
+    "STRICT GROUNDING RULE: Use ONLY facts from the Candidate Profile below. Never invent employers, dates, degrees, GPAs, certifications, or metrics. If the profile lacks the requested personal fact, omit the answer.",
+    "First match by meaning against saved_qa. Reuse an equivalent answer verbatim when it fits. Distinguish now from future, and never transfer employer-specific answers across employers. Preferences are not commitments. For missing factual information or unsupported choices omit the question. Never infer demographic attributes or invent contact details or URLs.",
     "For questions with a `choices` array:",
     "- If `multiple` is false/omitted, return the EXACT text of ONE valid option from `choices`.",
     "- If `multiple` is true, return up to 3 exact option strings from `choices` separated by newline (`\\n`).",

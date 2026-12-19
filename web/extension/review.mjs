@@ -361,7 +361,7 @@ export async function fill(url, fields, pdf, name, transcript = null) {
     )
       key = "gender";
     if (
-      /^(race\/ethnicity|please select your race|i identify my ethnicity)/.test(
+      /^(race\/ethnicity|please (?:identify|select) your race|i identify my ethnicity)/.test(
         key,
       )
     )
@@ -384,9 +384,11 @@ export async function fill(url, fields, pdf, name, transcript = null) {
     if (key === "please select your college or university") key = "school";
     if (/^are you hispanic(?: or |\/)latino$/.test(key))
       key = "are you hispanic/latino";
-    if (key === "linkedin profile") key = "linkedin url";
+    if (/^linkedin(?: profile)?(?: link| url)?$/.test(key))
+      key = "linkedin url";
     if (key === "github profile") key = "github url";
-    if (key === "portfolio") key = "portfolio url";
+    if (/^(?:portfolio|(?:personal )?website)(?: link| url)?$/.test(key))
+      key = "portfolio url";
     let value = answers.get(key);
     if (!value && key.length >= 25) {
       for (const [k, v] of answers) {

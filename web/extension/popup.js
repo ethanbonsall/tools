@@ -209,11 +209,14 @@ async function start() {
   }
   async function questions() {
     if (!page.labels.length) return;
-    const fields = page.labels.slice(0, 50);
+    const fields = page.labels;
     const missing = reviewRows(fields, bank.fields)
       .filter(
         (f) =>
           !f.value &&
+          !/\b(race|racial|ethnic\w*|hispanic|latino|gender|veteran|disabilit\w*|pronouns?|linkedin|website|github)\b/i.test(
+            f.label,
+          ) &&
           !/^(name|first name|last name|full name|email|phone|city|address|zip|postal code|search|url|password)$/i.test(
             f.label.trim(),
           ),
@@ -227,12 +230,19 @@ async function start() {
     let ai = [];
     if (missing.length) {
       notify("Drafting missing answers with Gemini…");
-      const response = await call({
-        ...context,
-        action: "draft",
-        questions: missing,
-      });
-      ai = response.answers ?? [];
+      for (let i = 0; i < missing.length; i += 20) {
+        try {
+          const response = await call({
+            ...context,
+            action: "draft",
+            questions: missing.slice(i, i + 20),
+          });
+          ai.push(...(response.answers ?? []));
+        } catch {
+          // A drafting failure must not hide answers already in the bank.
+          break;
+        }
+      }
     }
     const prepared = reviewRows(fields, bank.fields, ai);
     const rows = prepared
