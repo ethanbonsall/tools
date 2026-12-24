@@ -440,6 +440,19 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     assert.deepEqual(await rows("update career_discovery set enabled=false returning user_id"),[]);
     await db.exec(`set request.jwt.claim.sub='${first}'`);
     assert.equal((await rows("select * from career_shortlists"))[0].jobs.length,31);
+    await db.exec(`reset role;
+      insert into career_private.discovery_requests(user_id,digest,refresh_today)
+      values('${first}',encode(sha256(convert_to('${key}','UTF8')),'hex'),true);
+      set role anon`);
+    assert.equal((await exchange()).recent.length,0);
+    const rerun={jobs:[{externalId:"0",fitMethod:"gemini",fitScore:81}],assessed:["0","1"],sources:3,errors:[],stats:{matched:1,evaluated:2}};
+    assert.equal(await exchange("'"+JSON.stringify(rerun)+"'"),true);
+    await db.exec("set role authenticated");
+    const refreshed=(await rows("select jobs from career_shortlists"))[0].jobs;
+    assert.equal(refreshed.length,30);
+    assert.equal(refreshed[0].fitScore,81);
+    assert.equal(refreshed.some(j=>j.externalId==="1"),false);
+    assert.deepEqual((await rows("select last_scan from career_discovery"))[0].last_scan,rerun.stats);
     await assert.rejects(rows("delete from career_shortlists"),{code:"42501"});
     await assert.rejects(rows("update career_discovery set employer_blocks='{}'"),{code:"42501"});
     await assert.rejects(rows("update career_shortlists set review_forms='{}'"),{code:"42501"});

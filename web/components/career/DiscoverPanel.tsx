@@ -1,6 +1,4 @@
-import {
-  mergeOpenings,
-} from "@/lib/dailyDiscovery";
+import { mergeOpenings } from "@/lib/dailyDiscovery";
 import type { CareerApplication } from "@/lib/career";
 import { target } from "@/extension/review.mjs";
 import { Autofill, type BatchFill } from "./Autofill";
@@ -9,7 +7,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import { Skeleton } from "@/components/tools/Skeleton";
-import { ArrowUpRight, Plus, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
+import {
+  ArrowUpRight,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
 import {
   formatSalary,
   jobDismissKey,
@@ -43,8 +48,13 @@ export function DiscoverPanel({
   onDiscover: (
     boards: BoardSource[],
     profile: CareerProfile,
-    region?:string,focus?:string,
-  ) => Promise<{ jobs: DiscoveredJob[]; errors: string[] }>;
+    region?: string,
+    focus?: string,
+  ) => Promise<{
+    jobs: DiscoveredJob[];
+    stats: import("@/lib/dailyDiscovery").ScanStats;
+    errors: string[];
+  }>;
   blocked: (job: DiscoveredJob) => boolean;
   blocks: string[];
   onQueueJob: (
@@ -72,7 +82,9 @@ export function DiscoverPanel({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("career_discovery")
-        .select("enabled,daily_resumes,last_run,last_errors,region,focus")
+        .select(
+          "enabled,daily_resumes,last_run,last_scan,last_errors,region,focus",
+        )
         .eq("user_id", owner)
         .maybeSingle();
       if (error) throw error;
@@ -80,6 +92,7 @@ export function DiscoverPanel({
         enabled: boolean;
         daily_resumes: boolean;
         last_run: string | null;
+        last_scan: import("@/lib/dailyDiscovery").ScanStats | null;
         last_errors: string[];
         region: string;
         focus: string;
@@ -159,7 +172,8 @@ export function DiscoverPanel({
     onSettled: () => client.invalidateQueries({ queryKey: key, exact: true }),
   });
   const manual = useMutation({
-    mutationFn: () => onDiscover(boards, profile, config.data?.region,config.data?.focus),
+    mutationFn: () =>
+      onDiscover(boards, profile, config.data?.region, config.data?.focus),
     onError: () => toast.error("Couldn’t load boards."),
   });
   const drafts = useQuery({
@@ -233,21 +247,22 @@ export function DiscoverPanel({
   });
   const dismissedSet = new Set(profile.targeting.dismissedJobs ?? []);
   const allJobs = mergeOpenings(
-    [
-      ...(daily.data?.jobs ?? []),
-      ...(manual.data?.jobs ?? []),
-
-    ].filter((job) => {
-      const form = daily.data?.review_forms[job.url];
-      return job.fitMethod==="gemini" && !blocked({
-        ...job,
-        description: [
-          job.description,
-          prepared(job)?.description,
-          form ? form.map((q) => q.question).join(" ") : "",
-        ].join(" "),
-      });
-    }),
+    [...(manual.data?.jobs ?? []), ...(daily.data?.jobs ?? [])].filter(
+      (job) => {
+        const form = daily.data?.review_forms[job.url];
+        return (
+          job.fitMethod === "gemini" &&
+          !blocked({
+            ...job,
+            description: [
+              job.description,
+              prepared(job)?.description,
+              form ? form.map((q) => q.question).join(" ") : "",
+            ].join(" "),
+          })
+        );
+      },
+    ),
     existing.map((a) => ({
       company: a.company,
       role: a.role,
@@ -266,6 +281,7 @@ export function DiscoverPanel({
     const url = target(job.url);
     return url && prepared(job) && selectedUrls.includes(url) ? [url] : [];
   });
+  const stats = manual.data?.stats ?? config.data?.last_scan;
   const errors = manual.data?.errors ?? config.data?.last_errors ?? [];
   const loading = manual.isPending;
   const searched = jobs.length > 0 || !!manual.data || !!daily.data;
@@ -366,7 +382,10 @@ export function DiscoverPanel({
             </small>
             <details className={s.note}>
               <summary>How matches are picked</summary>
-              Gemini compares job descriptions with your work, leadership, projects, education, skills and certifications. Only verified entry-level matches at 70% or higher appear here. You review and submit each application.
+              Gemini compares job descriptions with your work, leadership,
+              projects, education, skills and certifications. Only verified
+              entry-level matches at 70% or higher appear here. You review and
+              submit each application.
             </details>
           </section>
         )}
@@ -468,7 +487,9 @@ export function DiscoverPanel({
               </h2>
               {daily.data && (
                 <small className={s.note}>
-                  {new Date(daily.data.created_at).toLocaleString()}
+                  {new Date(
+                    config.data.last_run ?? daily.data.created_at,
+                  ).toLocaleString()}
                 </small>
               )}
             </div>
@@ -476,6 +497,48 @@ export function DiscoverPanel({
               All sources · 70%+ fit · Last 72 hours
             </small>
           </div>
+        )}
+        {stats && (
+          <details className={s.scan}>
+            <summary>
+              {manual.data ? "Manual scan" : "Latest scan"} · {stats.discovered}{" "}
+              listings · {stats.evaluated} evaluated · {stats.matched} matched
+            </summary>
+            <dl>
+              {[
+                ["Listings from the last 72 hours", stats.discovered],
+                [
+                  "Filtered out or already seen",
+                  stats.discovered - stats.candidates,
+                ],
+                ["Candidates", stats.candidates],
+                ["Descriptions read", stats.read],
+                ["Recovered via Simplify", stats.recovered],
+                [
+                  "Unavailable descriptions",
+                  stats.candidates - stats.read - stats.unattempted,
+                ],
+                ["Not reached in time", stats.unattempted],
+                ["Excluded after reading", stats.read - stats.eligible],
+                ["Comparison incomplete", stats.eligible - stats.evaluated],
+                ["Evaluated by Gemini", stats.evaluated],
+                [
+                  "Below threshold or ineligible",
+                  stats.evaluated - stats.matched,
+                ],
+                ["Qualified matches", stats.matched],
+              ].map(([label, count]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{count}</dd>
+                </div>
+              ))}
+            </dl>
+            <small>
+              Counts cover this scan only. The queue combines recent scans and
+              hides tracked or dismissed jobs.
+            </small>
+          </details>
         )}
         {batch.length > 0 && (
           <div className={"panel " + s.banner}>
@@ -638,13 +701,11 @@ export function DiscoverPanel({
                     </div>
                   </div>
                   {job.fitReasons.length > 0 && (
-                    <div className={s.appMetaRow}>
+                    <ul className={s.fitReasons}>
                       {job.fitReasons.map((r) => (
-                        <span key={r} className={s.pill}>
-                          {r}
-                        </span>
+                        <li key={r}>{r}</li>
                       ))}
-                    </div>
+                    </ul>
                   )}
                   {job.description && (
                     <p className={s.jobSnippet}>{job.description}</p>

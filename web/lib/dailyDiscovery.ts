@@ -1,6 +1,16 @@
 import type { Listing } from "./jobFeeds";
 import type { DiscoveredJob, TargetingPrefs } from "./career";
 
+export type ScanStats = {
+  discovered: number;
+  candidates: number;
+  read: number;
+  eligible: number;
+  evaluated: number;
+  matched: number;
+  recovered: number;
+  unattempted: number;
+};
 export type DiscoveryInput = {
   employerBlocks?: string[];
   newsletter?: NewsletterRow[];
@@ -166,7 +176,7 @@ export function shortlist(
       continue;
     if (blocked(j)) continue;
     const range = description.match(
-      /\$([\d,]+)(k)?\s*(?:-|–|—|to)\s*\$?([\d,]+)(k)?\b/i,
+      /\$([\d,]+)(?:\.\d{2})?(k)?\s*(?:\/\s*(?:yr|year)\.?\s*)?(?:-|–|—|to)\s*\$?([\d,]+)(?:\.\d{2})?(k)?\b/i,
     );
     const dollars = (v: string, k?: string) =>
       Number(v.replaceAll(",", "")) * (k ? 1000 : 1);
@@ -272,6 +282,20 @@ export function employerGuard(blocks: string[]) {
         (compact.length >= 3 && companyId === compact),
     );
   };
+}
+
+// Only compare variants within an already verified listing ID and employer.
+export function samePostingTitle(
+  role: string,
+  listing: { role: string; subtitles?: string[] },
+) {
+  const normal = (v: string) =>
+    clean(v).replace(/\bsoftware development engineer\b/g, "software engineer");
+  const expected = normal(role);
+  return [
+    listing.role,
+    [listing.role, ...(listing.subtitles ?? [])].join(" "),
+  ].some((v) => normal(v) === expected);
 }
 
 export function newsKey(company: string, role: string) {

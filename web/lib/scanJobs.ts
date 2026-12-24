@@ -1,4 +1,10 @@
-import { DAY, shortlist, type DiscoveryInput } from "./dailyDiscovery";
+import {
+  DAY,
+  newsletterJobs,
+  samePostingTitle,
+  shortlist,
+  type DiscoveryInput,
+} from "./dailyDiscovery";
 import {
   repos,
   fetchRepo,
@@ -39,22 +45,36 @@ const defaults: BoardSource[] = [
   { kind: "ashby", slug: "ramp", label: "Ramp" },
 ];
 
-async function description(job: DiscoveredJob) {
-  const id = job.url.match(
-    /^https:\/\/simplify\.jobs\/p\/([a-f0-9-]{36})/,
-  )?.[1];
-  if (id) {
-    const listing = await fetchListing(id);
-    if (
-      !listing ||
-      listing.company !== job.company ||
-      listing.role !== job.role ||
-      !listing.entry
-    )
-      return "";
-    return listing.requirements;
-  }
-  return job.description.length >= 180 ? job.description : jobText(job);
+async function resolvePosting(job: DiscoveredJob) {
+  if (job.description.trim().length >= 180) return { job, recovered: false };
+  const direct = await jobText(job).catch(() => "");
+  if (direct.length >= 180)
+    return { job: { ...job, description: direct }, recovered: false };
+  // Only use a public Simplify copy with the feed's original ID and matching identity.
+  const id = job.externalId.match(/^Simplify:([a-f0-9-]{36})$/)?.[1];
+  if (!id) return null;
+  const listing = await fetchListing(id).catch(() => null);
+  if (
+    !listing ||
+    !listing.entry ||
+    listing.company !== job.company ||
+    !samePostingTitle(job.role, listing)
+  )
+    return null;
+  const description =
+    (listing.description?.length ?? 0) >= 180
+      ? listing.description!
+      : listing.requirements;
+  if (description.trim().length < 180) return null;
+  return {
+    job: {
+      ...job,
+      description,
+      salaryMin: listing.min ?? job.salaryMin,
+      salaryMax: listing.max ?? job.salaryMax,
+    },
+    recovered: true,
+  };
 }
 
 export async function scan(input: DiscoveryInput) {
@@ -69,7 +89,7 @@ export async function scan(input: DiscoveryInput) {
   for (const board of [...defaults, ...(input.targeting.boards ?? [])]) {
     if (/palantir/i.test(board.slug)) continue;
     const key = board.kind + ":" + board.slug;
-    if (!feeds.has(key)) feeds.set(key, fetchBoard(board,since));
+    if (!feeds.has(key)) feeds.set(key, fetchBoard(board, since));
   }
   const errors: string[] = [];
   const batches = await Promise.all(
@@ -83,21 +103,30 @@ export async function scan(input: DiscoveryInput) {
     }),
   );
 
-  const candidates = shortlist(batches.flat(), input);
+  const listings = batches.flat();
+  const discovered =
+    listings.length +
+    newsletterJobs(input.newsletter ?? [], Date.parse(input.started)).length;
+  const candidates = shortlist(listings, input);
+  let recovered = 0;
+  const assessed: string[] = [];
   // Repeat the hard filters after resolving links, including employer blocks in the description.
   const ready: DiscoveredJob[] = [];
   const waiting = candidates.slice();
   await Promise.all(
-    Array.from({ length: 10 }, async () => {
-      while (waiting.length && Date.now() < deadline - 19000) {
+    Array.from({ length: 14 }, async () => {
+      while (waiting.length && Date.now() < deadline - 23000) {
         const job = waiting.shift()!;
-        const text = await description(job).catch(() => "");
-        if (text.trim().length >= 180)
-          ready.push({ ...job, description: text });
+        const result = await resolvePosting(job);
+        if (result) {
+          ready.push(result.job);
+          if (result.recovered) recovered++;
+        }
       }
     }),
   );
   const eligible = shortlist(ready, { ...input, newsletter: [] });
+  const eligibleCount = eligible.length;
   const jobs: DiscoveredJob[] = [];
   let incomplete = waiting.length > 0;
   await Promise.all(
@@ -113,6 +142,7 @@ export async function scan(input: DiscoveryInput) {
               Math.min(24000, deadline - Date.now()),
             )),
           );
+          assessed.push(...group.map((j) => j.externalId));
         } catch {
           incomplete = true;
           break;
@@ -130,7 +160,21 @@ export async function scan(input: DiscoveryInput) {
   );
   return {
     jobs,
+    assessed,
+    stats: {
+      discovered,
+      candidates: candidates.length,
+      read: ready.length,
+      eligible: eligibleCount,
+      evaluated: assessed.length,
+      matched: jobs.length,
+      recovered,
+      unattempted: waiting.length,
+    },
     errors,
-    sources: (input.newsletter?.length ? 1 : 0) + feeds.size - errors.filter((e) => feeds.has(e)).length,
+    sources:
+      (input.newsletter?.length ? 1 : 0) +
+      feeds.size -
+      errors.filter((e) => feeds.has(e)).length,
   };
 }

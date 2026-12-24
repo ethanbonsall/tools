@@ -392,6 +392,7 @@
 
 .jobGrid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -621,7 +622,7 @@
   }
   .chartsGrid,
   .discoverLayout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -654,3 +655,40 @@
 .flowCard { grid-column: 1 / -1; min-width: 0; }
 .flowScroll { min-width: 0; }
 .flowScroll svg { font-variant-numeric: tabular-nums; }
+
+.discoverLayout, .discoverLayout > *, .jobGrid, .jobGrid > *, .jobCard > *,
+.jobTop > :first-child, .jobActions > *, .boardItem > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.jobTop > :last-child { flex-shrink: 0; }
+.jobActions button, .jobActions a { white-space: normal; }
+.fitReasons {
+  margin: 0;
+  padding-inline-start: 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  list-style: disc;
+}
+.fitReasons li + li { margin-top: 4px; }
+.fitReasons li::marker {color: var(--quiet);}
+.scan {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.scan summary { cursor: pointer; }
+.scan dl { margin: 8px 0; }
+.scan dl div {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 0;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.scan dd { margin: 0; font-variant-numeric: tabular-nums; color: hsl(var(--ink)); }
+@media (max-width: 600px) {
+  .jobCard, .boardPanel { padding: 14px; }
+  .jobTop { gap: 8px; flex-wrap: wrap; }
+}

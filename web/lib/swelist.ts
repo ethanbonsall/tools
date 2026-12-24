@@ -4,6 +4,8 @@ export type NewsJob = {
   role: string;
   location: string;
   skills: string[];
+  subtitles?: string[];
+  description?: string;
   requirements: string;
   entry: boolean;
   max: number | null;
@@ -32,7 +34,8 @@ export async function fetchListing(id: string): Promise<NewsJob | null> {
   if (!r.ok) throw Error("Posting unavailable");
   const text = await r.text();
   const j = JSON.parse(
-    text.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/)?.[1] ?? "",
+    text.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/)?.[1] ??
+      "",
   ).props.pageProps.jobPosting;
   if (j.id !== id || !j.active || j.archive || j.visible === false) return null;
   const schema = JSON.parse(
@@ -52,17 +55,34 @@ export async function fetchListing(id: string): Promise<NewsJob | null> {
     schema.baseSalary.value?.unitText === "YEAR"
       ? schema.baseSalary.value
       : null;
-  const requirements = [...(Array.isArray(j.responsibilities) ? j.responsibilities : []), ...(j.requirements ?? [])].join(" ").slice(0, 12000);
+  const requirements = [
+    ...(Array.isArray(j.responsibilities) ? j.responsibilities : []),
+    ...(j.requirements ?? []),
+  ]
+    .join(" ")
+    .slice(0, 12000);
   return {
     id,
     company: j.job.company.name,
     role: j.title,
+    subtitles: Array.isArray(j.subtitles)
+      ? j.subtitles.filter((v: unknown) => typeof v === "string")
+      : [],
     location,
     entry: !!(j.entry_level || j.junior),
     skills: (j.skills ?? [])
       .map((s: { name: string }) => s.name)
       .filter(Boolean)
       .slice(0, 50),
+    description:
+      typeof schema.description === "string"
+        ? schema.description
+            .replace(/<[^>]+>/g, " ")
+            .replace(/&nbsp;/g, " ")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 12000)
+        : "",
     requirements,
     max: range?.maxValue ?? range?.value ?? null,
     min: range?.minValue ?? range?.value ?? null,
@@ -118,7 +138,10 @@ export function assess(
   )
     return null;
   return {
-    company,role,location,pending:true,
+    company,
+    role,
+    location,
+    pending: true,
     min: job.min,
     max: job.max,
     posted: job.posted,

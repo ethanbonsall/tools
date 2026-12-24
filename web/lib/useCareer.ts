@@ -351,10 +351,10 @@ export function useCareer() {
     boards: BoardSource[],
     profile: CareerProfile,
     region?: string, focus?:string,
-  ): Promise<{ jobs: DiscoveredJob[]; errors: string[] }> {
+  ): Promise<{ jobs: DiscoveredJob[]; stats: import("@/lib/dailyDiscovery").ScanStats; errors: string[] }> {
     const resp = await careerRequest("discover", { boards, profile, region,focus, employerBlocks: guard.data });
     if (!resp.ok) throw new Error("Discovery failed");
-    return (await resp.json()) as { jobs: DiscoveredJob[]; errors: string[] };
+    return (await resp.json()) as { jobs: DiscoveredJob[]; stats: import("@/lib/dailyDiscovery").ScanStats; errors: string[] };
   }
 
   async function tailorResume(

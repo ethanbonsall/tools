@@ -192,6 +192,10 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
     { eligible: false },
     { score: 69 },
     { score: 101 },
+    { practicalRequirementMissing: true },
+    { graduation: "incompatible" },
+    { bankQuote: "Not in the bank" },
+    { graduation: "uncertain", score: 99 },
     { fullTime: false },
     { evidence: "New grad" },
   ];
@@ -221,7 +225,12 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
       score: 87,
       fullTime: true,
       evidence: "Engineer I",
-      reasons: ["SQL experience"],
+      bankQuote: "President",
+      demonstrated: "Led a team",
+      listedOnly: "SQL",
+      gap: "Production experience",
+      practicalRequirementMissing: false,
+      graduation: "compatible",
       ...patch,
     }));
     return Response.json({
@@ -231,7 +240,10 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
   const result = await compareJobs(profile, jobs, "test", 1000);
   assert.deepEqual(
     result.map((j) => [j.externalId, j.fitScore, j.fitMethod]),
-    [["0", 87, "gemini"]],
+    [
+      ["0", 87, "gemini"],
+      ["9", 84, "gemini"],
+    ],
   );
 });
 test("review suggests an existing application and refuses ambiguous matches", () => {
@@ -252,4 +264,26 @@ test("review suggests an existing application and refuses ambiguous matches", ()
   );
   assert.equal(suggestApplication(item, [one, { ...one, id: 12 }]), null);
   assert.equal(statusFromSubject(item.subject, "Applied"), "Rejected");
+});
+
+import { samePostingTitle } from "../lib/dailyDiscovery.ts";
+test("Simplify subtitles confirm a feed title, but cannot substitute an unrelated role", () => {
+  const listing = {
+    role: "Software Development Engineer – Early Career",
+    subtitles: ["AWS Data Services"],
+  };
+  assert.ok(
+    samePostingTitle(
+      "Software Engineer Early Career - AWS Data Services",
+      listing,
+    ),
+  );
+  assert.ok(
+    !samePostingTitle("Software Engineer Early Career - Other Team", listing),
+  );
+  const [j] = shortlist(
+    [job(1, { description: "Target Range $70,304.00 /Yr. - $80,000.00 /Yr" })],
+    prefs,
+  );
+  assert.equal(j.salaryMax, 80000);
 });
