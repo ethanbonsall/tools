@@ -350,8 +350,9 @@ export function useCareer() {
   async function discoverJobs(
     boards: BoardSource[],
     profile: CareerProfile,
+    region?: string, focus?:string,
   ): Promise<{ jobs: DiscoveredJob[]; errors: string[] }> {
-    const resp = await careerRequest("discover", { boards, profile, employerBlocks: guard.data });
+    const resp = await careerRequest("discover", { boards, profile, region,focus, employerBlocks: guard.data });
     if (!resp.ok) throw new Error("Discovery failed");
     return (await resp.json()) as { jobs: DiscoveredJob[]; errors: string[] };
   }

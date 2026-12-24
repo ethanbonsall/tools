@@ -4,10 +4,9 @@ import { ScreeningFields } from "./ScreeningFields";
 import { toast } from "sonner";
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Download, Sparkles } from "lucide-react";
+import { Save, Trash2, ArrowUpRight, Download, Sparkles } from "lucide-react";
 import {
   CAREER_STATUSES,
-  scoreJobFit,
   transitionStatus,
   type CareerApplication,
   type CareerProfile,
@@ -99,28 +98,27 @@ export function ApplicationDrawer({
         toast.error(
           "Gemini could not produce a verified draft. Used your saved experience instead.",
         );
-      const fit = scoreJobFit(
-        {
-          company: draft.company,
-          role: draft.role,
-          location: draft.location,
-          remoteType: draft.remote_type,
-          salaryMin: draft.salary_min,
-          salaryMax: draft.salary_max,
-          description: draft.job_description,
-        },
-        profile,
-      );
       setDraft((prev) => ({
         ...prev,
-        fit_score: fit.score,
-        fit_reasons: fit.reasons,
         resume_snapshot: tailored,
       }));
     } catch {
       toast.error("Couldn’t tailor this résumé. Please try again.");
     } finally {
       setTailoring(false);
+    }
+  }
+
+  const cannotSave = restricted || (draft.status === "Ready" && formProgress.required > 0) || invalid || saving || !draft.company.trim() || !draft.role.trim();
+  async function save() {
+    if(cannotSave) return;
+    await onSave(draft);
+    onClose();
+  }
+  async function remove() {
+    if(!saving && draft.id > 0 && confirm("Delete this application?")) {
+      await onDelete(draft.id);
+      onClose();
     }
   }
 
@@ -132,7 +130,10 @@ export function ApplicationDrawer({
       drawer
       close={onClose}
       actions={
-        draft.job_url && !restricted ? (
+        <>
+        <button type="button" className="hb-icon" title="Save application" aria-label="Save application" disabled={cannotSave} onClick={save}><Save size={17}/></button>
+        {draft.id > 0 && <button type="button" className="hb-icon" style={{color:"var(--danger, #e35b62)"}} aria-label="Delete application" title="Delete application" disabled={saving} onClick={remove}><Trash2 size={17}/></button>}
+        {draft.job_url && !restricted ? (
           <a
             href={draft.job_url}
             target="_blank"
@@ -142,7 +143,7 @@ export function ApplicationDrawer({
           >
             <ArrowUpRight size={16} />
           </a>
-        ) : undefined
+        ) : null}</>
       }
     >
       <div className={s.drawerBody}>
@@ -506,12 +507,8 @@ export function ApplicationDrawer({
             <button
               type="button"
               className={s.dangerLink}
-              onClick={async () => {
-                if (confirm("Delete this application?")) {
-                  await onDelete(draft.id);
-                  onClose();
-                }
-              }}
+              disabled={saving}
+              onClick={remove}
             >
               Delete application
             </button>
@@ -533,11 +530,8 @@ export function ApplicationDrawer({
             <button
               type="button"
               className="hb-primary"
-              disabled={restricted || (draft.status === "Ready" && formProgress.required > 0) || invalid || saving || !draft.company.trim() || !draft.role.trim()}
-              onClick={async () => {
-                await onSave(draft);
-                onClose();
-              }}
+              disabled={cannotSave}
+              onClick={save}
             >
               {saving ? "Saving…" : review ? "Save draft" : "Save application"}
             </button>

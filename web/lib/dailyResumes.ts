@@ -102,14 +102,15 @@ export async function dailyResumes(input: ResumeRequest) {
   const profile = normalizeProfile(input.profile);
   const key = resumeKey(profile.user_id);
   const blocked = employerGuard([
-    ...input.employerBlocks,
+    "Palantir", ...input.employerBlocks,
     ...profile.targeting.excludedCompanies,
   ]);
 
+  // One ticket handles at most ten PDFs. Subsequent tickets exclude saved drafts.
   const jobs = input.jobs
     .filter(
       (job) =>
-        job.fitScore >= 70 &&
+        job.fitMethod==="gemini" && job.fitScore >= 70 &&
         !blocked(job) &&
         Date.parse(job.postedAt) > Date.now() - 72 * 3600000,
     )

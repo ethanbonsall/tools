@@ -66,8 +66,9 @@ Deno.serve(async (request) => {
       const blocked = employerGuard(row.career_discovery.employer_blocks);
       const forms = { ...row.review_forms };
       let changed = false;
-      await Promise.all(
-        row.jobs.slice(0, 10).map(async (job) => {
+      const jobs=row.jobs.filter(j=>j.fitMethod==="gemini");
+      while(jobs.length) await Promise.all(
+        jobs.splice(0, 8).map(async (job) => {
           if (
             blocked(job) ||
             job.fitScore < 70 || Date.parse(job.postedAt) <= Date.now() - 72*3600000 ||

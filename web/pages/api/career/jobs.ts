@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { statusFromSubject } from "@/lib/mailMatch";
 import { z } from "zod";
 
 const id = z.string().regex(/^[a-f0-9]{1,32}$/);
@@ -42,7 +43,11 @@ export default async function jobs(req: NextApiRequest, res: NextApiResponse) {
         },
         body: JSON.stringify({
           p_key: parsed.data.key,
-          p_events: parsed.data.events,
+          p_events:
+            parsed.data.events?.map((event) => ({
+              ...event,
+              stage: statusFromSubject(event.subject, event.stage),
+            })) ?? null,
         }),
       },
     );

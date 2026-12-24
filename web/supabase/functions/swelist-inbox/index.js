@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
       storage(
         "career_profiles?" +
           where +
-          "&select=skills,experiences,projects,education,targeting,qa_defaults",
+          "&select=education,targeting,qa_defaults",
       ),
       storage("career_discovery?" + where + "&select=employer_blocks"),
       storage(
@@ -75,14 +75,9 @@ Deno.serve(async (req) => {
     if (!profile || !guard) return finish(409);
     const prefs = profile.targeting;
     const blocked = employerGuard([
-      ...guard.employer_blocks,
+      "Palantir", ...guard.employer_blocks,
       ...(prefs.excludedCompanies ?? []),
     ]);
-    const skills = [
-      ...profile.skills.flatMap((g) => g.items),
-      ...profile.experiences.flatMap((e) => e.tools ?? []),
-      ...profile.projects.flatMap((p) => p.tools ?? []),
-    ];
     const policy = {
       defense:
         profile.qa_defaults.find((q) => q.id === "screening-defense")
@@ -101,7 +96,6 @@ Deno.serve(async (req) => {
             !blocked({ ...listing, description: listing.requirements })
               ? assess(
                   listing,
-                  skills,
                   prefs.salaryMin ?? 0,
                   prefs.excludedKeywords ?? [],
                   policy,

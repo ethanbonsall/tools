@@ -11,7 +11,6 @@ import {
   parseResumeText,
   readCareerAppEntry,
   readCareerProfileEntry,
-  scoreJobFit,
   transitionStatus,
   writeCareerAppEntry,
   writeCareerProfileEntry,
@@ -72,43 +71,6 @@ const sampleProfile = (() => {
   };
   return p;
 })();
-
-test("scoreJobFit rewards aligned roles and excludes blocked companies or keywords", () => {
-  const good = scoreJobFit(
-    {
-      company: "GoodTech",
-      role: "Senior Software Engineer",
-      location: "Remote (US)",
-      salaryMin: 165000,
-      salaryMax: 195000,
-      description: "We need TypeScript, React, Next.js, and PostgreSQL.",
-    },
-    sampleProfile,
-  );
-  assert.equal(good.excluded, false);
-  assert.ok(good.score >= 75, `expected high score, got ${good.score}`);
-
-  const blocked = scoreJobFit(
-    {
-      company: "BadCorp Inc.",
-      role: "Senior Software Engineer",
-      description: "TypeScript React",
-    },
-    sampleProfile,
-  );
-  assert.equal(blocked.excluded, true);
-  assert.equal(blocked.score, 0);
-
-  const kwBlocked = scoreJobFit(
-    {
-      company: "DefenseCo",
-      role: "Senior Software Engineer",
-      description: "Requires active security clearance.",
-    },
-    sampleProfile,
-  );
-  assert.equal(kwBlocked.excluded, true);
-});
 
 test("buildTailoredResume selects relevant grounded facts and escapes HTML in PDF output", () => {
   const snapshot = buildTailoredResume(

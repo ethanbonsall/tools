@@ -299,6 +299,7 @@ test("daily screening prepares allowed drafts and never loses a résumé when Ge
     externalId: String(i),
     role: "Developer",
     postedAt: new Date().toISOString(),
+    fitMethod: "gemini",
     fitScore: 80,
     url: "https://job-boards.greenhouse.io/example/jobs/" + i,
   }));

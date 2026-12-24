@@ -7,7 +7,7 @@ export type DiscoveryInput = {
   region: "us" | "local_remote" | "local";
   focus: "both" | "data" | "software";
   targeting: TargetingPrefs;
-  skills: { items: string[] }[];
+  profile: import("./career").CareerProfile;
   started: string;
   existing: Known[];
   recent: Known[];
@@ -59,17 +59,15 @@ function link(value: string) {
 const states =
   /\b(?:AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\b/;
 const domestic =
-  /\b(?:united states|usa|us|nyc|sf|bay area|san francisco|new york|chicago|seattle|los angeles|austin|boston|denver|atlanta|pittsburgh|washington dc|california|illinois|texas|massachusetts|florida|san jose|san diego|dallas|philadelphia|arlington|houston|miami|portland|palo alto|bellevue|redmond|mountain view)\b/i;
+  /\b(?:alabama|alaska|arizona|arkansas|colorado|connecticut|delaware|georgia|hawaii|idaho|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming|raleigh|charlotte|nashville|madison|minneapolis|phoenix|detroit|columbus|baltimore|indianapolis|united states|usa|us|nyc|sf|bay area|san francisco|new york|chicago|seattle|los angeles|austin|boston|denver|atlanta|pittsburgh|washington dc|california|illinois|texas|massachusetts|florida|san jose|san diego|dallas|philadelphia|arlington|houston|miami|portland|palo alto|bellevue|redmond|mountain view)\b/i;
 const software =
-  /\b(?:software|swe|sde|full[ -]?stack|back[ -]?end|front[ -]?end|web developer|ios engineer|android engineer|platform engineer|cloud engineer|devops|site reliability)\b/i;
+  /\b(?:software|swe|sde|full[ -]?stack|back[ -]?end|front[ -]?end|(?:web|applications?|java|python|systems?|mobile|\.net) developer|programmer analyst|ios engineer|android engineer|platform engineer|cloud engineer|devops|site reliability)\b/i;
 const data =
   /\b(?:data (?:science|scientist|engineer(?:ing)?|analy\w*|developer)|machine learning|ml|ai|artificial intelligence|analytics|business intelligence|bi analyst|applied scientist|quantitative (?:developer|analyst))\b/i;
 const senior =
-  /\b(?:sr|senior|lead|staff|principal|director|manager|head of|architect|iii|iv|intern(?:ship)?|co[- ]?op|ph\.?d|part[- ]time|contract(?:or)?|fellowship)\b/i;
-const entry =
-  /\b(?:jr|junior|entry[- ]level|early career|new (?:college )?grad(?:uate)?|university grad(?:uate)?|associate|graduate|campus|engineer (?:i|1)|analyst (?:i|1)|scientist (?:i|1)|developer (?:i|1))\b/i;
+  /\b(?:sr|senior|mid(?:dle)?(?:[- ]level)?|intermediate|experienced|expert|ii|[2-9]|v|lead|staff|principal|director|manager|head of|architect|iii|iv|intern(?:ship)?|co[- ]?op|ph\.?d|part[- ]time|contract(?:or)?|fellowship)\b/i;
 const tooExperienced =
-  /\b(?:[3-9]|[1-9]\d|three|four|five|six|seven|eight|nine|ten)\+?\s*(?:years?|yrs?)\b(?: of)?(?: relevant| professional| industry| work| software| development| engineering){0,3} experience/i;
+  /\b(?:[3-9]|[1-9]\d|three|four|five|six|seven|eight|nine|ten)\s*(?:\+|[-–—]\s*\d+|to\s+\d+|or more)?\s*[- ]?(?:years?|yrs?)\b/i;
 const doctorate =
   /\b(?:ph\.?d\.?|doctorate)\s+(?:is )?(?:mandatory|required)|\brequires? (?:an? )?(?:ph\.?d|doctorate)/i;
 
@@ -79,20 +77,17 @@ export function shortlist(
 ): DiscoveredJob[] {
   const end = Date.parse(input.started);
   const prefs = input.targeting;
-  const skills = [
-    ...new Set(
-      input.skills
-        .flatMap((g) => g.items || [])
-        .filter((s) => typeof s === "string" && s.length > 1),
-    ),
-  ];
   const blocked = employerGuard([
+    "Palantir",
     ...(input.employerBlocks ?? []),
     ...(prefs.excludedCompanies ?? []),
   ]);
 
   const candidates: DiscoveredJob[] = [];
-  for (const j of listings) {
+  for (const j of [
+    ...listings,
+    ...newsletterJobs(input.newsletter ?? [], end),
+  ]) {
     const { role, company, location, description } = j;
     const at = Date.parse(j.postedAt);
     if (
@@ -110,12 +105,14 @@ export function shortlist(
     const url = link(j.url);
     if (
       !url ||
-      blocked(j) ||
       url.length > 2048 ||
       senior.test(role) ||
       doctorate.test(description) ||
       tooExperienced.test(
-        (role + " " + description).replace(/\b[012]\s*(?:-|–|to)\s*\d+/gi, "2"),
+        (role + " " + description).replace(
+          /\b[012]\s*(?:-|–|—|to)\s*[012]\b/gi,
+          "2",
+        ),
       )
     )
       continue;
@@ -128,15 +125,6 @@ export function shortlist(
       ) ||
       /\b(?:tutor|trainer|annotator|annotation|sales|marketing|recruiter|technician)\b/i.test(
         role,
-      )
-    )
-      continue;
-    const curated = j.source === "Simplify" || j.source === "New Grad 2027";
-    if (
-      !curated &&
-      !entry.test(role) &&
-      !/(?:[012]\+? years? (?:of )?(?:professional )?experience|new grads? welcome|entry[- ]level)/i.test(
-        description,
       )
     )
       continue;
@@ -156,7 +144,12 @@ export function shortlist(
       continue;
     const places = location
       .split(/ · |;|\s+\/\s+/)
-      .filter((p) => domestic.test(p) || states.test(p));
+      .filter(
+        (p) =>
+          domestic.test(p) ||
+          states.test(p) ||
+          (j.url.startsWith("https://simplify.jobs/p/") && /^remote$/i.test(p)),
+      );
     if (!places.length) continue;
     const local = (prefs.locations ?? []).some(
       (l) =>
@@ -171,6 +164,7 @@ export function shortlist(
       !(input.region === "local_remote" && remote)
     )
       continue;
+    if (blocked(j)) continue;
     const range = description.match(
       /\$([\d,]+)(k)?\s*(?:-|–|—|to)\s*\$?([\d,]+)(k)?\b/i,
     );
@@ -188,46 +182,16 @@ export function shortlist(
       salaryMax < prefs.salaryMin
     )
       continue;
-    const text = " " + clean(role + " " + description) + " ";
-    const matches = skills.filter(
-      (s) => clean(s).length > 1 && text.includes(" " + clean(s) + " "),
-    );
-    const titleMatch = (prefs.targetTitles ?? []).some(
-      (t) => t.trim() && clean(role).includes(clean(t)),
-    );
-    const score = Math.min(
-      100,
-      60 +
-        (local ? 20 : remote ? 6 : 0) +
-        (entry.test(role) ? 8 : 0) +
-        (titleMatch ? 6 : 0) +
-        Math.min(18, matches.length * 3) +
-        (salaryMax ? 4 : 0),
-    );
-    if (score < 70) continue;
-    const reasons = [
-      local ? "Preferred location" : remote ? "US remote" : "US",
-      entry.test(role)
-        ? "Early career"
-        : curated
-          ? "New-grad feed"
-          : "Entry-level requirements",
-    ];
-    if (matches.length) reasons.push(...matches.slice(0, 3));
-    if (!description) reasons.push("Check requirements");
     candidates.push({
       ...j,
       url,
       location: places.join(" · ").slice(0, 180),
       salaryMin,
       salaryMax,
-      fitScore: score,
-      fitReasons: reasons,
+      fitScore: 0,
+      fitReasons: local ? ["Preferred location"] : [],
       excluded: false,
     });
-  }
-  for (const job of newsletterJobs(input.newsletter ?? [], end)) {
-    if (!blocked(job)) candidates.push(job);
   }
   const known = new Set<string>();
   function duplicate(j: Known) {
@@ -242,12 +206,13 @@ export function shortlist(
   return candidates
     .sort(
       (a, b) =>
-        b.fitScore - a.fitScore ||
+        b.fitReasons.length - a.fitReasons.length ||
         Number(!!b.description) - Number(!!a.description) ||
+        Number(b.url.startsWith("https://simplify.jobs/p/")) -
+          Number(a.url.startsWith("https://simplify.jobs/p/")) ||
         Date.parse(b.postedAt) - Date.parse(a.postedAt),
     )
-    .filter((j) => !duplicate(j))
-    .slice(0, 10);
+    .filter((j) => !duplicate(j));
 }
 
 // Keep restricted employer names in the owner's database, never in the public bundle.
@@ -327,12 +292,7 @@ export function newsletterJobs(
   now: number,
 ): DiscoveredJob[] {
   return rows.flatMap(({ listing_id, received, details: d }) => {
-    if (
-      !d ||
-      !(d.score >= 70 && d.score <= 100) ||
-      !/^[a-f0-9-]{36}$/i.test(listing_id)
-    )
-      return [];
+    if (!d || !/^[a-f0-9-]{36}$/i.test(listing_id)) return [];
     const postedAt = d.posted || received;
     const age = now - Date.parse(postedAt);
     if (!(age >= 0 && age < 3 * DAY)) return [];
@@ -347,8 +307,8 @@ export function newsletterJobs(
         postedAt,
         description: "",
         remoteType: /remote/i.test(d.location) ? "Remote" : "",
-        fitScore: d.score,
-        fitReasons: ["SWEList", ...d.matched],
+        fitScore: 0,
+        fitReasons: ["SWEList"],
         salaryMin: d.min,
         salaryMax: d.max,
         salaryCurrency: "USD",
@@ -388,6 +348,8 @@ export function mergeOpenings(
     .sort(
       (a, b) =>
         b.fitScore - a.fitScore ||
+        Number(b.fitReasons?.includes("Preferred location") ?? false) -
+          Number(a.fitReasons?.includes("Preferred location") ?? false) ||
         Date.parse(b.postedAt) - Date.parse(a.postedAt),
     );
 }

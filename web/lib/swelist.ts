@@ -52,7 +52,7 @@ export async function fetchListing(id: string): Promise<NewsJob | null> {
     schema.baseSalary.value?.unitText === "YEAR"
       ? schema.baseSalary.value
       : null;
-  const requirements = (j.requirements ?? []).join(" ").slice(0, 8000);
+  const requirements = [...(Array.isArray(j.responsibilities) ? j.responsibilities : []), ...(j.requirements ?? [])].join(" ").slice(0, 12000);
   return {
     id,
     company: j.job.company.name,
@@ -71,7 +71,6 @@ export async function fetchListing(id: string): Promise<NewsJob | null> {
 }
 export function assess(
   job: NewsJob,
-  skills: string[],
   minimum: number,
   excluded: string[] = [],
   policy: { defense?: boolean; graduated?: boolean } = {},
@@ -106,19 +105,6 @@ export function assess(
     )
   )
     return null;
-  const norm = (v: string) =>
-    v
-      .trim()
-      .toLowerCase()
-      .replace(/\.js$/, "")
-      .replace(/^amazon web services$/, "aws")
-      .replace(/^postgres$/, "postgresql");
-  const known = new Set(
-    skills
-      .flatMap((s) => s.split("/"))
-      .map(norm)
-      .filter((s) => s.length >= 2),
-  );
   if (
     policy.defense === false &&
     /\b(clearance|military|defen[cs]e|department of defense|dod|booz allen|lockheed martin|northrop grumman|general dynamics|raytheon|leidos|oddball)\b/i.test(
@@ -131,46 +117,8 @@ export function assess(
     /completed within the past|already graduated/i.test(requirements)
   )
     return null;
-  if (
-    /training large transformer models in a distributed setting/i.test(
-      requirements,
-    ) &&
-    !known.has("distributed training")
-  )
-    return null;
-  if (
-    /knowledge of c# or cobol/i.test(requirements) &&
-    !known.has("c#") &&
-    !known.has("cobol")
-  )
-    return null;
-  const required = new Set(job.skills.map(norm));
-  const matches = [...known].filter(
-    (k) =>
-      required.has(k) ||
-      new RegExp(
-        "(^|[^a-z0-9])" +
-          k.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&") +
-          "(?![a-z0-9])",
-        "i",
-      ).test(requirements),
-  );
-  if (!matches.length) return null;
-  const preferred = /chicago/i.test(location),
-    remote = /remote/i.test(location);
-  // 30 for a target role, 15 for entry level, 5–10 for location, up to 40 for skills and 5 for pay.
-  const score =
-    45 +
-    (preferred ? 10 : remote ? 8 : 5) +
-    Math.min(40, matches.length * 8) +
-    (job.max !== null ? 5 : 0);
-  if (score < 70) return null;
   return {
-    company,
-    role,
-    location,
-    score,
-    matched: matches.slice(0, 6),
+    company,role,location,pending:true,
     min: job.min,
     max: job.max,
     posted: job.posted,

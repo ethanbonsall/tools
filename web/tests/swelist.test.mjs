@@ -5,12 +5,12 @@ import {runInNewContext} from "node:vm";
 import { assess,fetchListing } from "../lib/swelist.ts";
 
 const job={company:"Example",role:"Junior Software Developer",entry:true,location:"Denver",skills:["Python"],requirements:"Python required",max:null,min:null};
-test("newsletter gates on 70%, hard requirements and eligibility",async()=>{
- assert.equal(assess(job,["Python"],75000),null);
- assert.equal(assess({...job,location:"Remote in USA"},["Python"],75000),null);
+test("newsletter defers scoring to Gemini and enforces hard requirements and eligibility",async()=>{
+ assert.equal(assess(job,75000).pending,true);
+ assert.equal(assess({...job,location:"Remote in USA"},75000).pending,true);
  const fit={...job,skills:["Python","SQL","Java"]};
- assert.equal(assess(fit,fit.skills,75000).score,74);
- for (const patch of [{entry:false},{role:"Senior Developer"},{max:72000},{requirements:"5+ years experience"},{requirements:"Secret clearance required"}])assert.equal(assess({...fit,...patch},fit.skills,75000,[],{defense:false}),null);
+ assert.equal(assess(fit,75000).score,undefined);
+ for (const patch of [{entry:false},{role:"Senior Developer"},{max:72000},{requirements:"5+ years experience"},{requirements:"Secret clearance required"}])assert.equal(assess({...fit,...patch},75000,[],{defense:false}),null);
  await assert.rejects(fetchListing("https://example.com/"));
 });
 test("newsletter script sends only deduplicated job fields and skips unrelated mail",async()=>{

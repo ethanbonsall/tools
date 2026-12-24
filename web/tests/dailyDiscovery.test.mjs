@@ -1,43 +1,255 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {shortlist, DAY} from "../lib/dailyDiscovery.ts";
-import {parseRepo} from "../lib/jobFeeds.ts";
-const now=Date.parse("2026-12-18T12:00:00Z");
-const prefs={started:new Date(now).toISOString(),region:"us",focus:"both",targeting:{locations:["Chicago"],salaryMin:75000},skills:[{items:["Python","SQL"]}],recent:[],existing:[]};
-const job=(id,patch={})=>({company:"Company "+id,externalId:String(id),role:"Software Engineer I",source:"Greenhouse",location:"Seattle, WA",url:"https://jobs.example.org/"+id,description:"",postedAt:new Date(now-10000).toISOString(),salaryMin:null,salaryMax:null,salaryCurrency:"USD",...patch});
-test("daily shortlist enforces publication, location, experience and pay filters",()=>{
- const rejected=[
- {postedAt:new Date(now-3*DAY).toISOString()},{postedAt:""},{postedAt:new Date(now+1).toISOString()},
- {salaryMax:74999},{location:"Toronto, Canada"},{location:"Remote in UK"},{role:"Senior Software Engineer I"},
- {role:"New grad Data Analyst Intern"},{role:"Software Engineer I",description:"3+ years of professional experience"},
- {description:"PhD required"},{url:"javascript:alert(1)"},{role:"Junior Accountant"}
- ];
- assert.deepEqual(shortlist(rejected.map((p,i)=>job(i,p)),prefs),[]);
- const results=shortlist([job(1),job(2,{role:"Associate Data Engineer",location:"Chicago, IL",description:"Python and SQL. 0-2 years experience."}),job(3,{role:"Junior Machine Learning Engineer",location:"Remote in USA"})],prefs);
- assert.deepEqual(results.map(j=>j.externalId),["2","3"]);
- assert.ok(results[0].fitReasons.includes("Python"));
+import { shortlist, DAY } from "../lib/dailyDiscovery.ts";
+import { parseRepo } from "../lib/jobFeeds.ts";
+const now = Date.parse("2026-12-18T12:00:00Z");
+const prefs = {
+  started: new Date(now).toISOString(),
+  region: "us",
+  focus: "both",
+  targeting: { locations: ["Chicago"], salaryMin: 75000 },
+  skills: [{ items: ["Python", "SQL"] }],
+  recent: [],
+  existing: [],
+};
+const job = (id, patch = {}) => ({
+  company: "Company " + id,
+  externalId: String(id),
+  role: "Software Engineer I",
+  source: "Greenhouse",
+  location: "Seattle, WA",
+  url: "https://jobs.example.org/" + id,
+  description: "",
+  postedAt: new Date(now - 10000).toISOString(),
+  salaryMin: null,
+  salaryMax: null,
+  salaryCurrency: "USD",
+  ...patch,
 });
-test("limit ten, ignore prior pipeline and recent shortlist, merge duplicate postings",()=>{
- const jobs=Array.from({length:18},(_,i)=>job(i,{description:"Python"}));
- const copy=job(50,{description:"Python",url:jobs[0].url+"?utm_source=foo"});
- const results=shortlist([copy,...jobs,job(21,{description:"Python",company:"Company 1"})],{...prefs,existing:[jobs[0]],recent:[jobs[1]]});
- assert.equal(results.length,10);
- assert.equal(results.some(j=>["0","1","50","21"].includes(j.externalId)),false);
+test("daily shortlist enforces publication, location, experience and pay filters", () => {
+  const rejected = [
+    { postedAt: new Date(now - 3 * DAY).toISOString() },
+    { postedAt: "" },
+    { postedAt: new Date(now + 1).toISOString() },
+    { salaryMax: 74999 },
+    { location: "Toronto, Canada" },
+    { location: "Remote in UK" },
+    { role: "Senior Software Engineer I" },
+    { role: "New grad Data Analyst Intern" },
+    {
+      role: "Software Engineer I",
+      description: "3+ years of professional experience",
+    },
+    { description: "PhD required" },
+    { url: "javascript:alert(1)" },
+    { role: "Junior Accountant" },
+  ];
+  assert.deepEqual(
+    shortlist(
+      rejected.map((p, i) => job(i, p)),
+      prefs,
+    ),
+    [],
+  );
+  const results = shortlist(
+    [
+      job(1),
+      job(2, {
+        role: "Associate Data Engineer",
+        location: "Chicago, IL",
+        description: "Python and SQL. 0-2 years experience.",
+      }),
+      job(3, {
+        role: "Junior Machine Learning Engineer",
+        location: "Remote in USA",
+      }),
+    ],
+    prefs,
+  );
+  assert.deepEqual(
+    results.map((j) => j.externalId),
+    ["2", "1", "3"],
+  );
+  assert.ok(results.every((j) => j.fitScore === 0));
 });
-test("repo feed ignores closed, invisible and undated jobs, uses original publication timestamp",()=>{
- const row={active:true,id:"posting",company_name:"Example",title:"Data Analyst",date_posted:now/1000-1,locations:["Chicago, IL"],url:"https://example.com/job"};
- const jobs=parseRepo([row,{...row,active:false},{...row,is_visible:false},{...row,date_posted:undefined,date_updated:now/1000}],"Simplify",now-DAY);
- assert.equal(shortlist(jobs,prefs).length,1);
+test("retain every candidate, ignore prior pipeline and recent shortlist, merge duplicate postings", () => {
+  const jobs = Array.from({ length: 18 }, (_, i) =>
+    job(i, { description: "Python" }),
+  );
+  const copy = job(50, {
+    description: "Python",
+    url: jobs[0].url + "?utm_source=foo",
+  });
+  const results = shortlist(
+    [copy, ...jobs, job(21, { description: "Python", company: "Company 1" })],
+    { ...prefs, existing: [jobs[0]], recent: [jobs[1]] },
+  );
+  assert.equal(results.length, 16);
+  assert.equal(
+    results.some((j) => ["0", "1", "50", "21"].includes(j.externalId)),
+    false,
+  );
+});
+test("repo feed ignores closed, invisible and undated jobs, uses original publication timestamp", () => {
+  const row = {
+    active: true,
+    id: "posting",
+    company_name: "Example",
+    title: "Data Analyst",
+    date_posted: now / 1000 - 1,
+    locations: ["Chicago, IL"],
+    url: "https://example.com/job",
+  };
+  const jobs = parseRepo(
+    [
+      row,
+      { ...row, active: false },
+      { ...row, is_visible: false },
+      { ...row, date_posted: undefined, date_updated: now / 1000 },
+    ],
+    "Simplify",
+    now - DAY,
+  );
+  assert.equal(shortlist(jobs, prefs).length, 1);
 });
 
-import {employerGuard} from "../lib/dailyDiscovery.ts";
-test("account-specific blocks apply to subsidiaries, URLs, and descriptions before ranking",()=>{
- const employerBlocks=["Example Partners","Sample Brokerage","XYZ"];
- const blocked=employerGuard(employerBlocks);
- for (const patch of [{company:"Example-Partners LLC"},{url:"https://jobs.lever.co/samplebrokerage/1"},{company:"Confidential"},{description:"A subsidiary of XYZ."}]) {
-  assert.equal(blocked(job(1,patch)),true);
-  assert.equal(shortlist([job(1,patch)],{...prefs,employerBlocks}).length,0);
- }
- assert.equal(blocked(job(1)),false);
- assert.equal(employerGuard([])(job(1,{company:"Example Partners"})),false);
+import { employerGuard } from "../lib/dailyDiscovery.ts";
+test("account-specific blocks apply to subsidiaries, URLs, and descriptions before ranking", () => {
+  const employerBlocks = ["Example Partners", "Sample Brokerage", "XYZ"];
+  const blocked = employerGuard(employerBlocks);
+  for (const patch of [
+    { company: "Example-Partners LLC" },
+    { url: "https://jobs.lever.co/samplebrokerage/1" },
+    { company: "Confidential" },
+    { description: "A subsidiary of XYZ." },
+  ]) {
+    assert.equal(blocked(job(1, patch)), true);
+    assert.equal(
+      shortlist([job(1, patch)], { ...prefs, employerBlocks }).length,
+      0,
+    );
+  }
+  assert.equal(blocked(job(1)), false);
+  assert.equal(
+    employerGuard([])(job(1, { company: "Example Partners" })),
+    false,
+  );
+});
+
+import {
+  compareJobs,
+  experienceEvidence,
+  verifiedEntry,
+} from "../lib/jobFit.ts";
+import { suggestApplication, statusFromSubject } from "../lib/mailMatch.ts";
+
+test("exclude Palantir even from aggregates, mid-level roles and conflicting minimums before AI", () => {
+  for (const patch of [
+    { company: "Palantir Technologies" },
+    { url: "https://jobs.lever.co/palantir/aaa" },
+    { role: "Software Engineer II" },
+    { role: "Mid-level Data Scientist" },
+    { role: "SDE 3" },
+    { description: "Minimum of three years developing software" },
+    { description: "3–5 years in production" },
+  ]) {
+    assert.equal(
+      shortlist([job(42, { source: "Simplify", ...patch })], prefs).length,
+      0,
+    );
+  }
+  assert.equal(
+    verifiedEntry(job(1, { role: "Engineer II" }), "Engineer I"),
+    false,
+  );
+  assert.equal(
+    verifiedEntry(job(1, { description: "12 years" }), "2 years"),
+    false,
+  );
+});
+test("Gemini sees all qualifications but no screening, links or contact fields and returns only verified fits", async (t) => {
+  const profile = {
+    headline: "Builder",
+    summary: "Summary",
+    full_name: "PRIVATE",
+    email: "PRIVATE",
+    qa_defaults: [{ answer: "PRIVATE" }],
+    experiences: [
+      { role: "Engineer" },
+      { kind: "leadership", role: "President" },
+    ],
+    projects: [{ name: "Tool", url: "PRIVATE" }],
+    skills: [{ items: ["SQL"] }],
+    education: [{ school: "College" }],
+    certifications: [{ name: "Cert" }],
+  };
+  const bank = experienceEvidence(profile);
+  assert.equal(bank.experiences.length, 2);
+  const matches = [
+    {},
+    { entryLevel: false },
+    { minimumYears: 3 },
+    { eligible: false },
+    { score: 69 },
+    { score: 101 },
+    { fullTime: false },
+    { evidence: "New grad" },
+  ];
+  const jobs = matches.map((_, i) => ({
+    ...job(i),
+    description: "Build with SQL",
+    fitReasons: [],
+  }));
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    const prompt = JSON.parse(options.body).contents[0].parts[0].text;
+    assert.doesNotMatch(prompt, /PRIVATE/);
+    for (const field of [
+      "President",
+      "Engineer",
+      "Tool",
+      "SQL",
+      "College",
+      "Cert",
+      "Build with SQL",
+    ])
+      assert.ok(prompt.includes(field));
+    const rows = matches.map((patch, index) => ({
+      index,
+      entryLevel: true,
+      minimumYears: 0,
+      eligible: true,
+      score: 87,
+      fullTime: true,
+      evidence: "Engineer I",
+      reasons: ["SQL experience"],
+      ...patch,
+    }));
+    return Response.json({
+      candidates: [{ content: { parts: [{ text: JSON.stringify(rows) }] } }],
+    });
+  });
+  const result = await compareJobs(profile, jobs, "test", 1000);
+  assert.deepEqual(
+    result.map((j) => [j.externalId, j.fitScore, j.fitMethod]),
+    [["0", 87, "gemini"]],
+  );
+});
+test("review suggests an existing application and refuses ambiguous matches", () => {
+  const item = {
+    subject: "Widget application declined",
+    company: "Widget",
+    role: "SWE",
+  };
+  const one = {
+    id: 11,
+    company: "Widget, Inc.",
+    role: "Software Engineer - New Grad 2027",
+  };
+  assert.equal(suggestApplication(item, [one]), 11);
+  assert.equal(
+    suggestApplication({ ...item, company: "", role: "" }, [one]),
+    11,
+  );
+  assert.equal(suggestApplication(item, [one, { ...one, id: 12 }]), null);
+  assert.equal(statusFromSubject(item.subject, "Applied"), "Rejected");
 });

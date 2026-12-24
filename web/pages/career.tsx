@@ -26,10 +26,10 @@ import type {
   ResumeSnapshot,
 } from "@/lib/career";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabaseClient";
 import { notifySync } from "@/lib/sync";
-import { employerGuard, type NewsletterRow } from "@/lib/dailyDiscovery";
+import { employerGuard } from "@/lib/dailyDiscovery";
 import type { QaItem } from "@/lib/career";
 import { boardEndpoint, mergeQuestions } from "@/lib/employerQuestions";
 import { toast } from "sonner";
@@ -121,30 +121,6 @@ export default function CareerPage() {
       .filter((id): id is string => Boolean(id)),
   );
 
-  const inbox = useQuery({
-    queryKey: ["career", userId, "swelist"],
-    enabled: !!userId,
-    refetchInterval: 60000,
-    queryFn: async () => {
-      const since = new Date(Date.now() - 4 * 86400000)
-        .toISOString()
-        .slice(0, 10);
-      const result: NewsletterRow[] = [];
-      for (let start = 0; ; start += 500) {
-        const { data, error } = await supabase
-          .from("career_swelist")
-          .select("listing_id,received,details")
-          .eq("user_id", userId!)
-          .gte("received", since)
-          .order("received", { ascending: false })
-          .order("listing_id")
-          .range(start, start + 499);
-        if (error) throw error;
-        result.push(...(data as NewsletterRow[]));
-        if (data.length < 500) return result;
-      }
-    },
-  });
   const blocked = employerGuard([
     ...employerBlocks,
     ...profile.targeting.excludedCompanies,
@@ -400,17 +376,10 @@ export default function CareerPage() {
             </button>
           </div>
         )
-      ) : tab === "discover" && inbox.isError ? (
-        <button className="hb-secondary" onClick={() => inbox.refetch()}>
-          Retry loading jobs
-        </button>
-      ) : tab === "discover" && !inbox.data ? (
-        <Skeleton className="h-64" />
       ) : tab === "discover" ? (
         <DiscoverPanel
           now={nowMs}
           blocked={blocked}
-          newsletter={inbox.data ?? []}
           existing={records}
           blocks={employerBlocks}
           profile={profile}
@@ -532,7 +501,7 @@ export default function CareerPage() {
             key={selected.id}
             app={selected}
             profile={profile}
-            saving={saveApp.isPending}
+            saving={saveApp.isPending || deleteApp.isPending}
             onClose={() => setSelected(null)}
             onSave={async (next) => {
               await saveApp.mutateAsync(next);

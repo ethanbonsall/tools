@@ -1,3 +1,4 @@
+import {suggestApplication,statusFromSubject} from "@/lib/mailMatch";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -39,13 +40,15 @@ function Review({
   save: (a: Action) => void;
   busy: boolean;
 }) {
-  const [target, choose] = useState("");
+  const [choice, choose] = useState<string|null>(null);
+  const target=choice ?? String(suggestApplication(item,applications)??"");
   const app = applications.find((a) => String(a.id) === target);
   return (
     <form
       className={s.subCard}
       onSubmit={(event) => {
         event.preventDefault();
+        if(!app && target!=="new")return;
         const fields = new FormData(event.currentTarget);
         save({
           kind: "review",
@@ -72,25 +75,26 @@ function Review({
       <div className={s.formGrid}>
         <label className={s.field}>
           Application
-          <select value={target} onChange={(e) => choose(e.target.value)}>
-            <option value="">Create new</option>
+          <select required value={target} onChange={(e) => choose(e.target.value)}>
+            <option value="" disabled>Choose an existing application</option>
             {applications.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.company} · {a.role} ({a.status})
               </option>
             ))}
+            <option value="new">Create new application…</option>
           </select>
         </label>
         <label className={s.field}>
           Status
-          <select required name="stage" defaultValue={item.stage ?? ""}>
+          <select required name="stage" defaultValue={statusFromSubject(item.subject,item.stage) ?? ""}>
             <option value="">Choose status</option>
             {stages.map((stage) => (
               <option key={stage}>{stage}</option>
             ))}
           </select>
         </label>
-        {!app && (
+        {target==="new" && (
           <>
             <label className={s.field}>
               Company
@@ -138,8 +142,8 @@ function Review({
         >
           Ignore
         </button>
-        <button className="hb-primary" disabled={busy}>
-          {app ? "Link application" : "Create application"}
+        <button className="hb-primary" disabled={busy||!target}>
+          {target==="new" ? "Create application" : "Link application"}
         </button>
       </div>
     </form>

@@ -47,8 +47,10 @@ test("one 70% queue deduplicates newsletter matches, board jobs and tracked reco
     },
   };
   const [j] = newsletterJobs([row], now);
-  assert.equal(j.fitScore, 70);
-  for (const patch of [{ score: 69 }, { posted: ago(3) }])
+  assert.equal(j.fitScore, 0);
+  assert.deepEqual(mergeOpenings([j], [], now), []);
+  j.fitScore = 70;
+  for (const patch of [{ posted: ago(3) }])
     assert.deepEqual(
       newsletterJobs([{ ...row, details: { ...row.details, ...patch } }], now),
       [],

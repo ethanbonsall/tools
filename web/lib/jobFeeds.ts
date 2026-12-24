@@ -20,6 +20,7 @@ function titleFromSlug(slug: string) {
 
 export async function fetchBoard(
   board: BoardSource,
+  since=0,
 ): Promise<Omit<DiscoveredJob, "fitScore" | "fitReasons" | "excluded">[]> {
   if (!SLUG_RE.test(board.slug)) {
     throw new Error(`Invalid board slug: ${board.slug}`);
@@ -51,8 +52,8 @@ export async function fetchBoard(
     return (data.jobs ?? [])
       .filter(
         (j) =>
-          !j.application_deadline ||
-          Date.parse(j.application_deadline) > Date.now(),
+          (!since || Date.parse(j.first_published ?? "")>since) &&
+          (!j.application_deadline || Date.parse(j.application_deadline) > Date.now()),
       )
       .map((j) => {
         const location = j.location?.name ?? "";

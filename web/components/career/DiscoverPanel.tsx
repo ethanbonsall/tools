@@ -1,7 +1,5 @@
 import {
   mergeOpenings,
-  newsletterJobs,
-  type NewsletterRow,
 } from "@/lib/dailyDiscovery";
 import type { CareerApplication } from "@/lib/career";
 import { target } from "@/extension/review.mjs";
@@ -25,7 +23,6 @@ import s from "@/styles/career.module.css";
 
 export function DiscoverPanel({
   now,
-  newsletter,
   existing,
   profile,
   onSaveBoards,
@@ -38,7 +35,6 @@ export function DiscoverPanel({
   existingExternalIds,
 }: {
   now: number;
-  newsletter: NewsletterRow[];
   existing: CareerApplication[];
   profile: CareerProfile;
   onSaveBoards: (boards: BoardSource[]) => void;
@@ -47,6 +43,7 @@ export function DiscoverPanel({
   onDiscover: (
     boards: BoardSource[],
     profile: CareerProfile,
+    region?:string,focus?:string,
   ) => Promise<{ jobs: DiscoveredJob[]; errors: string[] }>;
   blocked: (job: DiscoveredJob) => boolean;
   blocks: string[];
@@ -162,7 +159,7 @@ export function DiscoverPanel({
     onSettled: () => client.invalidateQueries({ queryKey: key, exact: true }),
   });
   const manual = useMutation({
-    mutationFn: () => onDiscover(boards, profile),
+    mutationFn: () => onDiscover(boards, profile, config.data?.region,config.data?.focus),
     onError: () => toast.error("Couldn’t load boards."),
   });
   const drafts = useQuery({
@@ -239,10 +236,10 @@ export function DiscoverPanel({
     [
       ...(daily.data?.jobs ?? []),
       ...(manual.data?.jobs ?? []),
-      ...newsletterJobs(newsletter, now),
+
     ].filter((job) => {
       const form = daily.data?.review_forms[job.url];
-      return !blocked({
+      return job.fitMethod==="gemini" && !blocked({
         ...job,
         description: [
           job.description,
@@ -369,10 +366,7 @@ export function DiscoverPanel({
             </small>
             <details className={s.note}>
               <summary>How matches are picked</summary>
-              Up to 10 early-career roles from Simplify, New Grad 2027, public
-              company feeds and your saved boards. Ranking uses title, location
-              and skills. Check requirements on the employer’s site. Nothing is
-              submitted automatically.
+              Gemini compares job descriptions with your work, leadership, projects, education, skills and certifications. Only verified entry-level matches at 70% or higher appear here. You review and submit each application.
             </details>
           </section>
         )}
@@ -455,7 +449,7 @@ export function DiscoverPanel({
           <button
             type="button"
             className="hb-primary"
-            disabled={!boards.length || loading}
+            disabled={loading}
             onClick={() => manual.mutate()}
           >
             <RefreshCw size={15} />
