@@ -206,6 +206,7 @@ export type DiscoveredJob = {
   url: string;
   description: string;
   postedAt: string;
+  evidenceId?: string;
   fitMethod?: "gemini";
   fitScore: number;
   fitReasons: string[];

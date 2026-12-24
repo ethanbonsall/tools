@@ -1,3 +1,4 @@
+import {supportedReasons} from "@/lib/jobEvidence";
 import { DAY, mergeOpenings } from "@/lib/dailyDiscovery";
 import type { CareerApplication } from "@/lib/career";
 import { target } from "@/extension/review.mjs";
@@ -669,6 +670,7 @@ export function DiscoverPanel({
               </div>
             )}
             {jobs.map((job) => {
+              const reasons=supportedReasons(job,profile);
               const dismissKey = jobDismissKey(job);
               const isDismissed = dismissedSet.has(dismissKey);
               const destination = target(job.url);
@@ -736,9 +738,9 @@ export function DiscoverPanel({
                       )}
                     </div>
                   </div>
-                  {job.fitReasons.length > 0 && (
+                  {reasons.length > 0 && (
                     <ul className={s.fitReasons}>
-                      {job.fitReasons.map((r) => (
+                      {reasons.map((r) => (
                         <li key={r}>{r}</li>
                       ))}
                     </ul>

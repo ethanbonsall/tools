@@ -29,6 +29,7 @@ import type {
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabaseClient";
 import { notifySync } from "@/lib/sync";
+import {supportedReasons} from "@/lib/jobEvidence";
 import { employerGuard } from "@/lib/dailyDiscovery";
 import type { QaItem } from "@/lib/career";
 import { boardEndpoint, mergeQuestions } from "@/lib/employerQuestions";
@@ -198,7 +199,7 @@ export default function CareerPage() {
       salary_currency: job.salaryCurrency,
       job_description: job.description,
       fit_score: job.fitScore,
-      fit_reasons: job.fitReasons,
+      fit_reasons: supportedReasons(job,profile),
       last_activity_at: now,
       stage_history: [{ stage: "Saved", at: now, postedAt: job.postedAt }],
       resume_snapshot: snapshot,

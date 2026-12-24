@@ -194,7 +194,7 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
     { score: 101 },
     { practicalRequirementMissing: true },
     { graduation: "incompatible" },
-    { bankQuote: "Not in the bank" },
+    { support: 9999 },
     { graduation: "uncertain", score: 99 },
     { fullTime: false },
     { evidence: "New grad" },
@@ -225,7 +225,7 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
       score: 87,
       fullTime: true,
       evidence: "Engineer I",
-      bankQuote: "President",
+      support: 1,
       demonstrated: "Led a team",
       listedOnly: "SQL",
       gap: "Production experience",
@@ -308,4 +308,29 @@ test("practical experience must be demonstrated and listed skills come only from
     ]).listed,
     ["Java"],
   );
+});
+
+import { supportedReasons } from "../lib/jobEvidence.ts";
+test("only saved bank facts appear as demonstrated experience, including for older scans", () => {
+  const profile = {
+    experiences: [
+      {
+        role: "Intern",
+        id: "a",
+        bullets: ["Built batch pipelines with Python."],
+      },
+    ],
+    projects: [],
+    education: [],
+  };
+  const job = {
+    role: "Engineer",
+    description: "Build streaming pipelines in Python",
+    fitReasons: ["Built streaming pipelines", "Gap · Kafka"],
+  };
+  for (const entry of [job, { ...job, evidenceId: "a" }])
+    assert.deepEqual(supportedReasons(entry, profile), [
+      "Intern · Built batch pipelines with Python.",
+      "Gap · Kafka",
+    ]);
 });
