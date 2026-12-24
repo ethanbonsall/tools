@@ -125,7 +125,25 @@ export async function scan(input: DiscoveryInput) {
       }
     }),
   );
-  const eligible = shortlist(ready, { ...input, newsletter: [] });
+  const fresh = ready.filter((job) => {
+    const date = job.description.match(
+      /\bPosting Start Date:\s*(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b/i,
+    );
+    if (!date) return true;
+    const posted = Date.UTC(
+      Number(date[3]) + (date[3].length === 2 ? 2000 : 0),
+      Number(date[1]) - 1,
+      Number(date[2]),
+    );
+    if (posted < Date.parse(job.postedAt))
+      job.postedAt = new Date(posted).toISOString();
+    return posted > since;
+  });
+  const eligible = shortlist(fresh, { ...input, newsletter: [] });
+  const retained = new Set(eligible.map((j) => j.externalId));
+  const excluded = ready
+    .filter((j) => !retained.has(j.externalId))
+    .map((j) => j.externalId);
   const eligibleCount = eligible.length;
   const jobs: DiscoveredJob[] = [];
   let incomplete = waiting.length > 0;
@@ -160,7 +178,7 @@ export async function scan(input: DiscoveryInput) {
   );
   return {
     jobs,
-    assessed,
+    assessed: [...assessed, ...excluded],
     stats: {
       discovered,
       candidates: candidates.length,

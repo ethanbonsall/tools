@@ -287,3 +287,25 @@ test("Simplify subtitles confirm a feed title, but cannot substitute an unrelate
   );
   assert.equal(j.salaryMax, 80000);
 });
+
+import { skillCheck } from "../lib/jobFit.ts";
+test("practical experience must be demonstrated and listed skills come only from the bank", () => {
+  const required =
+    "Working knowledge of Java, with practical experience developing, testing, or maintaining Java applications";
+  assert.equal(
+    skillCheck(required, "JavaScript and Python", ["Java"]).unsupported,
+    true,
+  );
+  assert.equal(
+    skillCheck(required, "A Java service", ["Java"]).unsupported,
+    false,
+  );
+  assert.deepEqual(
+    skillCheck("Java, Power BI, Kotlin, JUnit", "Built Power BI dashboards", [
+      "Java",
+      "Power BI",
+      "SQL",
+    ]).listed,
+    ["Java"],
+  );
+});

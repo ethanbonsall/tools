@@ -283,3 +283,42 @@ test("Gemini drafts stop before loading a PDF or contacting the extension until 
   await mutation([]);
   assert.equal(sent.fields.length, 0);
 });
+
+test("rolling queue combines multiple days, expires by posting time and never resets age on rescan", () => {
+  const role = (i, postedAt) => ({
+    company: "Example " + i,
+    role: "Engineer",
+    externalId: String(i),
+    postedAt,
+    fitScore: 88,
+  });
+  const recent = role(1, ago(0.1)),
+    yesterday = role(2, ago(1.6)),
+    older = role(3, ago(2.99));
+  const jobs = [
+    recent,
+    yesterday,
+    older,
+    older,
+    role(4, ago(3)),
+    role(5, ""),
+    role(6, ago(-1)),
+  ];
+  assert.deepEqual(mergeOpenings(jobs, [], now), [recent, yesterday, older]);
+  assert.deepEqual(mergeOpenings(jobs, [recent], now + DAY * 0.02), [
+    yesterday,
+  ]);
+  assert.deepEqual(
+    newsletterJobs(
+      [
+        {
+          listing_id: "12345678-1234-1234-1234-123456789abc",
+          received: ago(0.1),
+          details: { company: "Acme", role: "SWE" },
+        },
+      ],
+      now,
+    ),
+    [],
+  );
+});

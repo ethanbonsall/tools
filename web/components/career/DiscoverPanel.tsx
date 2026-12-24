@@ -1,4 +1,4 @@
-import { mergeOpenings } from "@/lib/dailyDiscovery";
+import { DAY, mergeOpenings } from "@/lib/dailyDiscovery";
 import type { CareerApplication } from "@/lib/career";
 import { target } from "@/extension/review.mjs";
 import { Autofill, type BatchFill } from "./Autofill";
@@ -108,14 +108,15 @@ export function DiscoverPanel({
         .select("run_day")
         .eq("user_id", owner)
         .order("run_day", { ascending: false })
-        .limit(4);
+        // 72 hours may cross four Eastern dates, or five across spring DST.
+        .limit(5);
       if (error) throw error;
       return data.map((row) => String(row.run_day));
     },
   });
   const selected = dates.data?.[0];
   const daily = useQuery({
-    queryKey: [...key, "jobs", selected],
+    queryKey: [...key, "jobs", selected, config.data?.last_run],
     enabled: !!selected,
     refetchInterval: 60000,
     queryFn: async () => {
@@ -134,9 +135,7 @@ export function DiscoverPanel({
       }[];
       return {
         ...batches[0],
-        jobs: batches.flatMap((b) =>
-          b.jobs.map((j) => ({ ...j, postedAt: j.postedAt || b.created_at })),
-        ),
+        jobs: batches.flatMap((b) => b.jobs),
         review_forms: Object.assign(
           {},
           ...batches.map((b) => b.review_forms).reverse(),
@@ -172,9 +171,36 @@ export function DiscoverPanel({
     onSettled: () => client.invalidateQueries({ queryKey: key, exact: true }),
   });
   const manual = useMutation({
-    mutationFn: () =>
-      onDiscover(boards, profile, config.data?.region, config.data?.focus),
-    onError: () => toast.error("Couldn’t load boards."),
+    mutationFn: async () => {
+      // Accounts without scheduled discovery can still preview boards.
+      if (!config.data?.enabled)
+        return onDiscover(
+          boards,
+          profile,
+          config.data?.region,
+          config.data?.focus,
+        );
+      const before = config.data.last_run;
+      const { data, error } = await supabase.rpc("refresh_career_queue", {});
+      if (error) throw error;
+      if (!data)
+        throw new Error(
+          "A scan or résumé batch is already running. Try again shortly.",
+        );
+      for (let i = 0; i < 21; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        const updated = await config.refetch();
+        if (updated.data?.last_run && updated.data.last_run !== before) {
+          await client.invalidateQueries({ queryKey: [...key, "jobs"] });
+          return null;
+        }
+      }
+      throw new Error(
+        "Scan hasn’t finished. The queue will refresh automatically.",
+      );
+    },
+    onError: (e) =>
+      toast.error(e instanceof Error ? e.message : "Couldn’t load boards."),
   });
   const drafts = useQuery({
     queryKey: [...key, "drafts", selected],
@@ -468,7 +494,7 @@ export function DiscoverPanel({
           <button
             type="button"
             className="hb-primary"
-            disabled={loading}
+            disabled={loading || config.isPending || config.isError}
             onClick={() => manual.mutate()}
           >
             <RefreshCw size={15} />
@@ -494,7 +520,7 @@ export function DiscoverPanel({
               )}
             </div>
             <small className={s.note}>
-              All sources · 70%+ fit · Last 72 hours
+              All sources · 70%+ fit · Posted within 72 hours
             </small>
           </div>
         )}
@@ -571,7 +597,7 @@ export function DiscoverPanel({
           >
             Retry daily discovery
           </button>
-        ) : loading ||
+        ) : (loading && !jobs.length) ||
           (!manual.data &&
             (config.isPending ||
               (config.data && dates.isPending) ||
@@ -660,9 +686,19 @@ export function DiscoverPanel({
                       <h4>{job.role}</h4>
                       <p className={s.jobSub}>
                         {job.company} · {job.source}
-                        {job.postedAt
-                          ? " · " + new Date(job.postedAt).toLocaleDateString()
-                          : ""}
+                        <time
+                          dateTime={job.postedAt}
+                          title={
+                            "Posted " + new Date(job.postedAt).toLocaleString()
+                          }
+                        >
+                          {" · " +
+                            Math.ceil(
+                              (Date.parse(job.postedAt) + 3 * DAY - now) /
+                                3600000,
+                            ) +
+                            "h left in queue"}
+                        </time>
                         {job.location ? ` · ${job.location}` : ""}
                         {salary ? ` · ${salary}` : ""}
                       </p>

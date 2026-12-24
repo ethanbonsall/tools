@@ -459,6 +459,19 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     assert.equal((await rows("update career_discovery set enabled=false returning enabled"))[0].enabled,false);
     await db.exec("reset role");
   });
+  await t.test("manual queue refresh is owner-only, incremental and does not replace an active request",async()=>{
+    await db.exec("reset role;create schema if not exists net;create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds integer) returns bigint language sql as $$select 1::bigint$$; update career_discovery set enabled=true;set role anon");
+    const refresh=()=>rows("select refresh_career_queue() ok");
+    await assert.rejects(refresh(),{code:"42501"});
+    await db.exec("set role authenticated;set request.jwt.claim.sub='00000000-0000-4000-8000-000000000002'");
+    assert.deepEqual(await refresh(),[{ok:false}]);
+    await db.exec("set request.jwt.claim.sub='00000000-0000-4000-8000-000000000001'");
+    assert.deepEqual(await refresh(),[{ok:true}]);
+    assert.deepEqual(await refresh(),[{ok:false}]);
+    await db.exec("reset role");
+    assert.deepEqual(await rows("select user_id,refresh_today from career_private.discovery_requests"),[{user_id:first,refresh_today:false}]);
+    await db.exec("delete from career_private.discovery_requests");
+  });
   await t.test("daily drafts require owner opt-in, a fresh ticket and a matching shortlist entry",async()=>{
     const token="f".repeat(72);
     await db.exec(`reset role;

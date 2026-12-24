@@ -315,9 +315,9 @@ export function newsletterJobs(
   rows: NewsletterRow[],
   now: number,
 ): DiscoveredJob[] {
-  return rows.flatMap(({ listing_id, received, details: d }) => {
+  return rows.flatMap(({ listing_id, details: d }) => {
     if (!d || !/^[a-f0-9-]{36}$/i.test(listing_id)) return [];
-    const postedAt = d.posted || received;
+    const postedAt = d.posted;
     const age = now - Date.parse(postedAt);
     if (!(age >= 0 && age < 3 * DAY)) return [];
     return [
@@ -364,9 +364,8 @@ export function mergeOpenings(
       (j) =>
         j.fitScore >= 70 &&
         !j.excluded &&
-        (!j.postedAt ||
-          (Date.parse(j.postedAt) <= now &&
-            Date.parse(j.postedAt) > now - 3 * DAY)) &&
+        Date.parse(j.postedAt) <= now &&
+        Date.parse(j.postedAt) > now - 3 * DAY &&
         fresh(j),
     )
     .sort(
