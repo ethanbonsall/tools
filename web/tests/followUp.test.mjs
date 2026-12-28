@@ -188,6 +188,9 @@ test("Gmail only creates one draft in the matching Jobs thread", () => {
       null,
     );
   assert.equal(ctx.followUpAddress_("no-reply@example.com"), "");
+  ctx.checkFollowUps();
+  assert.equal(drafts.length, 0);
+  assert.equal(props.size, 1);
   assert.equal(ctx.syncFollowUps(), 1);
   assert.equal(ctx.syncFollowUps(), 0);
   assert.equal(drafts[0].message.threadId, "bb");
@@ -260,6 +263,9 @@ test("no-reply lookup selects a single matching recruiter or public careers cont
   vm.runInContext(readFileSync("public/jobs/FollowUps.gs", "utf8"), ctx);
   const find = () =>
     ctx.findRecruiter_(item, [last], "jobs", "me@personal.com");
+  last.snippet = "Position: Junior AI Product Engineer";
+  assert.equal(find(), "");
+  last.snippet = "";
   results = [recruiter, other];
   assert.equal(find(), "");
   results = [recruiter];

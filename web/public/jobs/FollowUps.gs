@@ -67,12 +67,12 @@ function followUpReply_(item, messages, label, me, lookup) {
     !/^<[^<>\s]+@[^<>\s]+>$/.test(id) ||
     !subject ||
     /[\r\n]/.test(subject) ||
-    get("list-unsubscribe") ||
     /^(?:bulk|list|junk)$/i.test(get("precedence"))
   )
     return null;
   let separate = false;
   if (
+    get("list-unsubscribe") ||
     !recipient ||
     /^(?:support|help|privacy|security|info|alerts?|updates?|system|admin|donotreply)@/i.test(
       recipient,
@@ -129,7 +129,16 @@ function followUpReply_(item, messages, label, me, lookup) {
   };
 }
 
+function checkFollowUps() {
+  if (runFollowUps_(true) === null)
+    throw Error("Check the Gmail pairing and Auto-draft follow-ups setting.");
+}
+
 function syncFollowUps() {
+  return runFollowUps_(false);
+}
+
+function runFollowUps_(preview) {
   const lock = LockService.getUserLock();
   if (!lock.tryLock(10000))
     throw Error("Jobs sync is running. Try again shortly.");
@@ -154,15 +163,26 @@ function syncFollowUps() {
     const me = Gmail.Users.getProfile("me").emailAddress;
     let created = 0;
     const start = Date.now();
-    for (const item of JSON.parse(response.getContentText())) {
+    const items = JSON.parse(response.getContentText());
+    console.log(
+      items.length +
+        " eligible linked applications" +
+        (preview ? " (preview only)" : ""),
+    );
+    for (const item of items) {
+      const report = (reason) =>
+        console.log(item.company + " / " + item.role + " — " + reason);
       if (Date.now() - start > 200000) break;
       const flag = "followup_" + item.message;
       const tried = "lookup_" + item.message;
-      if (
-        props.getProperty(flag) ||
-        Number(props.getProperty(tried)) > Date.now()
-      )
+      if (props.getProperty(flag)) {
+        report("Draft previously created");
         continue;
+      }
+      if (!preview && Number(props.getProperty(tried)) > Date.now()) {
+        report("Waiting for next contact check");
+        continue;
+      }
       let thread;
       try {
         thread = Gmail.Users.Threads.get("me", item.thread, {
@@ -182,13 +202,47 @@ function syncFollowUps() {
         if (/not found|404/i.test(String(error))) continue;
         throw error;
       }
+      let source = "original reply address";
+      let reason = "Thread not eligible or already has a draft";
       const reply = followUpReply_(item, thread.messages, label, me, () => {
-        const address = findRecruiter_(item, thread.messages, label, me);
-        if (!address) props.setProperty(tried, String(Date.now() + 86400000));
+        reason = "No unique recruiting contact";
+        const address = findRecruiter_(
+          item,
+          thread.messages,
+          label,
+          me,
+          (result) => {
+            source = reason = result;
+          },
+        );
+        if (!preview && !address)
+          props.setProperty(tried, String(Date.now() + 86400000));
         return address;
       });
-      if (!reply) continue;
+      if (!reply) {
+        report(reason);
+        continue;
+      }
+      if (item.company && item.role) {
+        const terms = [item.company, item.role].map(
+          (t) => '"' + t.replace(/[^a-zA-Z0-9 ]/g, " ").trim() + '"',
+        );
+        const prior = Gmail.Users.Messages.list("me", {
+          q: "newer_than:30d {in:drafts in:sent} " + terms.join(" "),
+          maxResults: 1,
+          fields: "messages/id",
+        });
+        if (prior.messages?.length) {
+          report("Existing draft or recent outgoing message");
+          continue;
+        }
+      }
+      if (preview) {
+        report("Would create draft using " + source);
+        continue;
+      }
       Gmail.Users.Drafts.create(reply, "me");
+      report("Created Gmail draft using " + source);
       props.setProperty(flag, "1");
       created++;
     }
@@ -298,7 +352,7 @@ function careersContacts_(domain, item) {
   return [];
 }
 
-function findRecruiter_(item, messages, label, me) {
+function findRecruiter_(item, messages, label, me, report = () => {}) {
   if (!item.company || !item.role) return "";
   const domains = new Set(),
     contacts = new Set();
@@ -310,7 +364,7 @@ function findRecruiter_(item, messages, label, me) {
     if (
       !labels.includes(label) ||
       labels.some((l) => ["SENT", "SPAM", "TRASH", "DRAFT"].includes(l)) ||
-      header(msg, "list-unsubscribe")
+      (header(msg, "list-unsubscribe") && !sameThread)
     )
       return;
     const from = header(msg, "from"),
@@ -373,11 +427,33 @@ function findRecruiter_(item, messages, label, me) {
         Number(messages[messages.length - 1].internalDate)
     )
       return "";
+    const position = (msg.snippet || "").match(/\bposition:\s*([^.,;]+)/i);
+    if (
+      id === item.message &&
+      position &&
+      position[1].trim().length >= 5 &&
+      !position[1].toLowerCase().startsWith(item.role.toLowerCase()) &&
+      !item.role.toLowerCase().startsWith(position[1].trim().toLowerCase())
+    ) {
+      report("Role mismatch in confirmation");
+      return "";
+    }
     record(msg, msg.threadId === item.thread);
   }
   contacts.delete(me.toLowerCase());
-  if (contacts.size) return contacts.size === 1 ? [...contacts][0] : "";
-  if (domains.size !== 1) return "";
+  if (contacts.size) {
+    report(contacts.size === 1 ? "Jobs email" : "Multiple possible contacts");
+    return contacts.size === 1 ? [...contacts][0] : "";
+  }
+  if (domains.size !== 1) {
+    report("No unique employer website identified from Jobs mail");
+    return "";
+  }
   const publicContacts = careersContacts_([...domains][0], item);
+  report(
+    publicContacts.length === 1
+      ? "public careers page"
+      : "No unique contact on public careers pages",
+  );
   return publicContacts.length === 1 ? publicContacts[0] : "";
 }
