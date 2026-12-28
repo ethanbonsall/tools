@@ -659,23 +659,37 @@ export function DiscoverPanel({
             <h2>No matching openings found</h2>
             <p>
               {dismissedCount > 0
-                ? `You hid ${dismissedCount} job${dismissedCount === 1 ? "" : "s"}. Restore them to view again.`
+                ? `You hid ${dismissedCount} job${dismissedCount === 1 ? "" : "s"}. Show or restore them to view again.`
                 : "Check your board slugs or relax excluded keywords in the Experience Bank."}
             </p>
-            {dismissedCount > 0 && onRestoreJobs && (
-              <button
-                type="button"
-                className="hb-secondary"
-                onClick={onRestoreJobs}
-              >
-                Restore hidden jobs
-              </button>
+            {dismissedCount > 0 && (
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  className="hb-secondary"
+                  onClick={() => setShowDismissed(true)}
+                >
+                  Show dismissed
+                </button>
+                {onRestoreJobs && (
+                  <button
+                    type="button"
+                    className="hb-secondary"
+                    onClick={() => {
+                      setShowDismissed(false);
+                      onRestoreJobs();
+                    }}
+                  >
+                    Restore hidden jobs
+                  </button>
+                )}
+              </div>
             )}
           </div>
         ) : (
-          <div className={s.jobGrid}>
+          <div>
             {dismissedCount > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                 <span>
                   {dismissedCount} hidden job{dismissedCount === 1 ? "" : "s"}
                 </span>
@@ -702,6 +716,7 @@ export function DiscoverPanel({
                 </div>
               </div>
             )}
+            <div className={s.jobGrid}>
             {jobs.map((job) => {
               const reasons=supportedReasons(job,profile);
               const dismissKey = jobDismissKey(job);
@@ -912,6 +927,7 @@ export function DiscoverPanel({
                 </article>
               );
             })}
+            </div>
           </div>
         )}
       </div>
