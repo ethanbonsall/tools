@@ -911,6 +911,7 @@ test("generate real single-page PDF with model output and with a quota fallback"
   };
   const exports = {};
   let ok = true;
+  let calls = 0;
   const js = ts.transpileModule(
     await readFile("lib/coverLetterServer.ts", "utf8"),
     {
@@ -936,7 +937,16 @@ test("generate real single-page PDF with model output and with a quota fallback"
                 { thought: true, text: "ignore" },
                 {
                   text: JSON.stringify({
-                    paragraphs: ["I built a dashboard to track projects."],
+                    paragraphs:
+                      ++calls === 1
+                        ? [
+                            "Contributing to the platform offers an exciting opportunity to build reliable software systems.",
+                            "Furthermore, my work demonstrates my capability to handle services effectively.",
+                          ]
+                        : [
+                            "On the Demo project, I built a dashboard to track projects. I wanted people to be able to see what needed their attention as soon as they opened the page.",
+                            "The dashboard work is what drew me to Acme. I’d like to talk about how your team decides what information to put on the first screen and what to leave in the details of each project. That decision shapes how quickly someone can find the next task.",
+                          ],
                   }),
                 },
               ],
@@ -962,6 +972,8 @@ test("generate real single-page PDF with model output and with a quota fallback"
     );
     assert.match(file.source, ok ? /Gemini ·/ : /quota/);
     assert.match(file.text, /dashboard/);
+    assert.equal(calls, 2);
+    assert.doesNotMatch(file.text, /exciting opportunity/);
     const doc = await PDFDocument.load(Buffer.from(file.pdf, "base64"));
     assert.equal(doc.getPageCount(), 1);
   }

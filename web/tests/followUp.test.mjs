@@ -290,7 +290,7 @@ test("no-reply lookup selects a single matching recruiter or public careers cont
   assert.match(raw, /To: lee@acme.com/);
   assert.doesNotMatch(raw, /In-Reply-To|References|noreply/);
   results = [];
-  assert.equal(find(), "");
+  assert.equal(find(), "recruiting@acme.com");
   assert.equal(ctx.matchesOpening_("Senior Software Engineer", item), false);
   assert.equal(ctx.matchesOpening_("Software Engineer II", item), false);
   assert.equal(
@@ -313,8 +313,8 @@ test("no-reply lookup selects a single matching recruiter or public careers cont
       "Software Engineer recruiter recruiting@acme.com",
       item,
       true,
-    ).length,
-    0,
+    )[0],
+    "recruiting@acme.com",
   );
   assert.equal(
     ctx.recruitingContacts_(
@@ -324,11 +324,7 @@ test("no-reply lookup selects a single matching recruiter or public careers cont
     ).length,
     0,
   );
-  assert.deepEqual(requests, [
-    ["https://acme.com/careers", false],
-    ["https://www.acme.com/careers", false],
-    ["https://careers.acme.com/", false],
-  ]);
+  assert.deepEqual(requests, [["https://acme.com/careers", false]]);
   assert.equal(
     ctx.knownCareers_("Evio", "pharmacy solutions").domain,
     "evio.com",
@@ -336,10 +332,26 @@ test("no-reply lookup selects a single matching recruiter or public careers cont
   assert.equal(ctx.knownCareers_("Disco", "unrelated"), null);
   for (const value of [
     "Contact jobs@acme.com for accommodations",
+    "For technical support write to careers@acme.com",
+    "Contact careers@unrelated.com",
+    "Do not reply to recruiting@acme.com",
+    "Contact support@acme.com",
     "Questions? Contact jobs@acme.com.evil.org",
     "Contact recruiter Pat at pat@acme.com",
     "Contact support@acme.com",
   ])
     assert.equal(ctx.recruitingContacts_(value, item, true).length, 0);
+  assert.deepEqual(
+    [...ctx.preferredContacts_(["careers@acme.com", "lee@acme.com"])],
+    ["lee@acme.com"],
+  );
+  assert.equal(
+    ctx.recruitingContacts_(
+      "Application questions? Email TalentAcquisition@acme.com",
+      item,
+      true,
+    )[0],
+    "talentacquisition@acme.com",
+  );
   assert.equal(ctx.employerDomain_("Acme", "acme.com.evil.com"), "");
 });

@@ -169,7 +169,7 @@ function runFollowUps_(preview) {
         console.log(item.company + " / " + item.role + " — " + reason);
       if (Date.now() - start > 200000) break;
       const flag = "followup_" + item.message;
-      const tried = "lookup_role_" + item.message;
+      const tried = "lookup_inbox_" + item.message;
       if (props.getProperty(flag)) {
         report("Draft previously created");
         continue;
@@ -402,6 +402,19 @@ function individualRecruiter_(email) {
   );
 }
 
+// Accept published employer recruiting mailboxes, never infer an address.
+function recruitingInbox_(email) {
+  return /^(?:jobs|careers|recruiting|recruitment|hiring|talent|talent[._-]?acquisition|campus[._-]?recruiting|university[._-]?recruiting|early[._-]?careers|recruiting[._-]?team|careers[._-]?team)@/i.test(
+    email,
+  );
+}
+
+function preferredContacts_(addresses) {
+  const unique = [...new Set(addresses)];
+  const personal = unique.filter(individualRecruiter_);
+  return personal.length === 1 ? personal : unique.filter(recruitingInbox_);
+}
+
 function recruitingContacts_(text, item, website) {
   const found = new Set();
   const clean = text
@@ -428,6 +441,15 @@ function recruitingContacts_(text, item, website) {
       )
     )
       continue;
+    if (recruitingInbox_(email)) {
+      if (
+        !/\b(?:do not reply|unmonitored|no replies|no applications|cannot respond|no status updates|not for applications)\b/i.test(
+          near,
+        )
+      )
+        found.add(email);
+      continue;
+    }
     if (
       !individualRecruiter_(email) ||
       !matchesOpening_(near, item) ||
@@ -465,7 +487,9 @@ function careersContacts_(domain, item, known) {
       if (response.getResponseCode() !== 200) continue;
       const html = response.getContentText().slice(0, 500000);
       if (!/\b(?:careers|job openings|join our team)\b/i.test(html)) continue;
-      const contacts = recruitingContacts_(html, item, true);
+      const contacts = preferredContacts_(
+        recruitingContacts_(html, item, true),
+      );
       if (contacts.length) return contacts;
     } catch {
       continue;
@@ -514,6 +538,15 @@ function findRecruiter_(item, messages, label, me, report = () => {}) {
     }
     const email = followUpAddress_(from).toLowerCase();
     const reply = header(msg, "reply-to");
+    const inbox = followUpAddress_(reply || from).toLowerCase();
+    if (
+      recruitingInbox_(inbox) &&
+      employerDomain_(item.company, inbox.split("@")[1]) &&
+      !/accommodat|accessibility|technical support|do not reply|unmonitored|no replies|unsubscribe|fraud/i.test(
+        text,
+      )
+    )
+      contacts.add(inbox);
     if (
       email &&
       (!reply || followUpAddress_(reply).toLowerCase() === email) &&
@@ -573,9 +606,18 @@ function findRecruiter_(item, messages, label, me, report = () => {}) {
     record(msg, msg.threadId === item.thread);
   }
   contacts.delete(me.toLowerCase());
-  if (contacts.size) {
-    report(contacts.size === 1 ? "Jobs email" : "Multiple possible contacts");
-    return contacts.size === 1 ? [...contacts][0] : "";
+  const preferred = preferredContacts_(contacts);
+  if (preferred.length === 1) {
+    report(
+      recruitingInbox_(preferred[0])
+        ? "employer recruiting inbox from Jobs mail"
+        : "role recruiter from Jobs mail",
+    );
+    return preferred[0];
+  }
+  if (contacts.size > 1) {
+    report("Multiple possible contacts");
+    return "";
   }
   if (known) domains.add(known.domain);
   if (domains.size !== 1) {
@@ -586,7 +628,9 @@ function findRecruiter_(item, messages, label, me, report = () => {}) {
   const publicContacts = careersContacts_(domain, item, known);
   report(
     publicContacts.length === 1
-      ? "public careers page"
+      ? recruitingInbox_(publicContacts[0])
+        ? "recruiting inbox on careers page"
+        : "role recruiter on careers page"
       : "No recruiter linked to this opening on " + domain,
   );
   return publicContacts.length === 1 ? publicContacts[0] : "";

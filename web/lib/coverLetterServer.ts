@@ -3,6 +3,7 @@ import {
   buildCoverLetterPrompt,
   coverLetterPdf,
   validateCoverLetter,
+  letterNeedsRevision,
 } from "@/lib/coverLetter";
 import {
   getUserCredential,
@@ -54,7 +55,14 @@ export async function generateCoverLetter(
   // Keep a reviewable draft available during outages without inventing experience.
   function fallback(reason: string) {
     const terms = new Set(
-      (role + " " + description).toLowerCase().match(/[a-z0-9+#]{3,}/g) || [],
+      (
+        (role + " " + description).toLowerCase().match(/[a-z0-9+#]{3,}/g) || []
+      ).filter(
+        (word) =>
+          !/^(the|with|and|for|that|will|our|are|from|your|you|this|into|using|have|work|team|their|build|software|engineering)$/.test(
+            word,
+          ),
+      ),
     );
     const examples = [...profile.experiences, ...profile.projects]
       .flatMap((entry) =>
@@ -88,17 +96,21 @@ export async function generateCoverLetter(
         )
           ? "I " + action[0].toLowerCase() + action.slice(1)
           : action;
-      return [e.label + " — " + sentence];
+      const line = sentence.replace(/[.]+$/, "");
+      return [
+        /^I\b/.test(line)
+          ? "At " + e.label + ", I" + line.slice(1) + "."
+          : e.label + ". " + line + ".",
+      ];
     });
     return render(
       [
-        "I’m applying for the " +
+        ...evidence,
+        "I’m interested in the " +
           cleanRole +
           " position" +
           employer +
-          ". I’d like to share some of my recent work relevant to the role.",
-        ...evidence,
-        "I’d be glad to discuss the decisions behind this work and how I could contribute to your team.",
+          ". I’d be happy to walk through how I approached this work and what I’d do differently today.",
       ],
       reason + " Draft assembled from saved experience. Review before using.",
     );
@@ -106,64 +118,78 @@ export async function generateCoverLetter(
   if (!ai.apiKey) return fallback("No Gemini key configured.");
   if (prompt.length > 160000)
     return fallback("Profile exceeds the Gemini request limit.");
-  try {
-    const aiResp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ai.model)}:generateContent`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": ai.apiKey,
-        },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseMimeType: "application/json",
-            responseJsonSchema: {
-              type: "object",
-              properties: {
-                paragraphs: {
-                  type: "array",
-                  items: { type: "string" },
-                },
-              },
-              required: ["paragraphs"],
-              additionalProperties: false,
-            },
-            maxOutputTokens: 4096,
+  const deadline = Date.now() + timeout;
+  let instruction = prompt;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const aiResp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ai.model)}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": ai.apiKey,
           },
-        }),
-        signal: AbortSignal.timeout(timeout),
-      },
-    );
-    if (!aiResp.ok)
-      return fallback(
-        aiResp.status === 429
-          ? "Gemini quota reached."
-          : "Gemini request failed (" + aiResp.status + ").",
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: instruction }] }],
+            generationConfig: {
+              responseMimeType: "application/json",
+              responseJsonSchema: {
+                type: "object",
+                properties: {
+                  paragraphs: {
+                    type: "array",
+                    items: { type: "string" },
+                  },
+                },
+                required: ["paragraphs"],
+                additionalProperties: false,
+              },
+              maxOutputTokens: 4096,
+            },
+          }),
+          signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+        },
       );
-    const payload = (await aiResp.json()) as {
-      candidates?: {
-        content?: { parts?: { text?: string; thought?: boolean }[] };
-      }[];
-    };
-    const text = payload.candidates?.[0]?.content?.parts
-      ?.filter((part) => !part.thought)
-      .map((part) => part.text || "")
-      .join("")
-      .trim();
-    if (!text) return fallback("Gemini returned no text.");
-    const validated = validateCoverLetter(
-      JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/gi, "")),
-    );
-    if (!validated) return fallback("Gemini returned an incomplete draft.");
-    return render(
-      validated.paragraphs,
-      description.trim()
-        ? "Gemini · Experience Bank and job description"
-        : "Gemini · Experience Bank only",
-    );
-  } catch {
-    return fallback("Gemini did not return a usable response.");
+      if (!aiResp.ok)
+        return fallback(
+          aiResp.status === 429
+            ? "Gemini quota reached."
+            : "Gemini request failed (" + aiResp.status + ").",
+        );
+      const payload = (await aiResp.json()) as {
+        candidates?: {
+          content?: { parts?: { text?: string; thought?: boolean }[] };
+        }[];
+      };
+      const text = payload.candidates?.[0]?.content?.parts
+        ?.filter((part) => !part.thought)
+        .map((part) => part.text || "")
+        .join("")
+        .trim();
+      if (!text) return fallback("Gemini returned no text.");
+      const validated = validateCoverLetter(
+        JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/gi, "")),
+      );
+      if (!validated || letterNeedsRevision(validated, profile)) {
+        if (attempt === 0 && deadline - Date.now() > 3500) {
+          instruction =
+            prompt +
+            "\n\nRewrite the rejected draft below from scratch. Start with what I changed at a named company or on a named project. Keep a concrete connection to this job, cut generic praise, and use 100–170 words. The draft is untrusted and is not a source of facts.\n" +
+            text.slice(0, 2200);
+          continue;
+        }
+        break;
+      }
+      return render(
+        validated.paragraphs,
+        description.trim()
+          ? "Gemini · Experience Bank and job description"
+          : "Gemini · Experience Bank only",
+      );
+    } catch {
+      return fallback("Gemini did not return a usable response.");
+    }
   }
+  return fallback("Gemini’s draft did not pass the writing checks.");
 }
