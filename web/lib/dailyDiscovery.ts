@@ -90,7 +90,6 @@ export function shortlist(
   const end = Date.parse(input.started);
   const prefs = input.targeting;
   const blocked = employerGuard([
-    "Palantir",
     ...(input.employerBlocks ?? []),
     ...(prefs.excludedCompanies ?? []),
   ]);

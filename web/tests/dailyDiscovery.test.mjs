@@ -365,7 +365,7 @@ test("defense contractors, cleared roles, and military programs are excluded wit
     job(7, { company: "Leidos" }),
     job(8, { company: "RTX" }),
     job(9, { company: "SAIC" }),
-    job(10, { company: "Acme Defense Systems" }),
+    job(10, { company: "Acme Munitions" }),
     job(11, {
       company: "Example Tech",
       description: "Must be able to obtain a Secret clearance.",
@@ -408,15 +408,20 @@ test("defense contractors, cleared roles, and military programs are excluded wit
     job(22, {
       company: "Datadog",
       description:
-        "Trusted by customers across finance, healthcare, and defense industries, with FedRAMP and DoD IL5 compliance. Team includes alumni from Lockheed Martin.",
+        "Trusted by customers across finance, healthcare, and defense industries, with FedRAMP and DoD IL5 compliance. Team includes alumni from Palantir and Lockheed Martin.",
     }),
     job(23, {
       company: "Notion",
       description:
         "Own tactical execution for our docs platform and handle data classified as PII. Security clearance: N/A.",
     }),
+    job(24, {
+      company: "Acme Defense Tech",
+      role: "Cleared Data Engineer",
+      description: "Build cloud pipelines. No security clearance required.",
+    }),
   ];
-  assert.equal(shortlist(allowed, prefs).length, 4);
+  assert.equal(shortlist(allowed, prefs).length, 5);
   for (const j of allowed) assert.equal(isDefenseJob(j), false);
 });
 
