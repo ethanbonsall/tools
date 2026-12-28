@@ -1,3 +1,4 @@
+import { careerRequest } from "@/lib/useCareer";
 import {supportedReasons} from "@/lib/jobEvidence";
 import { DAY, mergeOpenings } from "@/lib/dailyDiscovery";
 import type { CareerApplication } from "@/lib/career";
@@ -17,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  refreshResume,
   formatSalary,
   jobDismissKey,
   type BoardSource,
@@ -226,8 +228,12 @@ export function DiscoverPanel({
       }[];
     },
   });
-  const prepared = (job: DiscoveredJob) =>
-    drafts.data?.find((d) => d.external_id === job.externalId);
+  const prepared = (job: DiscoveredJob) => {
+    const saved = drafts.data?.find((d) => d.external_id === job.externalId);
+    if (!saved) return;
+    const snapshot = refreshResume(saved.snapshot, profile);
+    return { ...saved, snapshot, rerender: snapshot !== saved.snapshot };
+  };
   const queue = useMutation({
     mutationFn: (job: DiscoveredJob) => {
       const draft = prepared(job);
@@ -241,11 +247,20 @@ export function DiscoverPanel({
     onError: () => toast.error("Couldn’t prepare the application draft."),
   });
   async function loadPdf(job: DiscoveredJob): Promise<string> {
+    const draft = prepared(job);
+    if (!draft) throw Error("Missing draft");
+    if (draft.rerender) {
+      const response = await careerRequest("pdf", { profile, snapshot: draft.snapshot });
+      if (!response.ok) throw Error("Could not refresh resume");
+      let binary = "";
+      for (const b of new Uint8Array(await response.arrayBuffer())) binary += String.fromCharCode(b);
+      return btoa(binary);
+    }
     const { data, error } = await supabase
       .from("career_daily_resumes")
       .select("pdf")
       .eq("user_id", owner)
-      .eq("run_day", prepared(job)!.run_day)
+      .eq("run_day", draft.run_day)
       .eq("external_id", job.externalId)
       .single();
     if (error) throw error;

@@ -369,6 +369,33 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     assert.equal(await send([]),false);
     await db.exec("reset role");
   });
+  await t.test("follow-ups require owner consent, pairing and a quiet, eligible Jobs thread", async () => {
+    const key = first + ":" + "c".repeat(72);
+    const candidates = async (secret = key) =>
+      (await rows(`select career_followup_candidates('${secret}') result`))[0].result;
+    await db.exec(`reset role;
+      insert into career_discovery(user_id) values('${first}');
+      insert into career_mail_links(user_id,token_hash) values('${first}',encode(sha256(convert_to('${key}','UTF8')),'hex'));
+      set role anon;
+      select ingest_career_mail('${key}',jsonb_build_array(jsonb_build_object(
+        'id','abc123','thread','abc123','stage','Applied','at',now()-interval '9 days',
+        'clear',true,'subject','Received','company','Demo','role','Engineer')));`);
+    assert.equal(await candidates(), null);
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${second}'`);
+    assert.deepEqual(await rows("update career_mail_links set draft_followups=true returning draft_followups"),[]);
+    await db.exec(`set request.jwt.claim.sub = '${first}'; update career_mail_links set draft_followups=true; set role anon`);
+    assert.equal(await candidates(key.slice(0,-1)+"a"),null);
+    assert.deepEqual((await candidates()).map(x=>x.message),["abc123"]);
+    await db.exec("reset role;update career_discovery set employer_blocks=array['Demo'];set role anon");
+    assert.deepEqual(await candidates(),[]);
+    await db.exec(`reset role; update career_discovery set employer_blocks='{}';
+      update career_applications set stage_history=stage_history||jsonb_build_array(jsonb_build_object(
+        'note','Follow-up sent','stage','Applied','at',now())) where company='Demo'; set role anon`);
+    assert.deepEqual(await candidates(),[]);
+    await db.exec(`reset role;delete from career_mail_events where message_id='abc123';delete from career_applications where company='Demo';
+      delete from career_discovery where user_id='${first}';delete from career_mail_links where user_id='${first}'`);
+  });
+
   await t.test("silent applications age once, with recent replies and terminal decisions protected",async()=>{
     await db.exec(`reset role;
       insert into career_discovery(user_id,enabled) values('${first}',true);

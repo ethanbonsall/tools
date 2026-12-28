@@ -12,6 +12,7 @@ import { employerGuard } from "@/lib/dailyDiscovery";
 import { onePage } from "@/lib/onePage";
 import {
   buildTailoredResume,
+  refreshResume,
   normalizeProfile,
   type QaItem,
 } from "@/lib/career";
@@ -185,7 +186,12 @@ export default async function handler(
             (exact.snapshot.targetCompany === company &&
               exact.snapshot.targetRole === role))
         )
-          return res.json({ name, pdf: exact.pdf, source: "Daily match" });
+        {
+          const revised = refreshResume(exact.snapshot, p);
+          const pdf = revised === exact.snapshot ? exact.pdf :
+            Buffer.from((await onePage(p, revised)).pdf).toString("base64");
+          return res.json({ name, pdf, source: "Daily match" });
+        }
         const snapshot = buildTailoredResume(
           { company, role, description: jobDescription },
           p,

@@ -12,6 +12,8 @@ import {
 import type { NextApiRequest, NextApiResponse } from "next";
 import {
   buildTailoredResume,
+  resumeRole,
+  refreshResume,
   normalizeProfile,
   type ResumeSnapshot,
 } from "@/lib/career";
@@ -133,7 +135,7 @@ export default async function handler(
           kind: src.kind,
           tools: src.tools,
           company: src.company,
-          role: src.role,
+          role: resumeRole(src, job.role),
           location: src.location,
           dates: src.current
             ? `${src.startDate || "Start"} – Present`
@@ -185,7 +187,7 @@ export default async function handler(
         .filter((e) => !chosenIds.has(e.id))
         .map((e) => `${e.role} at ${e.company}`),
     };
-    return res.json({ snapshot, aiUsed: true });
+    return res.json({ snapshot: refreshResume(snapshot, profile), aiUsed: true });
   } catch {
     return res.json({ snapshot: baseline, aiUsed: false });
   }

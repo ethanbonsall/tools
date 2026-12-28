@@ -166,7 +166,7 @@ export function GmailPanel({
       const [link, queue] = await Promise.all([
         supabase
           .from("career_mail_links")
-          .select("last_sync_at")
+          .select("last_sync_at,draft_followups")
           .eq("user_id", owner)
           .maybeSingle(),
         supabase
@@ -186,6 +186,16 @@ export function GmailPanel({
         count: queue.count ?? queue.data.length,
       };
     },
+  });
+  const drafts = useMutation({
+    mutationFn: async (enabled: boolean) => {
+      const { error } = await supabase.from("career_mail_links")
+        .update({draft_followups: enabled}).eq("user_id",owner)
+        .select("draft_followups").single();
+      if (error) throw error;
+    },
+    onSuccess: () => client.invalidateQueries({queryKey}),
+    onError: () => toast.error("Couldn’t update Gmail drafts."),
   });
   const action = useMutation({
     gcTime: 0,
@@ -274,6 +284,18 @@ export function GmailPanel({
             keeps existing records. Run stopJobs in Apps Script to remove the
             timer.
           </small>
+          <label>
+            <input type="checkbox" checked={!!link.draft_followups}
+              disabled={drafts.isPending} onChange={e => drafts.mutate(e.target.checked)} />
+            {" "}Gmail follow-up drafts
+          </label>
+          {link.draft_followups && <>
+            <small>Add FollowUps.gs to your existing Jobs script, allow Gmail draft access and run setupFollowUps once. It checks hourly after seven quiet days. You review and send each draft.</small>
+            <button className="hb-secondary" onClick={() => void copy("FollowUps.gs")}>
+              {copied === "FollowUps.gs" ? "Copied" : "Copy FollowUps.gs"}
+            </button>
+            {preview.name === "FollowUps.gs" && !copied && <textarea readOnly value={preview.source} aria-label="FollowUps.gs" />}
+          </>}
         </>
       ) : (
         <>

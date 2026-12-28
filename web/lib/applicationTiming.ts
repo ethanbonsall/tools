@@ -21,7 +21,15 @@ export function activeApplication(app: CareerApplication, now: number) {
 }
 
 export function followUpDays(
-  app: Pick<CareerApplication, "status" | "source" | "applied_at" | "last_activity_at" | "last_email_at">,
+  app: Pick<
+    CareerApplication,
+    | "status"
+    | "source"
+    | "applied_at"
+    | "last_activity_at"
+    | "last_email_at"
+    | "stage_history"
+  >,
   now: number,
 ) {
   if (
@@ -34,6 +42,15 @@ export function followUpDays(
       .map((value) => Date.parse(value || ""))
       .filter(Number.isFinite),
   );
+  if (
+    app.stage_history?.some(
+      (e) =>
+        e.note === "Follow-up sent" &&
+        e.stage === app.status &&
+        Date.parse(e.at) >= last,
+    )
+  )
+    return 0;
   const days = Math.floor((now - last) / day);
   return Number.isFinite(days) && days >= 7 ? days : 0;
 }

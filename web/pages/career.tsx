@@ -1,3 +1,4 @@
+import { FollowUps } from "@/components/career/FollowUps";
 import { fillAnswers, contactDraft } from "@/lib/screening";
 import Head from "next/head";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -127,7 +128,7 @@ export default function CareerPage() {
     ...profile.targeting.excludedCompanies,
   ]);
   const reminders = applications.filter(
-    (app) => followUpDays(app, nowMs) && !blocked(app),
+    (app) => followUpDays(app, nowMs) && !blocked({...app,url:app.job_url,description:app.job_description}),
   );
   async function queueDiscoveredJob(
     job: DiscoveredJob,
@@ -329,30 +330,7 @@ export default function CareerPage() {
       ) : tab === "pipeline" ? (
         applications.length ? (
           <>
-            {reminders.length > 0 && (
-              <details className="panel mb-3 p-4">
-                <summary className="cursor-pointer text-sm font-medium">
-                  Follow up · {reminders.length}
-                </summary>
-                <p className={s.note}>
-                  No activity for at least a week. Open a record to review it.
-                  No messages are sent.
-                </p>
-                {reminders.map((app) => (
-                  <button
-                    key={app.id}
-                    type="button"
-                    className="mt-2 flex w-full justify-between gap-3 text-left text-sm"
-                    onClick={() => setSelected(app)}
-                  >
-                    <span>
-                      {app.company} · {app.role}
-                    </span>
-                    <span>{followUpDays(app, nowMs)} days</span>
-                  </button>
-                ))}
-              </details>
-            )}
+            <FollowUps apps={reminders} fullName={profile.full_name} now={nowMs} onSelect={setSelected}/>
             <PipelineView
               applications={applications}
               onSelect={(app) => setSelected(app)}

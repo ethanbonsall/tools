@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Save, Trash2, ArrowUpRight, Download, Sparkles } from "lucide-react";
 import {
   CAREER_STATUSES,
+  refreshResume,
   transitionStatus,
   type CareerApplication,
   type CareerProfile,
@@ -47,7 +48,11 @@ export function ApplicationDrawer({
     aiMode: "off" | "posting" | "profile",
   ) => Promise<{ snapshot: ResumeSnapshot; aiUsed: boolean }>;
 }) {
-  const [draft, setDraft] = useState<CareerApplication>(app);
+  const [draft, setDraft] = useState<CareerApplication>(() =>
+    app.resume_snapshot && ["Saved", "Ready"].includes(app.status)
+      ? { ...app, resume_snapshot: refreshResume(app.resume_snapshot, profile) }
+      : app
+  );
   const [tailoring, setTailoring] = useState(false);
   const [useAI, setUseAI] = useState(false);
   const [showDiff, setShowDiff] = useState(false);

@@ -163,7 +163,7 @@ export default function Dashboard() {
       const { data, error } = await supabase
         .from("career_applications")
         .select(
-          "id,company,role,status,applied_at,last_activity_at,last_email_at,source",
+          "id,company,role,status,applied_at,last_activity_at,last_email_at,source,stage_history",
         )
         .eq("user_id", userId)
         .in("status", ["Applied", "Assessment", "Interview", "Offer"]);

@@ -517,6 +517,17 @@ export function ExperienceBankPanel({
                   }}
                 />
               </label>
+              {/^software engineer(?:ing)? intern$/i.test(exp.role.trim()) && (
+                <label>
+                  <input type="checkbox" checked={exp.dataScienceTitle === "Data Science Intern"}
+                    onChange={e => {
+                      const next = draft.experiences.slice();
+                      next[idx] = { ...exp, dataScienceTitle: e.target.checked ? "Data Science Intern" : undefined };
+                      setDraft({ ...draft, experiences: next });
+                    }} />
+                  {" "}Use Data Science Intern on data science résumés
+                </label>
+              )}
               <label className={s.field}>
                 Location
                 <input

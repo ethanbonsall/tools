@@ -21,6 +21,7 @@ export type CareerLink = {
 };
 
 export type ExperienceItem = {
+  dataScienceTitle?: string;
   kind?: "work" | "leadership";
   id: string;
   company: string;
@@ -35,6 +36,7 @@ export type ExperienceItem = {
 };
 
 export type ProjectItem = {
+  preserveResumeBullets?: boolean;
   id: string;
   name: string;
   role: string;
@@ -373,6 +375,41 @@ function formatDates(start: string, end: string, current: boolean) {
   return start || end;
 }
 
+// A display title for tailored résumés only. Keep the employer record intact.
+export function resumeRole({role, dataScienceTitle}: ExperienceItem, target: string) {
+  return dataScienceTitle === "Data Science Intern" && /^software engineer(?:ing)? intern$/i.test(role.trim()) &&
+    /\bdata[- ](?:scientists?|science)\b/i.test(target)
+    ? "Data Science Intern" : role;
+}
+
+// Reuse prepared files only while the selected bank details still match.
+export function refreshResume(snapshot: ResumeSnapshot, profile: CareerProfile): ResumeSnapshot {
+  let changed = false;
+  const experiences = snapshot.experiences.map(item => {
+    const src = profile.experiences.find(e => e.id === item.sourceId);
+    if (!src || (!src.dataScienceTitle && item.role !== "Data Science Intern")) return item;
+    const role = resumeRole(src, snapshot.targetRole);
+    if (role === item.role) return item;
+    changed = true;
+    return {...item, role};
+  });
+  const education = snapshot.education.map(item => {
+    const src = profile.education.find(e => e.id === item.id);
+    if (!src || src.gpa === item.gpa) return item;
+    changed = true;
+    return {...item, gpa: src.gpa};
+  });
+  const projects = snapshot.projects.map(item => {
+    const src = profile.projects.find(p => p.id === item.sourceId);
+    if (!src?.preserveResumeBullets || !src.bullets.length) return item;
+    const bullets = src.bullets.slice(0, Math.max(1, item.bullets.length));
+    if (JSON.stringify(bullets) === JSON.stringify(item.bullets)) return item;
+    changed = true;
+    return {...item, bullets};
+  });
+  return changed ? {...snapshot, experiences, education, projects} : snapshot;
+}
+
 export function buildTailoredResume(
   job: { company: string; role: string; description?: string },
   profile: CareerProfile,
@@ -424,7 +461,7 @@ export function buildTailoredResume(
       kind: exp.kind,
       tools: exp.tools,
       company: exp.company,
-      role: exp.role,
+      role: resumeRole(exp, job.role),
       location: exp.location,
       dates: formatDates(exp.startDate, exp.endDate, exp.current),
       bullets: scoredBullets,
@@ -447,7 +484,7 @@ export function buildTailoredResume(
     role: proj.role,
     url: proj.url,
     dates: proj.dates,
-    bullets: proj.bullets
+    bullets: proj.preserveResumeBullets ? proj.bullets.slice(0, maxBullets) : proj.bullets
       .map((b, i) => ({ b, i, pts: scoreText(b) }))
       .sort((a, b) => b.pts - a.pts || a.i - b.i)
       .slice(0, maxBullets)
