@@ -245,7 +245,7 @@ export function DiscoverPanel({
     try {
       const draft = prepared(job);
       await onApplied(
-        draft ? { ...job, description: draft.description } : job,
+        draft?.description ? { ...job, description: draft.description } : job,
         draft?.snapshot,
       );
       const url = target(job.url);
@@ -262,7 +262,7 @@ export function DiscoverPanel({
       const draft = prepared(job);
       const form = daily.data?.review_forms[job.url];
       return onQueueJob(
-        draft ? { ...job, description: draft.description } : job,
+        draft?.description ? { ...job, description: draft.description } : job,
         draft?.snapshot,
         form,
       );
@@ -861,34 +861,35 @@ export function DiscoverPanel({
                       <a
                         href={job.url}
                         data-homebase-listing={JSON.stringify({
-                          owner, company: job.company, role: job.role,
+                          owner,
+                          company: job.company,
+                          role: job.role,
                           description: draft?.description || job.description,
                         })}
+                        onClick={() => {
+                          if (!saved) void recordApplied(job);
+                        }}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="hb-secondary"
+                        className="hb-primary"
+                        title="Open the posting and mark Applied in Homebase. Submit on the employer’s site."
                       >
-                        View posting
+                        Apply
                         <ArrowUpRight size={15} />
                       </a>
                     ) : (
-                      <span />
-                    )}
-                    {!saved && (
                       <button
                         type="button"
                         className="hb-secondary"
-                        aria-label={`Mark ${job.role} at ${job.company} as applied`}
-                        title="Record in Pipeline without submitting an application"
-                        disabled={queuingId === job.externalId}
+                        disabled={saved || queuingId === job.externalId}
                         onClick={() => void recordApplied(job)}
                       >
-                        Applied
+                        Mark applied
                       </button>
                     )}
                     <button
                       type="button"
-                      className="hb-primary"
+                      className="hb-secondary"
                       disabled={saved || queue.isPending}
                       onClick={() => queue.mutate(job)}
                     >

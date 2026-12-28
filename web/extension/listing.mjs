@@ -36,21 +36,27 @@ function identity(raw) {
   const path = u.pathname
     .replace(/\/(?:apply|application|apply-now)\/?$/i, "")
     .replace(/\/$/, "");
+  const jobPath = path.replace(
+    /(\/(?:job|jobs|requisitions)\/[a-z0-9_-]{4,})\/(?:apply|application|candidate|applynow)(?:\/.*)?$/i,
+    "$1",
+  );
   const ids = [...u.searchParams]
     .filter(([k]) =>
-      /^(?:id|job_?id|job|req_?id|gh_jid|requisitionid|jid|positionid)$/i.test(
+      /^(?:id|job_?id|job|jobkey|jobnumber|jobreqid|cid|ccid|req_?id|gh_jid|requisitionid|jid|positionid)$/i.test(
         k,
       ),
     )
     .sort();
   if (
     !ids.length &&
-    (!path || /^\/(?:jobs?|careers?|apply|application)$/i.test(path))
+    (!path ||
+      /^\/(?:jobs?|careers?|apply|application)$/i.test(path) ||
+      /recruitment\.html$/i.test(path))
   )
     return "";
   return JSON.stringify([
     origin,
-    path,
+    jobPath,
     ids,
     u.hash.startsWith("#/") ? u.hash : "",
   ]);
@@ -60,5 +66,16 @@ export function sameListing(record, url, owner) {
   if (!record || record.owner !== owner || record.expires <= Date.now())
     return false;
   const key = identity(record.url);
-  return !!key && key === identity(url);
+  if (key && key === identity(url)) return true;
+  const a = new URL(record.url),
+    b = new URL(url);
+  if (a.origin !== b.origin || b.protocol !== "https:") return false;
+  const id = a.pathname.match(
+    /\/(?:jobs?|requisitions)\/(?:[^/]+\/)?(\d{4,}|[a-f0-9-]{32,})\/?$/i,
+  )?.[1];
+  if (!id) return false;
+  return (
+    b.pathname.split("/").includes(id) &&
+    /\/(?:apply|application|applynow|candidate)(?:\/|$)/i.test(b.pathname)
+  );
 }

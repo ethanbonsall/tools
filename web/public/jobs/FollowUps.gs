@@ -70,19 +70,14 @@ function followUpReply_(item, messages, label, me, lookup) {
     /^(?:bulk|list|junk)$/i.test(get("precedence"))
   )
     return null;
-  let separate = false;
-  if (
-    get("list-unsubscribe") ||
-    !recipient ||
-    /^(?:support|help|privacy|security|info|alerts?|updates?|system|admin|donotreply)@/i.test(
-      recipient,
-    )
-  ) {
-    if (!lookup) return null;
-    recipient = lookup();
-    if (!recipient || recipient.toLowerCase() === me.toLowerCase()) return null;
-    separate = true;
-  }
+  // A replyable sender alone does not establish who recruits for this opening.
+  if (!lookup || !item.company || !item.role) return null;
+  const matched = lookup();
+  if (!matched || matched.toLowerCase() === me.toLowerCase()) return null;
+  const separate =
+    !!get("list-unsubscribe") ||
+    recipient.toLowerCase() !== matched.toLowerCase();
+  recipient = matched;
   const refs = (get("references").match(/<[^<>\s]+@[^<>\s]+>/g) || []).slice(
     -6,
   );
@@ -174,10 +169,24 @@ function runFollowUps_(preview) {
         console.log(item.company + " / " + item.role + " — " + reason);
       if (Date.now() - start > 200000) break;
       const flag = "followup_" + item.message;
-      const tried = "lookup_" + item.message;
+      const tried = "lookup_role_" + item.message;
       if (props.getProperty(flag)) {
         report("Draft previously created");
         continue;
+      }
+      if (item.company && item.role) {
+        const terms = [item.company, item.role].map(
+          (t) => '"' + t.replace(/[^a-zA-Z0-9 ]/g, " ").trim() + '"',
+        );
+        const prior = Gmail.Users.Messages.list("me", {
+          q: "newer_than:30d {in:drafts in:sent} " + terms.join(" "),
+          maxResults: 1,
+          fields: "messages/id",
+        });
+        if (prior.messages?.length) {
+          report("Existing draft or recent outgoing message");
+          continue;
+        }
       }
       if (!preview && Number(props.getProperty(tried)) > Date.now()) {
         report("Waiting for next contact check");
@@ -223,20 +232,6 @@ function runFollowUps_(preview) {
         report(reason);
         continue;
       }
-      if (item.company && item.role) {
-        const terms = [item.company, item.role].map(
-          (t) => '"' + t.replace(/[^a-zA-Z0-9 ]/g, " ").trim() + '"',
-        );
-        const prior = Gmail.Users.Messages.list("me", {
-          q: "newer_than:30d {in:drafts in:sent} " + terms.join(" "),
-          maxResults: 1,
-          fields: "messages/id",
-        });
-        if (prior.messages?.length) {
-          report("Existing draft or recent outgoing message");
-          continue;
-        }
-      }
       if (preview) {
         report("Would create draft using " + source);
         continue;
@@ -252,6 +247,99 @@ function runFollowUps_(preview) {
   }
 }
 
+// Read only text parts of Jobs mail, locally in Apps Script. No attachments,
+// tracking links or message bodies are sent to Homebase or employer sites.
+function jobMailText_(message) {
+  if (!message.payload) return "";
+  const text = [];
+  let remaining = 120000;
+  function visit(part) {
+    if (!part || part.filename || part.body?.attachmentId || remaining <= 0)
+      return;
+    if (/^text\/(plain|html)$/i.test(part.mimeType) && part.body?.data) {
+      try {
+        const raw = Utilities.newBlob(
+          Utilities.base64DecodeWebSafe(part.body.data),
+        )
+          .getDataAsString("UTF-8")
+          .slice(0, remaining);
+        remaining -= raw.length;
+        const content = raw.replace(
+          /<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,
+          " ",
+        );
+        const links = Array.from(
+          content.matchAll(
+            /href\s*=\s*["']https:\/\/([a-z0-9.-]+)(?:[/?#"'])/gi,
+          ),
+          (m) => "https://" + m[1],
+        );
+        text.push(
+          content.replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "),
+          ...links,
+        );
+      } catch {
+        /* Retain the available snippet. */
+      }
+    }
+    for (const child of part.parts || []) visit(child);
+  }
+  visit(message.payload);
+  return text.join(" ").replace(/\s+/g, " ").trim();
+}
+
+// Public endpoints only. Require supporting evidence from the confirmation
+// for ambiguous brands. These are lookup locations, never assumed recipients.
+function knownCareers_(company, evidence) {
+  const name = company
+    .toLowerCase()
+    .trim()
+    .replace(/,?\s+(?:inc|llc|corp)\.?$/, "");
+  const entries = new Map([
+    [
+      "amazon",
+      ["amazon.jobs", "www.amazon.jobs/en/", /@(?:mail\.)?amazon\.jobs\b/i],
+    ],
+    [
+      "singlestore",
+      ["singlestore.com", "www.singlestore.com/careers/jobs/", /singlestore/i],
+    ],
+    [
+      "gauntlet",
+      [
+        "gauntlet.xyz",
+        "www.gauntlet.xyz/careers",
+        /early career|onchain|defi|gauntlet\.xyz/i,
+      ],
+    ],
+    [
+      "evio",
+      ["evio.com", "job-boards.greenhouse.io/evio", /pharmacy|evio\.com/i],
+    ],
+    [
+      "disco",
+      [
+        "disconetwork.com",
+        "disconetwork.com/careers",
+        /Disco Technology Inc|disconetwork\.com/i,
+      ],
+    ],
+    [
+      "steelhead technologies",
+      [
+        "gosteelhead.com",
+        "www.gosteelhead.com/careers",
+        /steelhead technologies/i,
+      ],
+    ],
+    ["intuit", ["intuit.com", "www.intuit.com/careers/", /@intuit\.com\b/i]],
+  ]);
+  const entry = entries.get(name);
+  return entry && entry[2].test(evidence)
+    ? { domain: entry[0], path: entry[1] }
+    : null;
+}
+
 // Only consider a corporate domain observed in Jobs mail. Never construct
 // addresses or follow arbitrary links, redirects, or tracking parameters.
 function employerDomain_(company, value) {
@@ -259,6 +347,9 @@ function employerDomain_(company, value) {
     .toLowerCase()
     .replace(/\b(?:incorporated|inc|corp|corporation|llc|ltd|limited)\.?$/, "")
     .replace(/[^a-z0-9]/g, "");
+  const known = knownCareers_(company, "@" + value);
+  if (known && (value === known.domain || value.endsWith("." + known.domain)))
+    return known.domain;
   const match = value
     .toLowerCase()
     .match(/(?:^|\.)([a-z0-9-]+)\.(com|org|net|edu|us|io|ai|co)$/);
@@ -272,6 +363,43 @@ function employerDomain_(company, value) {
   )
     return "";
   return match[1] + "." + match[2];
+}
+
+function matchesOpening_(text, item) {
+  const normalize = (value) =>
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9+#]+/g, " ")
+      .trim();
+  const id = item.role.match(
+    /\b(?:id|req(?:uisition)?)\s*[:#-]?\s*(\d{4,})\b/i,
+  );
+  const words = " " + normalize(text) + " ";
+  if (id) return words.includes(" " + id[1] + " ");
+  const role = normalize(item.role);
+  if (!role || !words.includes(" " + role + " ")) return false;
+  const [before, after] = words.split(" " + role + " ");
+  return (
+    !/\b(?:senior|sr|lead|staff|principal|junior|jr|associate|intern|graduate|manager|director)$/.test(
+      before,
+    ) &&
+    !/^(?:intern|internship|manager|lead|senior|[ivx]+|\d+|early career|new grad)\b/.test(
+      after,
+    )
+  );
+}
+
+function individualRecruiter_(email) {
+  const local = email
+    .split("@")[0]
+    .toLowerCase()
+    .replace(/[^a-z]/g, "");
+  return (
+    !!local &&
+    !/talent|recruit|^hr|^ta$|career|jobs?|hiring|apply|applicant|candidate|team|peopleops|support|privacy|admin|help|security|alerts?|updates?|office|notification|benefits|contact|info|hello|accessibility|accommodation|sales|marketing|automated|humanresources|interview|system|unmonitored|donotreply|notification/.test(
+      local,
+    )
+  );
 }
 
 function recruitingContacts_(text, item, website) {
@@ -300,41 +428,35 @@ function recruitingContacts_(text, item, website) {
       )
     )
       continue;
-    const team =
-      /^(?:talent|recruitment|recruiting|careers|jobs|hiring|talentacquisition|campusrecruiting)@/i.test(
-        email,
-      );
-    const recruiter =
-      /\b(?:recruiter|recruiting|talent acquisition|hiring manager|recruitment)\b/i.test(
+    if (
+      !individualRecruiter_(email) ||
+      !matchesOpening_(near, item) ||
+      !/\b(?:recruiter|talent acquisition (?:partner|specialist|manager)|recruiting (?:partner|manager))\b/i.test(
         near,
-      );
-    if (
-      !team &&
-      (!recruiter ||
-        (website && !near.toLowerCase().includes(item.role.toLowerCase())))
+      )
     )
       continue;
-    if (
-      website &&
-      !/\b(?:contact|questions|email|reach out|inquiries)\b/i.test(near)
-    )
+    if (website && /(?:other openings|more jobs|related roles)/i.test(near))
       continue;
+    if ((near.match(/@/g) || []).length !== 1) continue;
     found.add(email);
   }
   return [...found];
 }
 
-function careersContacts_(domain, item) {
+function careersContacts_(domain, item, known) {
   if (
     !/^[a-z0-9-]+\.[a-z]+$/.test(domain) ||
-    employerDomain_(item.company, domain) !== domain
+    (employerDomain_(item.company, domain) !== domain &&
+      known?.domain !== domain)
   )
     return [];
-  for (const path of [
+  for (const path of new Set([
+    ...(known ? [known.path] : []),
     domain + "/careers",
     "www." + domain + "/careers",
     "careers." + domain + "/",
-  ]) {
+  ])) {
     try {
       const response = UrlFetchApp.fetch("https://" + path, {
         followRedirects: false,
@@ -354,6 +476,7 @@ function careersContacts_(domain, item) {
 
 function findRecruiter_(item, messages, label, me, report = () => {}) {
   if (!item.company || !item.role) return "";
+  let known = null;
   const domains = new Set(),
     contacts = new Set();
   const header = (msg, key) =>
@@ -369,33 +492,38 @@ function findRecruiter_(item, messages, label, me, report = () => {}) {
       return;
     const from = header(msg, "from"),
       subject = header(msg, "subject");
-    const text = [subject, from, msg.snippet || ""].join(" ");
+    const body = jobMailText_(msg) || msg.snippet || "";
+    const text = [subject, body].join(" ");
+    if (sameThread)
+      known = known || knownCareers_(item.company, from + " " + text);
     const lower = text.toLowerCase();
     if (
       !sameThread &&
       (!lower.includes(item.company.toLowerCase()) ||
-        !lower.includes(item.role.toLowerCase()) ||
+        !matchesOpening_(text, item) ||
         /job alert|recommended jobs|unfortunately|not selected|other candidates|position (?:closed|filled)/i.test(
           text,
         ))
     )
       return;
-    for (const m of text.matchAll(/(?:@|https:\/\/)([a-z0-9.-]+)/gi)) {
+    for (const m of (from + " " + text).matchAll(
+      /(?:@|https:\/\/)([a-z0-9.-]+)/gi,
+    )) {
       const domain = employerDomain_(item.company, m[1].replace(/\.$/, ""));
       if (domain) domains.add(domain);
     }
-    const email = followUpAddress_(
-      header(msg, "reply-to") || from,
-    ).toLowerCase();
+    const email = followUpAddress_(from).toLowerCase();
+    const reply = header(msg, "reply-to");
     if (
       email &&
+      (!reply || followUpAddress_(reply).toLowerCase() === email) &&
+      individualRecruiter_(email) &&
       employerDomain_(item.company, email.split("@")[1]) &&
-      /recruiter|talent acquisition|recruiting|interview|hiring manager/i.test(
-        text,
-      ) &&
-      !/^(?:support|help|privacy|admin|info|alerts?|security|updates?)@/i.test(
-        email,
-      )
+      matchesOpening_(text, item) &&
+      (/\b(?:recruiter|talent acquisition partner)\b/i.test(from) ||
+        /\b(?:I am|I'm|I’m) (?:your |the |a )?(?:recruiter|talent acquisition partner)\b/i.test(
+          text,
+        ))
     )
       contacts.add(email);
     for (const addr of recruitingContacts_(text, item, false))
@@ -419,7 +547,8 @@ function findRecruiter_(item, messages, label, me, report = () => {}) {
   for (const id of ids) {
     const msg = Gmail.Users.Messages.get("me", id, {
       format: "full",
-      fields: "threadId,internalDate,labelIds,snippet,payload/headers",
+      fields:
+        "threadId,internalDate,labelIds,snippet,payload(headers,mimeType,filename,body/data,parts)",
     });
     if (
       msg.threadId !== item.thread &&
@@ -427,7 +556,10 @@ function findRecruiter_(item, messages, label, me, report = () => {}) {
         Number(messages[messages.length - 1].internalDate)
     )
       return "";
-    const position = (msg.snippet || "").match(/\bposition:\s*([^.,;]+)/i);
+    if (!(msg.labelIds || []).includes(label)) continue;
+    const position = (jobMailText_(msg) || msg.snippet || "").match(
+      /\bposition:\s*\*?\s*([^.,;]{1,120}?)(?=\s+thank you|[.,;]|$)/i,
+    );
     if (
       id === item.message &&
       position &&
@@ -445,15 +577,17 @@ function findRecruiter_(item, messages, label, me, report = () => {}) {
     report(contacts.size === 1 ? "Jobs email" : "Multiple possible contacts");
     return contacts.size === 1 ? [...contacts][0] : "";
   }
+  if (known) domains.add(known.domain);
   if (domains.size !== 1) {
     report("No unique employer website identified from Jobs mail");
     return "";
   }
-  const publicContacts = careersContacts_([...domains][0], item);
+  const domain = [...domains][0];
+  const publicContacts = careersContacts_(domain, item, known);
   report(
     publicContacts.length === 1
       ? "public careers page"
-      : "No unique contact on public careers pages",
+      : "No recruiter linked to this opening on " + domain,
   );
   return publicContacts.length === 1 ? publicContacts[0] : "";
 }

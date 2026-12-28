@@ -21,7 +21,6 @@ async function start() {
   if (
     !tab?.url?.startsWith("https://") ||
     new URL(tab.url).origin !== params.get("origin") ||
-    new URL(tab.url).pathname !== params.get("path") ||
     new URL(tab.url).hostname === "tools.ethanbonsall.com"
   )
     throw Error("Open an application, then click Homebase on the form.");
@@ -92,9 +91,22 @@ async function start() {
   const bank = await call({});
   const key = "listing:" + tab.id;
   const parentKey = "listing:" + tab.openerTabId;
-  const stored = await chrome.storage?.session.get([key, parentKey]);
-  const listing = [stored?.[key], stored?.[parentKey]].find(
-    (record) => record && sameListing(record, page.url, bank.owner),
+  const stored = await chrome.storage?.session.get(null);
+  const records = Object.entries(stored || {})
+    .filter(([id]) => id.startsWith("listing:"))
+    .map(([, value]) => value);
+  const listing = [
+    stored?.[key],
+    stored?.[parentKey],
+    ...records.filter((r) => /[0-9]{4,}/.test(new URL(r.url).pathname)),
+  ].find(
+    (record) =>
+      record &&
+      (sameListing(record, page.url, bank.owner) ||
+        (record.owner === bank.owner &&
+          record.expires > Date.now() &&
+          record.confirmedDocument === target.documentIds[0] &&
+          record.confirmedPath === new URL(page.url).pathname)),
   );
   if (listing && !stored[key])
     await chrome.storage.session.set({ [key]: listing });
@@ -130,6 +142,51 @@ async function start() {
       throw Error("Employer protection stopped autofill.");
   }
   verify(page, bank.blocks);
+  // A redirect or new window can lose the opener. Require the user to
+  // confirm the listing if the form itself has no matching posting ID.
+  const picker = byId("listings");
+  if (!listing && picker && stored) {
+    const choices = Object.entries(stored)
+      .filter(
+        ([id, r]) =>
+          id.startsWith("listing:") &&
+          r?.owner === bank.owner &&
+          r.expires > Date.now() &&
+          r.description &&
+          !protectedPage({ ...r, blocks: bank.blocks }, r.description),
+      )
+      .sort(
+        ([a, x], [b, y]) =>
+          Number(b === key || b === parentKey) -
+            Number(a === key || a === parentKey) || y.expires - x.expires,
+      );
+    const seen = new Set();
+    for (const [, record] of choices) {
+      if (seen.has(record.url) || seen.size >= 5) continue;
+      seen.add(record.url);
+      picker.hidden = false;
+      const select = element(
+        "button",
+        "Use " + record.company + " · " + record.role,
+        picker,
+      );
+      select.onclick = async () => {
+        try {
+          await check();
+          await chrome.storage.session.set({
+            [key]: {
+              ...record,
+              confirmedPath: new URL(page.url).pathname,
+              confirmedDocument: target.documentIds[0],
+            },
+          });
+          location.reload();
+        } catch (e) {
+          fail(e);
+        }
+      };
+    }
+  }
   async function check() {
     const latest = await call({});
     if (latest.owner !== bank.owner)

@@ -172,7 +172,7 @@ function Review({
       if (!form) {
         const res = await careerRequest("questions", { url });
         if (!res.ok)
-          throw Error("Couldn’t verify the employer form. Try View posting.");
+          throw Error("Couldn’t verify the employer form. Open the posting from Jobs to continue.");
         form = (await res.json()) as QaItem[];
       }
       if (

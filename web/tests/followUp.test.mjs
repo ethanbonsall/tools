@@ -126,7 +126,13 @@ test("refresh prepared resumes using only the owner's selected bank overrides", 
 test("Gmail only creates one draft in the matching Jobs thread", () => {
   const props = new Map([["key", "test"]]),
     drafts = [];
-  const item = { message: "aa", thread: "bb", body: "Checking in" };
+  const item = {
+    company: "Acme",
+    role: "Software Engineer",
+    message: "aa",
+    thread: "bb",
+    body: "Checking in",
+  };
   const msg = {
     id: "aa",
     threadId: "bb",
@@ -134,9 +140,9 @@ test("Gmail only creates one draft in the matching Jobs thread", () => {
     labelIds: ["jobs"],
     payload: {
       headers: [
-        { name: "From", value: "Recruiter <jobs@example.com>" },
+        { name: "From", value: "Recruiter <lee@acme.com>" },
         { name: "Message-ID", value: "<abc@example.com>" },
-        { name: "Subject", value: "Application" },
+        { name: "Subject", value: "Acme Software Engineer interview" },
       ],
     },
   };
@@ -161,6 +167,7 @@ test("Gmail only creates one draft in the matching Jobs thread", () => {
       Users: {
         getProfile: () => ({ emailAddress: "me@example.com" }),
         Threads: { get: () => ({ messages: [msg] }) },
+        Messages: { list: () => ({ messages: [] }), get: () => msg },
         Drafts: { create: (d) => drafts.push(d) },
       },
     },
@@ -283,8 +290,50 @@ test("no-reply lookup selects a single matching recruiter or public careers cont
   assert.match(raw, /To: lee@acme.com/);
   assert.doesNotMatch(raw, /In-Reply-To|References|noreply/);
   results = [];
-  assert.equal(find(), "recruiting@acme.com");
-  assert.deepEqual(requests, [["https://acme.com/careers", false]]);
+  assert.equal(find(), "");
+  assert.equal(ctx.matchesOpening_("Senior Software Engineer", item), false);
+  assert.equal(ctx.matchesOpening_("Software Engineer II", item), false);
+  assert.equal(
+    ctx.matchesOpening_("Software Engineer ID: 51278", {
+      ...item,
+      role: "Software Engineer (ID: 51279)",
+    }),
+    false,
+  );
+  assert.equal(
+    ctx.recruitingContacts_(
+      "Software Engineer recruiter Lee Jones lee@acme.com",
+      item,
+      true,
+    )[0],
+    "lee@acme.com",
+  );
+  assert.equal(
+    ctx.recruitingContacts_(
+      "Software Engineer recruiter recruiting@acme.com",
+      item,
+      true,
+    ).length,
+    0,
+  );
+  assert.equal(
+    ctx.recruitingContacts_(
+      "Frontend Engineer recruiter Lee Jones lee@acme.com",
+      item,
+      true,
+    ).length,
+    0,
+  );
+  assert.deepEqual(requests, [
+    ["https://acme.com/careers", false],
+    ["https://www.acme.com/careers", false],
+    ["https://careers.acme.com/", false],
+  ]);
+  assert.equal(
+    ctx.knownCareers_("Evio", "pharmacy solutions").domain,
+    "evio.com",
+  );
+  assert.equal(ctx.knownCareers_("Disco", "unrelated"), null);
   for (const value of [
     "Contact jobs@acme.com for accommodations",
     "Questions? Contact jobs@acme.com.evil.org",

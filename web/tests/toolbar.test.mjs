@@ -1112,3 +1112,23 @@ test("opening a job from Career populates a sidebar even without an upload field
   assert.ok(nodes.some((n) => n.value === "This is my draft."));
   assert.ok(!nodes.some((n) => n.textContent === "Attach cover letter"));
 });
+
+test("application navigation keeps the matched job and separates ADP listings", async () => {
+  const { sameListing } = await import("../extension/listing.mjs");
+  const base = "https://workforcenow.adp.com/recruitment.html?cid=abc&jobId=";
+  const record = { owner: "me", expires: Date.now() + 30000, url: base + "42" };
+  assert.equal(sameListing(record, base + "43", "me"), false);
+  const oracle = "https://company.oraclecloud.com/sites/CX/job/3369";
+  assert.equal(
+    sameListing({ ...record, url: oracle }, oracle + "/apply/section/1", "me"),
+    true,
+  );
+  assert.equal(
+    sameListing(
+      { ...record, url: oracle },
+      oracle.replace("3369", "7846") + "/apply/section/1",
+      "me",
+    ),
+    false,
+  );
+});
