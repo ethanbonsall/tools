@@ -1,3 +1,4 @@
+import { listingRecord } from "./listing.mjs";
 import {
   inspectForm,
   fill,
@@ -5,6 +6,21 @@ import {
   protectedPage,
   isTranscriptField,
 } from "./review.mjs";
+
+chrome.tabs?.onRemoved?.addListener((id) =>
+  chrome.storage.session.remove("listing:" + id),
+);
+async function openListing(input, background = false) {
+  const record = listingRecord(input);
+  const tab = await chrome.tabs.create({
+    url: record.url,
+    active: !background,
+  });
+  await chrome.storage.session
+    .set({ ["listing:" + tab.id]: record })
+    .catch(() => {});
+  return tab;
+}
 
 // A separate panel instance per tab prevents drafts crossing applications.
 async function openPanel(tab, prepareOnly = false) {
@@ -54,6 +70,13 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
     new URL(sender.url).pathname !== "/career"
   )
     return;
+  if (request.type === "open-listing") {
+    openListing(request.listing, request.background).then(
+      () => respond(true),
+      () => respond(false),
+    );
+    return true;
+  }
   openReview(request, sender).then(respond, () =>
     respond({
       error:
@@ -78,7 +101,9 @@ async function openReview(data, sender) {
     !data.owner
   )
     throw Error();
-  const tab = await chrome.tabs.create({ url });
+  const tab = data.role
+    ? await openListing(data)
+    : await chrome.tabs.create({ url });
   const until = Date.now() + 25000;
   while (Date.now() < until) {
     await new Promise((resolve) => setTimeout(resolve, 350));

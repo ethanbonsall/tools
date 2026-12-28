@@ -451,13 +451,17 @@ test("Greenhouse React Select scans options without clicking, closes with Escape
   assert.equal(attrs["aria-expanded"], "false");
   assert.ok(dispatched.includes("mousedown"));
 
-  const rows = reviewRows(page.labels, [], [
-    {
-      id: String(page.labels[0].index),
-      question: page.labels[0].label,
-      answer: "Yes, I'm authorized to work",
-    },
-  ]);
+  const rows = reviewRows(
+    page.labels,
+    [],
+    [
+      {
+        id: String(page.labels[0].index),
+        question: page.labels[0].label,
+        answer: "Yes, I'm authorized to work",
+      },
+    ],
+  );
   assert.equal(rows[0].source, "Gemini");
   assert.equal(rows[0].value, "Yes, I’m authorized to work");
 
@@ -658,7 +662,9 @@ test("Rippling custom questions read sibling labels, Search comboboxes, portal l
   }
   const run = runInNewContext("(" + applicationPage.toString() + ")", {
     document,
-    location: new URL("https://ats.rippling.com/disco/jobs/1/apply"),
+    location: new URL(
+      "https://ats.rippling.com/careers-at-disco/jobs/d4636dcb-0baf-47dc-8715-082616b3a288/apply?utm_source=Simplify&jobBoardSlug=careers-at-disco",
+    ),
     Event: FakeEvent,
     KeyboardEvent: FakeEvent,
     getComputedStyle: () => ({ visibility: "visible" }),
@@ -675,7 +681,10 @@ test("Rippling custom questions read sibling labels, Search comboboxes, portal l
       ["Are you currently based in the New York City area?", "radiogroup"],
     ],
   );
-  assert.deepEqual([...page.labels[1].choices], ["He/Him", "She/Her", "They/Them"]);
+  assert.deepEqual(
+    [...page.labels[1].choices],
+    ["He/Him", "She/Her", "They/Them"],
+  );
   assert.deepEqual([...page.labels[2].choices], ["Yes", "No"]);
   assert.deepEqual([...page.labels[3].choices], nycLabels);
 
@@ -744,7 +753,9 @@ test("Rippling résumé and cover letter inputs are detected via label aria-labe
   };
   const run = runInNewContext("(" + applicationPage.toString() + ")", {
     document,
-    location: new URL("https://ats.rippling.com/disco/jobs/1/apply"),
+    location: new URL(
+      "https://ats.rippling.com/careers-at-disco/jobs/d4636dcb-0baf-47dc-8715-082616b3a288/apply?utm_source=Simplify&jobBoardSlug=careers-at-disco",
+    ),
     DataTransfer: class {
       files = [];
       items = { add: (f) => this.files.push(f) };
@@ -780,9 +791,9 @@ test("cover letter prompt omits headers/cliches and strips accidental salutation
     "../lib/coverLetter.ts"
   );
   const prompt = buildCoverLetterPrompt({
-    company: "ats.rippling.com",
+    company: "careers at disco",
     role: "Application: Junior AI Product Engineer",
-    description: "Build AI workflows for customer onboarding.",
+    description: "Disco builds AI workflows for customer onboarding.",
     profile: {
       full_name: "Ethan Bonsall",
       location: "Raleigh, NC",
@@ -795,7 +806,8 @@ test("cover letter prompt omits headers/cliches and strips accidental salutation
     },
   });
   assert.match(prompt, /Target Role: Junior AI Product Engineer/);
-  assert.doesNotMatch(prompt, /Company: ats\.rippling\.com/);
+  assert.doesNotMatch(prompt, /\nCompany:/);
+  assert.match(prompt, /Disco builds AI workflows/);
   const cleaned = validateCoverLetter({
     paragraphs: [
       "Dear Hiring Team,",
@@ -806,4 +818,297 @@ test("cover letter prompt omits headers/cliches and strips accidental salutation
   });
   assert.deepEqual(cleaned.paragraphs.length, 2);
   assert.ok(!cleaned.paragraphs.some((p) => /Dear |Sincerely/i.test(p)));
+});
+
+test("saved listing is scoped to the account and posting across application steps", async () => {
+  const { listingRecord, sameListing } = await import(
+    "../extension/listing.mjs"
+  );
+  const url = "https://ats.rippling.com/careers-at-disco/jobs/abc123";
+  const saved = listingRecord({
+    url,
+    owner: "me",
+    role: "Engineer",
+    company: "Disco",
+    description: "Full listing",
+    fields: ["secret"],
+    pdf: "private",
+  });
+  assert.equal(saved.fields, undefined);
+  assert.equal(saved.pdf, undefined);
+  assert.equal(sameListing(saved, url + "/apply?utm_source=site", "me"), true);
+  assert.equal(sameListing(saved, url + "/apply", "other"), false);
+  assert.equal(sameListing(saved, url + "4", "me"), false);
+  assert.equal(
+    sameListing(
+      saved,
+      url.replace("rippling.com", "rippling.com.example.org"),
+      "me",
+    ),
+    false,
+  );
+  assert.equal(sameListing({ ...saved, expires: 0 }, url, "me"), false);
+  assert.equal(
+    sameListing(
+      { ...saved, url: "https://atoz.amazon.work/en-us/jobs/job/123" },
+      "https://atoz.amazon.work/en-us/jobs/applications/123/apply",
+      "me",
+    ),
+    true,
+  );
+  assert.equal(
+    sameListing({ ...saved, url: url + "?jobId=1" }, url + "?jobId=2", "me"),
+    false,
+  );
+});
+
+test("nearby prompts and radio headings take precedence over placeholders, IDs and options", async () => {
+  const make = (type, name, label) => ({
+    type,
+    name,
+    value: "",
+    labels: label ? [{ innerText: label }] : [],
+    getAttribute: () => null,
+    closest: () => null,
+    getClientRects: () => [{}],
+  });
+  const text = make("textarea", "field_480", "Enter your answer");
+  text.previousElementSibling = { innerText: "Why do you want this role? *" };
+  text.parentElement = {};
+  const radios = [make("radio", "q1", "Yes"), make("radio", "q1", "No")];
+  const wrap = {
+    querySelectorAll: () => radios,
+    querySelector: () => ({ innerText: "Are you available to relocate?" }),
+  };
+  radios.forEach((r) => (r.parentElement = wrap));
+  const document = {
+    title: "Job",
+    body: { innerText: "Application" },
+    querySelector: () => null,
+    querySelectorAll: () => [text, ...radios, make("text", "field_480")],
+  };
+  const run = runInNewContext("(" + applicationPage.toString() + ")", {
+    document,
+    location: new URL("https://example.org/job"),
+    getComputedStyle: () => ({ visibility: "visible" }),
+  });
+  const result = await run();
+  assert.deepEqual(
+    Array.from(result.labels, (l) => l.label),
+    ["Why do you want this role?", "Are you available to relocate?"],
+  );
+  assert.deepEqual(Array.from(result.labels[1].choices), ["Yes", "No"]);
+});
+
+test("generate real single-page PDF with model output and with a quota fallback", async () => {
+  const ts = (await import("typescript")).default;
+  const { PDFDocument } = await import("pdf-lib");
+  const api = {
+    ...(await import("../lib/career.ts")),
+    ...(await import("../lib/coverLetter.ts")),
+    getUserCredential: async () => null,
+    resolveResumeAi: () => ({ model: "test", apiKey: "test" }),
+  };
+  const exports = {};
+  let ok = true;
+  const js = ts.transpileModule(
+    await readFile("lib/coverLetterServer.ts", "utf8"),
+    {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    },
+  ).outputText;
+  runInNewContext(js, {
+    exports,
+    require: () => api,
+    Buffer,
+    AbortSignal,
+    fetch: async () => ({
+      ok,
+      status: 429,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                { thought: true, text: "ignore" },
+                {
+                  text: JSON.stringify({
+                    paragraphs: ["I built a dashboard to track projects."],
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    }),
+  });
+  for (ok of [true, false]) {
+    const file = await exports.generateCoverLetter(
+      { id: "owner" },
+      undefined,
+      {
+        full_name: "Example",
+        projects: [
+          { name: "Demo", bullets: ["Built a dashboard to track projects."] },
+        ],
+      },
+      "Acme",
+      "Engineer",
+      "Build a dashboard.",
+    );
+    assert.match(file.source, ok ? /Gemini ·/ : /quota/);
+    assert.match(file.text, /dashboard/);
+    const doc = await PDFDocument.load(Buffer.from(file.pdf, "base64"));
+    assert.equal(doc.getPageCount(), 1);
+  }
+});
+
+test("opening a job from Career populates a sidebar even without an upload field", async () => {
+  const { listingRecord, sameListing } = await import(
+    "../extension/listing.mjs"
+  );
+  const listing = {
+    owner: "me",
+    company: "Acme",
+    role: "Product Engineer",
+    description: "Build the routing dashboard.",
+  };
+  const url = "https://ats.rippling.com/acme/jobs/123";
+  const destination = url + "/apply";
+  const listeners = {},
+    storage = {},
+    nodes = [],
+    requests = [];
+  const chrome = {
+    storage: {
+      session: {
+        set: async (obj) => Object.assign(storage, obj),
+        get: async () => storage,
+      },
+    },
+    action: { onClicked: { addListener() {} } },
+    runtime: {
+      onMessage: {
+        addListener(fn) {
+          listeners.worker ??= fn;
+        },
+      },
+    },
+    tabs: {
+      create: async (opts) => {
+        assert.equal(opts.url, url);
+        return { id: 7 };
+      },
+      get: async (id) => ({ id, url: destination }),
+      query: async () => [
+        { id: 9, url: "https://tools.ethanbonsall.com/career" },
+      ],
+      sendMessage: async (_, { payload }) => {
+        if (!payload.action) return { owner: "me", blocks: [], fields: [] };
+        requests.push(payload);
+        return {
+          text: "This is my draft.",
+          pdf: btoa("%PDF-cover"),
+          name: "Letter.pdf",
+        };
+      },
+    },
+    scripting: {
+      executeScript: async () => [
+        {
+          documentId: "doc",
+          result: {
+            url: destination,
+            title: "Apply",
+            role: "Apply",
+            heading: "Apply",
+            labels: [],
+            text: "Apply",
+          },
+        },
+      ],
+    },
+  };
+  const location = new URL("https://tools.ethanbonsall.com/career");
+  const window = { addEventListener: (key, fn) => (listeners[key] = fn) };
+  const code = async (name) =>
+    (await readFile("extension/" + name + ".js", "utf8")).replace(
+      /^import [^;]*;/gm,
+      "",
+    );
+  runInNewContext(await code("worker"), { chrome, URL, listingRecord });
+  chrome.runtime.sendMessage = (msg) =>
+    new Promise((resolve) =>
+      listeners.worker(
+        msg,
+        { origin: location.origin, url: location.href, frameId: 0 },
+        resolve,
+      ),
+    );
+  runInNewContext(await code("bridge"), {
+    chrome,
+    location,
+    window,
+    document: window,
+  });
+  const click = {
+    target: {
+      closest: () => ({
+        dataset: { homebaseListing: JSON.stringify(listing) },
+        href: url,
+      }),
+    },
+    preventDefault() {},
+  };
+  listeners.click(click);
+  assert.equal(storage["listing:7"], undefined);
+  listeners.click({ ...click, isTrusted: true });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(storage["listing:7"].company, "Acme");
+  const ids = {};
+  function node(tag) {
+    const e = {
+      tag,
+      append() {},
+      setAttribute() {},
+      querySelector() {
+        return {};
+      },
+      addEventListener() {},
+    };
+    nodes.push(e);
+    return e;
+  }
+  await runInNewContext(await code("popup"), {
+    chrome,
+    URL,
+    URLSearchParams,
+    atob,
+    Blob,
+    applicationPage,
+    reviewRows,
+    sameListing,
+    protectedPage: () => false,
+    location: {
+      search:
+        "?tab=7&origin=https://ats.rippling.com&path=/acme/jobs/123/apply",
+    },
+    document: {
+      getElementById: (id) => (ids[id] ??= node(id)),
+      createElement: node,
+    },
+    setInterval() {},
+  });
+  assert.equal(ids["jd-text"].value, listing.description);
+  assert.equal(ids.role.textContent, listing.role);
+  await nodes.find((n) => n.textContent === "Draft cover letter").onclick();
+  assert.equal(requests[0].description, listing.description);
+  assert.equal(requests[0].role, listing.role);
+  assert.equal(requests[0].company, listing.company);
+  assert.ok(nodes.some((n) => n.value === "This is my draft."));
+  assert.ok(!nodes.some((n) => n.textContent === "Attach cover letter"));
 });

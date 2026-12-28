@@ -4,6 +4,28 @@ document.addEventListener(
   "click",
   (event) => {
     if (!event.isTrusted || location.pathname !== "/career") return;
+    const link = event.target.closest("a[data-homebase-listing]");
+    if (
+      link?.dataset.homebaseListing &&
+      !event.defaultPrevented &&
+      /^https:\/\//.test(link.href)
+    ) {
+      const listing = JSON.parse(link.dataset.homebaseListing);
+      event.preventDefault();
+      chrome.runtime
+        .sendMessage({
+          type: "open-listing",
+          listing: { ...listing, url: link.href },
+          background: event.metaKey || event.ctrlKey,
+        })
+        .then(
+          (ok) => {
+            if (!ok) window.open(link.href, "_blank", "noopener,noreferrer");
+          },
+          () => window.open(link.href, "_blank", "noopener,noreferrer"),
+        );
+      return;
+    }
     const button = event.target.closest(
       "button[data-homebase-fill],button[data-homebase-batch]",
     );

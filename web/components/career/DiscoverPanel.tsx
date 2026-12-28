@@ -848,6 +848,7 @@ export function DiscoverPanel({
                           company={job.company}
                           role={job.role}
                           blocks={blocks}
+                          description={draft.description || job.description}
                           snapshot={draft.snapshot}
                           questions={daily.data?.review_forms[job.url]}
                           loadPdf={() => loadPdf(job)}
@@ -859,6 +860,10 @@ export function DiscoverPanel({
                     {job.url ? (
                       <a
                         href={job.url}
+                        data-homebase-listing={JSON.stringify({
+                          owner, company: job.company, role: job.role,
+                          description: draft?.description || job.description,
+                        })}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="hb-secondary"

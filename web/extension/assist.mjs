@@ -102,7 +102,11 @@ export async function applicationPage(request = null) {
   const ripplingHost = location.hostname === "ats.rippling.com";
   const slugCompany =
     lever || greenhouse || ripplingHost
-      ? location.pathname.split("/")[1]?.replace(/[-_]+/g, " ") || ""
+      ? (location.pathname.split("/")[1] || "")
+          .replace(/[-_]+/g, " ")
+          .replace(/^(?:careers|jobs)\s+at\s+/i, "")
+          .replace(/\s+(?:careers|jobs)$/i, "")
+          .trim()
       : "";
   const company = /^(jobs?|apply|careers?)$/i.test(slugCompany)
     ? ""
@@ -117,45 +121,108 @@ export async function applicationPage(request = null) {
     .replace(/^(?:application|apply(?:ing)?(?:\s+for|\s+to)?)\s*[:–—-]\s*/i, "")
     .trim();
   const isPlaceholderLabel = (s) =>
-    /^(?:select|choose|please select|search|textbox|type your response|enter)[.…]*$/i.test(
+    /^(?:select|choose|please select|search|textbox|type your response|enter|enter (?:your )?(?:answer|response|text)|your answer|answer|response|select (?:one|an option)|choose (?:one|an option)|required|optional|open menu|type here|select a value|search options|select option)[.…]*$/i.test(
       (s || "").trim(),
     );
+  const meaningful = (value) => {
+    const text = (value || "")
+      .replace(/\s+/g, " ")
+      .replace(/\s*\*+$/, "")
+      .trim();
+    return !text ||
+      text.length > 500 ||
+      isPlaceholderLabel(text) ||
+      /^(?:field|question|input|react-select|answer)[-_\d:]+(?:input)?$/i.test(
+        text,
+      )
+      ? ""
+      : text;
+  };
+  const asText = (node) => meaningful(node?.innerText || node?.textContent);
   const questionTextOf = (el) => {
     const fieldWrap = el.closest?.('[data-testid="field"]');
-    if (!fieldWrap) return "";
-    const prev = fieldWrap.previousElementSibling;
-    const prevText = prev?.innerText?.trim();
-    if (prevText && prevText.length <= 500) return prevText;
-    const block = fieldWrap.parentElement;
-    const headingP = block?.querySelector?.(".marginBottom--4 p");
-    const headingText = headingP?.innerText?.trim();
-    if (
-      headingText &&
-      headingText.length <= 500 &&
-      !fieldWrap.contains?.(headingP)
-    )
-      return headingText;
+    const heading =
+      fieldWrap?.parentElement?.querySelector?.(".marginBottom--4 p");
+    const specific =
+      asText(fieldWrap?.previousElementSibling) ||
+      (!fieldWrap?.contains?.(heading) && asText(heading));
+    if (specific) return specific;
+    // Stay inside a single field. Never use the entire form or an options list.
+    let child = el;
+    for (let depth = 0; depth < 5 && child?.parentElement; depth++) {
+      const parent = child.parentElement;
+      const prev = child.previousElementSibling;
+      const hasControl = (n) =>
+        n?.querySelector?.(
+          "input,textarea,select,[role=listbox],[role=option]",
+        );
+      if (
+        prev &&
+        !hasControl(prev) &&
+        !prev.matches?.(
+          "input,textarea,select,[role=option],[role=listbox],[role=alert],button,[hidden]",
+        )
+      ) {
+        const text = asText(prev);
+        if (
+          text &&
+          (prev.matches?.(
+            "label,legend,h2,h3,h4,p,[class*=label],[class*=question],[data-testid*=label]",
+          ) ||
+            /\?$/.test(text) ||
+            /\*\s*$/.test(prev.innerText || ""))
+        )
+          return text;
+      }
+      if (parent.matches?.("form,body,main,[role=listbox]")) break;
+      if (
+        parent.querySelectorAll?.("input:not([type=hidden]),textarea,select")
+          ?.length > 1
+      )
+        break;
+      const prompt = parent.querySelector?.(
+        ':scope > legend,:scope > label,:scope > [data-testid*="label"],:scope > [class*="question-title"],:scope > [class*="field-label"]',
+      );
+      if (prompt && prompt !== child && !hasControl(prompt) && asText(prompt))
+        return asText(prompt);
+      child = parent;
+    }
     return "";
   };
   const labelOf = (el) => {
-    const labelled = (el.getAttribute("aria-labelledby") || "")
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((id) => document.getElementById(id)?.innerText)
-      .filter(Boolean)
-      .join(" ")
-      .trim();
-    if (labelled) return labelled.slice(0, 500);
-    const native = el.labels?.[0]?.innerText?.trim();
-    if (native) return native.slice(0, 500);
-    const aria = el.getAttribute("aria-label")?.trim();
-    if (aria && !isPlaceholderLabel(aria)) return aria.slice(0, 500);
+    const referenced = (attr) =>
+      (el.getAttribute(attr) || "")
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((id) => asText(document.getElementById(id)))
+        .filter(Boolean)
+        .join(" ");
+    const labelled = referenced("aria-labelledby");
+    const native = asText(el.labels?.[0]);
+    const aria = meaningful(el.getAttribute("aria-label"));
+    if (el.type === "radio" || el.getAttribute("role") === "radio")
+      return native || aria || labelled || asText(el);
     const nearby = questionTextOf(el);
-    if (nearby) return nearby.slice(0, 500);
-    const fallback = [aria, el.placeholder, el.name, el.id]
-      .map((s) => (s || "").trim())
-      .find((s) => s && !isPlaceholderLabel(s));
-    return (fallback || "").slice(0, 500);
+    const direct = labelled || native || aria;
+    if (
+      nearby &&
+      /\?$/.test(nearby) &&
+      (!direct ||
+        /^(?:yes|no|select|choose|search|type|answer|question|response)\b/i.test(
+          direct,
+        ))
+    )
+      return nearby;
+    if (direct || nearby) return (direct || nearby).slice(0, 500);
+    const hint = referenced("aria-describedby");
+    if (hint.endsWith("?")) return hint.slice(0, 500);
+    return (
+      [el.placeholder, el.name, el.id]
+        .map(meaningful)
+        .find(
+          (s) => s && !/^[\d_-]+$|[a-f\d]{8}-[a-f\d]{4}-|^:r\w+:$/i.test(s),
+        ) || ""
+    );
   };
   const rippling = location.hostname === "ats.rippling.com";
   const controls = [
@@ -211,7 +278,8 @@ export async function applicationPage(request = null) {
     }
   };
   const comboList = (el) => {
-    const ctrl = el.getAttribute("aria-controls") || el.getAttribute("aria-owns");
+    const ctrl =
+      el.getAttribute("aria-controls") || el.getAttribute("aria-owns");
     if (ctrl) {
       const byId = document.getElementById(ctrl.split(/\s+/)[0]);
       if (byId) return byId;
@@ -238,10 +306,7 @@ export async function applicationPage(request = null) {
     const readFromList = () => {
       const list = comboList(el);
       if (!list) return null;
-      if (
-        list.getAttribute("role") !== "listbox" &&
-        !el.closest?.(".select")
-      )
+      if (list.getAttribute("role") !== "listbox" && !el.closest?.(".select"))
         return null;
       const nodes = [...list.querySelectorAll('[role="option"]')].filter(
         (o) =>
@@ -296,8 +361,7 @@ export async function applicationPage(request = null) {
         const list = comboList(el);
         if (
           !list ||
-          (list.getAttribute("role") !== "listbox" &&
-            !el.closest?.(".select"))
+          (list.getAttribute("role") !== "listbox" && !el.closest?.(".select"))
         )
           continue;
         const options = [...list.querySelectorAll('[role="option"]')].filter(
@@ -452,9 +516,24 @@ export async function applicationPage(request = null) {
           (o.innerText || "").replace(/\s+/g, " ").trim(),
       );
     } else if (el.type === "radio") {
-      const group = el.closest(
+      let group = el.closest(
         'fieldset,[role=radiogroup],[data-test-component="StencilReactRadioGroup"]',
       );
+      if (!group && el.name) {
+        let parent = el.parentElement;
+        for (
+          let depth = 0;
+          parent && depth < 5;
+          depth++, parent = parent.parentElement
+        ) {
+          if (parent.matches?.("form,body,main")) break;
+          const peers = [...parent.querySelectorAll("input[type=radio]")];
+          if (peers.length > 1 && peers.every((o) => o.name === el.name)) {
+            group = parent;
+            break;
+          }
+        }
+      }
       if (!group || groups.has(group)) continue;
       groups.add(group);
       options = [...group.querySelectorAll("input[type=radio]")];
@@ -462,7 +541,15 @@ export async function applicationPage(request = null) {
       if (options.some((o) => o.checked || o.disabled || o.name !== el.name))
         continue;
       label =
-        group.querySelector("legend")?.innerText?.trim() || labelOf(group);
+        asText(
+          group.querySelector(
+            "legend, [role=heading], [class*=question-title], [class*=field-label], :scope > p",
+          ),
+        ) ||
+        (group.getAttribute("aria-labelledby") ||
+        group.getAttribute("aria-label")
+          ? labelOf(group)
+          : questionTextOf(group));
       choices = options.map(labelOf);
     } else if (el.type === "select-one") {
       if (
@@ -482,6 +569,9 @@ export async function applicationPage(request = null) {
     }
     if (
       !label ||
+      /^(?:cover[ _-]?letter|upload cover letter|paste (?:your )?cover letter)(?:\s*\(optional\))?$/i.test(
+        label,
+      ) ||
       choices.length > 80 ||
       choices.some((c) => !c) ||
       /signature|consent|agreement|attest|certify|i agree|acknowledge|privacy|pass(word|code)|social security|\bssn\b|passport|verification code|one.time code|captcha|date of birth|bank account|credit card|national id|driver.?s license|identity verification/i.test(

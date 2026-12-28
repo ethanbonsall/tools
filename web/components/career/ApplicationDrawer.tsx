@@ -141,6 +141,10 @@ export function ApplicationDrawer({
         {draft.job_url && !restricted ? (
           <a
             href={draft.job_url}
+            data-homebase-listing={JSON.stringify({
+              owner: profile.user_id, company: draft.company, role: draft.role,
+              description: draft.job_description,
+            })}
             target="_blank"
             rel="noopener noreferrer"
             className="hb-icon"
@@ -156,7 +160,7 @@ export function ApplicationDrawer({
         {allowFill && !restricted && !invalid && snapshot && ["Saved","Ready"].includes(draft.status)
           && draft.job_url===app.job_url && draft.company===app.company && draft.role===app.role &&
           <Autofill profile={profile} url={draft.job_url} company={draft.company} role={draft.role}
-            snapshot={snapshot} answers={answers} blocks={blocks}/>}
+            description={draft.job_description} snapshot={snapshot} answers={answers} blocks={blocks}/>}
         {review && <small className={s.note}>Review the résumé and answers below. Marking this draft ready only updates your private pipeline. Submit through the employer’s site.</small>}
         <div className={s.formGrid}>
           <label className={s.field}>

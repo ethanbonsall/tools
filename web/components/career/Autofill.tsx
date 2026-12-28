@@ -24,6 +24,7 @@ type Props = {
   url: string;
   company: string;
   role: string;
+  description?: string;
   blocks: string[];
   snapshot: ResumeSnapshot;
   answers?: QaItem[];
@@ -98,6 +99,7 @@ function Review({
   url,
   company,
   role,
+  description,
   blocks,
   snapshot,
   answers = [],
@@ -261,6 +263,8 @@ function Review({
       await send({
         url: destination,
         company,
+        role,
+        description,
         blocks: protection,
         fields,
         pdf,

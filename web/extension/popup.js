@@ -1,3 +1,4 @@
+import { sameListing } from "./listing.mjs";
 import { applicationPage, reviewRows } from "./assist.mjs";
 import { protectedPage } from "./review.mjs";
 const byId = (id) => document.getElementById(id);
@@ -89,14 +90,28 @@ async function start() {
     return result;
   };
   const bank = await call({});
-  const company = page.amazon ? "Amazon" : page.company || host;
+  const key = "listing:" + tab.id;
+  const parentKey = "listing:" + tab.openerTabId;
+  const stored = await chrome.storage?.session.get([key, parentKey]);
+  const listing = [stored?.[key], stored?.[parentKey]].find(
+    (record) => record && sameListing(record, page.url, bank.owner),
+  );
+  if (listing && !stored[key])
+    await chrome.storage.session.set({ [key]: listing });
+  const company =
+    listing?.company || (page.amazon ? "Amazon" : page.company || host);
+  const role = listing?.role || page.role;
+  byId("role").textContent = role;
   const path = new URL(page.url);
   const jobUrl =
     page.amazon ||
-    /^(jobs\.lever\.co|(?:job-)?boards\.greenhouse\.io)$/.test(host)
+    (host === "jobs.lever.co" &&
+      /^\/[\w-]+\/[a-f0-9-]{36}(?:\/apply)?\/?$/i.test(path.pathname)) ||
+    (/^(?:job-)?boards\.greenhouse\.io$/.test(host) &&
+      /^\/[\w-]+\/jobs\/\d+\/?$/.test(path.pathname))
       ? path.origin + path.pathname
       : "";
-  const context = { owner: bank.owner, company, role: page.role, jobUrl };
+  const context = { owner: bank.owner, company, role, jobUrl };
   const identity = {
     url: page.url,
     title: page.title,
@@ -106,7 +121,12 @@ async function start() {
   function verify(current, blocks) {
     if (Object.entries(identity).some(([key, value]) => current[key] !== value))
       throw Error("This step changed. Reopen Homebase.");
-    if (protectedPage({ company, url: page.url, blocks }, current.text))
+    if (
+      protectedPage(
+        { company, url: page.url, blocks },
+        [current.text, page.company, role, listing?.description].join(" "),
+      )
+    )
       throw Error("Employer protection stopped autofill.");
   }
   verify(page, bank.blocks);
@@ -137,14 +157,16 @@ async function start() {
   const tracking = byId("track");
   tracking.hidden = false;
   byId("company").value = company === host ? "" : company;
-  byId("title").value = page.role;
+  byId("title").value = role;
   const jd = byId("jd");
   const jdText = byId("jd-text");
-  let jobDescription = page.description || "";
+  let jobDescription = listing?.description || page.description || "";
   let refreshDrafts = async () => {};
   let regenerateResume = async () => {};
   jd.hidden = false;
-  if (!page.hasDescription) jd.open = true;
+  if (!jobDescription) jd.open = true;
+  if (listing?.description)
+    jd.querySelector("summary").textContent = "Job description · Homebase";
   if (jobDescription) jdText.value = jobDescription;
   action(byId("jd-refresh"), async () => {
     jobDescription = jdText.value.trim().slice(0, 6000);
@@ -320,7 +342,7 @@ async function start() {
     await loadResume();
   }
   function coverLetter() {
-    if (!page.hasCoverLetter) return;
+    if (!byId("file")) return;
     const section = element("section", "", byId("file"));
     const row = element("div", "", section, "row");
     element("strong", "Cover letter", row);
@@ -334,19 +356,47 @@ async function start() {
     const sourceEl = element("small", "", section);
     const controls = element("div", "", section, "row");
     const generate = element("button", "Draft cover letter", controls);
+    const preview = element("textarea", "", section);
+    preview.readOnly = true;
+    preview.rows = 9;
+    preview.hidden = true;
+    preview.setAttribute("aria-label", "Cover letter preview");
+    const copy = element("button", "Copy letter", controls);
+    copy.hidden = true;
+    action(copy, async () => {
+      await navigator.clipboard.writeText(preview.value);
+      notify("Cover letter copied.");
+    });
     let downloadLink = null;
     let attachButton = null;
     let currentFile = null;
     action(generate, async () => {
       jobDescription = jdText.value.trim().slice(0, 6000);
+      await check();
       notify("Drafting cover letter with Gemini…");
       const file = await call({
         ...context,
         action: "cover-letter",
+        company: byId("company").value.trim() || company,
+        role: byId("title").value.trim() || role,
         description: jobDescription,
       });
-      if (!file.pdf?.startsWith("JVBER"))
-        throw Error("Couldn’t generate a cover letter PDF.");
+      sourceEl.textContent = file.source || "";
+      preview.value = file.text || "";
+      preview.hidden = copy.hidden = !file.text;
+      if (downloadLink) {
+        URL.revokeObjectURL(downloadLink.href);
+        downloadLink.hidden = true;
+      }
+      if (attachButton) attachButton.hidden = true;
+      if (!file.pdf?.startsWith("JVBER")) {
+        info.textContent = "PDF unavailable";
+        throw Error(
+          file.text
+            ? "Your draft is ready to copy. PDF rendering failed."
+            : "Couldn’t generate a cover letter PDF.",
+        );
+      }
       currentFile = file;
       const bytes = Uint8Array.from(atob(file.pdf), (v) => v.charCodeAt(0));
       const href = URL.createObjectURL(
@@ -356,8 +406,12 @@ async function start() {
       downloadLink.href = href;
       downloadLink.download = file.name;
       info.textContent = file.name;
-      sourceEl.textContent = file.source || "";
+      downloadLink.hidden = false;
       generate.textContent = "Regenerate";
+      if (!page.hasCoverLetter) {
+        notify("Review your letter, then copy the text or download the PDF.");
+        return;
+      }
       if (!attachButton) {
         attachButton = element(
           "button",
