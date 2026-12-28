@@ -38,6 +38,7 @@ export function DiscoverPanel({
   onRestoreJobs,
   onDiscover,
   onQueueJob,
+  onApplied,
   blocked,
   blocks,
   existingExternalIds,
@@ -60,6 +61,7 @@ export function DiscoverPanel({
   }>;
   blocked: (job: DiscoveredJob) => boolean;
   blocks: string[];
+  onApplied: (job: DiscoveredJob, snapshot?: ResumeSnapshot) => Promise<void>;
   onQueueJob: (
     job: DiscoveredJob,
     prepared?: ResumeSnapshot,
@@ -234,6 +236,27 @@ export function DiscoverPanel({
     const snapshot = refreshResume(saved.snapshot, profile);
     return { ...saved, snapshot, rerender: snapshot !== saved.snapshot };
   };
+  const recording = useRef(new Set<string>());
+  const [pendingIds, setPendingIds] = useState<string[]>([]);
+  async function recordApplied(job: DiscoveredJob) {
+    if (recording.current.has(job.externalId)) return;
+    recording.current.add(job.externalId);
+    setPendingIds(ids => [...ids, job.externalId]);
+    try {
+      const draft = prepared(job);
+      await onApplied(
+        draft ? { ...job, description: draft.description } : job,
+        draft?.snapshot,
+      );
+      const url = target(job.url);
+      if (url) setSelectedUrls(urls => urls.filter(item => item !== url));
+    } catch {
+      // saveApp displays the error and removing the pending ID restores the card.
+    } finally {
+      recording.current.delete(job.externalId);
+      setPendingIds(ids => ids.filter(id => id !== job.externalId));
+    }
+  }
   const queue = useMutation({
     mutationFn: (job: DiscoveredJob) => {
       const draft = prepared(job);
@@ -316,9 +339,9 @@ export function DiscoverPanel({
   const dismissedCount = allJobs.filter((j) =>
     dismissedSet.has(jobDismissKey(j)),
   ).length;
-  const jobs = showDismissed
-    ? allJobs
-    : allJobs.filter((j) => !dismissedSet.has(jobDismissKey(j)));
+  const jobs = allJobs.filter(j =>
+    !pendingIds.includes(j.externalId) && (showDismissed || !dismissedSet.has(jobDismissKey(j)))
+  );
   const batch = jobs.flatMap((job) => {
     const url = target(job.url);
     return url && prepared(job) && selectedUrls.includes(url) ? [url] : [];
@@ -845,6 +868,18 @@ export function DiscoverPanel({
                       </a>
                     ) : (
                       <span />
+                    )}
+                    {!saved && (
+                      <button
+                        type="button"
+                        className="hb-secondary"
+                        aria-label={`Mark ${job.role} at ${job.company} as applied`}
+                        title="Record in Pipeline without submitting an application"
+                        disabled={queuingId === job.externalId}
+                        onClick={() => void recordApplied(job)}
+                      >
+                        Applied
+                      </button>
                     )}
                     <button
                       type="button"

@@ -196,3 +196,95 @@ test("Gmail only creates one draft in the matching Jobs thread", () => {
     /In-Reply-To: <abc@example.com>/,
   );
 });
+
+test("no-reply lookup selects a single matching recruiter or public careers contact, without forwarding", () => {
+  const item = {
+    company: "Acme",
+    role: "Software Engineer",
+    message: "aa",
+    thread: "bb",
+    body: "Following up",
+  };
+  const make = (from, id, subject) => ({
+    id,
+    threadId: "bb",
+    internalDate: Date.now() - 9 * 86400000,
+    labelIds: ["jobs"],
+    payload: {
+      headers: [
+        { name: "From", value: from },
+        { name: "Subject", value: subject },
+        { name: "Message-ID", value: "<msg@acme.com>" },
+      ],
+    },
+  });
+  const last = make("noreply@acme.com", "aa", "Application received");
+  const recruiter = make(
+    "Recruiter <lee@acme.com>",
+    "ab",
+    "Acme Software Engineer interview",
+  );
+  const other = make(
+    "Recruiter <sam@acme.com>",
+    "ac",
+    "Acme Software Engineer interview",
+  );
+  const messages = { aa: last, ab: recruiter, ac: other };
+  let results = [],
+    requests = [];
+  const ctx = vm.createContext({
+    Gmail: {
+      Users: {
+        Messages: {
+          list: () => ({ messages: results }),
+          get: (_, id) => messages[id],
+        },
+      },
+    },
+    UrlFetchApp: {
+      fetch: (url, options) => {
+        requests.push([url, options.followRedirects]);
+        return {
+          getResponseCode: () => 200,
+          getContentText: () =>
+            "<h1>Careers</h1> Questions? Contact recruiting@acme.com",
+        };
+      },
+    },
+    Utilities: {
+      Charset: { UTF_8: "utf8" },
+      base64Encode: (x) => Buffer.from(x).toString("base64"),
+      base64EncodeWebSafe: (x) => Buffer.from(x).toString("base64url"),
+    },
+  });
+  vm.runInContext(readFileSync("public/jobs/FollowUps.gs", "utf8"), ctx);
+  const find = () =>
+    ctx.findRecruiter_(item, [last], "jobs", "me@personal.com");
+  results = [recruiter, other];
+  assert.equal(find(), "");
+  results = [recruiter];
+  assert.equal(find(), "lee@acme.com");
+  assert.equal(requests.length, 0);
+  const draft = ctx.followUpReply_(
+    item,
+    [last],
+    "jobs",
+    "me@personal.com",
+    find,
+  );
+  assert.equal(draft.message.threadId, undefined);
+  const raw = Buffer.from(draft.message.raw, "base64url").toString();
+  assert.match(raw, /To: lee@acme.com/);
+  assert.doesNotMatch(raw, /In-Reply-To|References|noreply/);
+  results = [];
+  assert.equal(find(), "recruiting@acme.com");
+  assert.deepEqual(requests, [["https://acme.com/careers", false]]);
+  for (const value of [
+    "Contact jobs@acme.com for accommodations",
+    "Questions? Contact jobs@acme.com.evil.org",
+    "Contact recruiter Pat at pat@acme.com",
+    "Contact support@acme.com",
+  ])
+    assert.equal(ctx.recruitingContacts_(value, item, true).length, 0);
+  assert.equal(ctx.employerDomain_("Acme", "acme.com.evil.com"), "");
+});

@@ -184,12 +184,21 @@ export default function CareerPage() {
         );
       }
     }
+    setSelected({ ...jobRecord(job, "Saved", snapshot), qa_answers: answers });
+  }
+
+  function jobRecord(
+    job: DiscoveredJob,
+    status: "Applied" | "Saved",
+    snapshot: ResumeSnapshot | null,
+  ): CareerApplication {
     const now = new Date().toISOString();
-    setSelected({
+    return {
       ...emptyDraft(profile.user_id),
       company: job.company,
       role: job.role,
-      status: "Saved",
+      status,
+      applied_at: status === "Applied" ? now : null,
       source: job.source,
       external_job_id: job.externalId,
       job_url: job.url,
@@ -202,12 +211,20 @@ export default function CareerPage() {
       fit_score: job.fitScore,
       fit_reasons: supportedReasons(job,profile),
       last_activity_at: now,
-      stage_history: [{ stage: "Saved", at: now, postedAt: job.postedAt }],
+      stage_history: [{ stage: status, at: now, postedAt: job.postedAt }],
       resume_snapshot: snapshot,
       cover_letter: "",
-      qa_answers: answers,
+      qa_answers: [],
       notes: "",
-    });
+    };
+  }
+
+  async function markApplied(job: DiscoveredJob, snapshot?: ResumeSnapshot) {
+    if (blocked(job)) {
+      toast.error("Your employer blocklist prevents recording this listing.");
+      return;
+    }
+    await saveApp.mutateAsync(jobRecord(job, "Applied", snapshot ?? null));
   }
 
   async function importLegacy() {
@@ -440,6 +457,7 @@ export default function CareerPage() {
           }}
           onDiscover={discoverJobs}
           onQueueJob={queueDiscoveredJob}
+          onApplied={markApplied}
           existingExternalIds={existingExternalIds}
         />
       ) : tab === "gmail" && userId ? (

@@ -47,6 +47,8 @@ export default async function handler(
       .array(candidate)
       .parse(data)
       .map((app) => ({
+        company: app.company,
+        role: app.role,
         message: app.message,
         thread: app.thread,
         body: followUpDraft(app, app.name).body,
