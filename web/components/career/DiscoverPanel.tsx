@@ -1,6 +1,10 @@
 import { careerRequest } from "@/lib/useCareer";
 import {supportedReasons} from "@/lib/jobEvidence";
 import { DAY, mergeOpenings } from "@/lib/dailyDiscovery";
+import {
+  effectiveMinSalary,
+  jobColFactor,
+} from "@/lib/colSalary.mjs";
 import type { CareerApplication } from "@/lib/career";
 import { target } from "@/extension/review.mjs";
 import { Autofill, type BatchFill } from "./Autofill";
@@ -434,16 +438,7 @@ export function DiscoverPanel({
               </select>
             </label>
             <small className={s.note}>
-              Prioritizes{" "}
-              {profile.targeting.locations.join(", ") ||
-                "your preferred locations"}
-              .{" "}
-              {profile.targeting.salaryMin
-                ? "Target " +
-                  formatSalary(profile.targeting.salaryMin, null) +
-                  ". "
-                : ""}
-              Includes undisclosed pay. Edit preferences in Experience Bank.
+              No defense contractors. Edit preferences in Experience Bank.
             </small>
             <details className={s.note}>
               <summary>How matches are picked</summary>
@@ -719,6 +714,17 @@ export function DiscoverPanel({
                 job.salaryMax,
                 job.salaryCurrency,
               );
+              const colFactor = jobColFactor(job.location);
+              const colFloor =
+                colFactor > 1
+                  ? formatSalary(
+                      effectiveMinSalary(
+                        job.location,
+                        profile.targeting.salaryMin,
+                      ),
+                      null,
+                    )
+                  : "";
               return (
                 <article key={job.externalId} className={"panel " + s.jobCard}>
                   <div className={s.jobTop}>
@@ -741,6 +747,7 @@ export function DiscoverPanel({
                         </time>
                         {job.location ? ` · ${job.location}` : ""}
                         {salary ? ` · ${salary}` : ""}
+                        {colFloor ? ` · Min ${colFloor} COL` : ""}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5">

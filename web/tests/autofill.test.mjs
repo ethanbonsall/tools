@@ -303,3 +303,110 @@ test("Veeva Lever questions map unrestricted work auth, GPA, graduation, post-gr
     "Yes",
   );
 });
+
+import { matchPage } from "../extension/assist.mjs";
+test("work history, education, and conditional sponsorship fields match contextually", () => {
+  const fields = [
+    ["City", "Chapel Hill"],
+    ["State", "NC"],
+    ["Current company", "Marsh McLennan Agency"],
+    ["Current job title", "Data Analytics Intern"],
+    ["Current job description", "Built internal data dashboard tool."],
+    ["Current job start date", "May 2026"],
+    ["Current job end date", "August 2026"],
+    ["Current job city", "Charlotte"],
+    ["Current job state", "NC"],
+    ["School", "University of North Carolina at Chapel Hill"],
+    ["Discipline", "Computer Science"],
+    ["Graduation date", "May 2027"],
+    [
+      "Do you currently, or will you in the future, require sponsorship for employment authorization?",
+      "No",
+    ],
+  ];
+  const labels = [
+    "If you require sponsorship for employment (now or in the future) or if you rely on someone else for your visa, please explain.",
+    "Company Name",
+    "Company Phone",
+    "Address",
+    "City",
+    "State",
+    "Position Title",
+    "Description, Duties, and Responsibilities",
+    "Start Date",
+    "End Date",
+    "Supervisor's Name",
+    "Reason for Leaving",
+    "School or Institution",
+    "Major/Discipline",
+  ].map((label, index) => ({ index, label }));
+  const matched = Object.fromEntries(
+    matchPage(labels, fields).map((m) => [m.label, m.value]),
+  );
+  assert.match(
+    matched[labels[0].label],
+    /N\/A - I do not require sponsorship/,
+  );
+  assert.equal(matched["Company Name"], "Marsh McLennan Agency");
+  assert.equal(matched["City"], "Charlotte");
+  assert.equal(matched["State"], "NC");
+  assert.equal(matched["Position Title"], "Data Analytics Intern");
+  assert.equal(
+    matched["Description, Duties, and Responsibilities"],
+    "Built internal data dashboard tool.",
+  );
+  assert.equal(matched["Start Date"], "May 2026");
+  assert.equal(matched["End Date"], "August 2026");
+  assert.equal(
+    matched["School or Institution"],
+    "University of North Carolina at Chapel Hill",
+  );
+  assert.equal(matched["Major/Discipline"], "Computer Science");
+  assert.equal(matched["Company Phone"], undefined);
+  assert.equal(matched["Supervisor's Name"], undefined);
+  assert.equal(matched["Reason for Leaving"], undefined);
+
+  // Outside a work history section, City/State use the candidate's home location.
+  const personal = Object.fromEntries(
+    matchPage(
+      [
+        { index: 0, label: "City" },
+        { index: 1, label: "State" },
+      ],
+      fields,
+    ).map((m) => [m.label, m.value]),
+  );
+  assert.equal(personal.City, "Chapel Hill");
+  assert.equal(personal.State, "NC");
+
+  // Never auto-fill "N/A" when the candidate actually requires sponsorship.
+  const needsSponsor = matchPage(
+    [labels[0]],
+    [
+      [
+        "Do you currently, or will you in the future, require sponsorship for employment authorization?",
+        "Yes",
+      ],
+    ],
+  );
+  assert.equal(needsSponsor.length, 0);
+
+  // Inside a work history section without saved job location, never fall back to home city/state.
+  const noJobLoc = Object.fromEntries(
+    matchPage(
+      [
+        { index: 0, label: "Company Name" },
+        { index: 1, label: "City" },
+        { index: 2, label: "State" },
+      ],
+      [
+        ["City", "Chapel Hill"],
+        ["State", "NC"],
+        ["Current company", "Sheetz"],
+      ],
+    ).map((m) => [m.label, m.value]),
+  );
+  assert.equal(noJobLoc["Company Name"], "Sheetz");
+  assert.equal(noJobLoc.City, undefined);
+  assert.equal(noJobLoc.State, undefined);
+});

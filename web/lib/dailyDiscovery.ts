@@ -1,5 +1,7 @@
 import type { Listing } from "./jobFeeds";
 import type { DiscoveredJob, TargetingPrefs } from "./career";
+import { effectiveMinSalary } from "./colSalary.mjs";
+import { isDefenseJob } from "./defenseFilter.mjs";
 
 export type ScanStats = {
   discovered: number;
@@ -174,7 +176,7 @@ export function shortlist(
       !(input.region === "local_remote" && remote)
     )
       continue;
-    if (blocked(j)) continue;
+    if (blocked(j) || isDefenseJob(j)) continue;
     const range = description.match(
       /\$([\d,]+)(?:\.\d{2})?(k)?\s*(?:\/\s*(?:yr|year)\.?\s*)?(?:-|–|—|to)\s*\$?([\d,]+)(?:\.\d{2})?(k)?\b/i,
     );
@@ -185,11 +187,14 @@ export function shortlist(
     const salaryMin =
       j.salaryMin ??
       (range && hi >= 25000 ? dollars(range[1], range[2] || range[4]) : null);
+    const minRequired = effectiveMinSalary(
+      places.join(" · "),
+      prefs.salaryMin,
+    );
     if (
       salaryMax !== null &&
-      prefs.salaryMin !== null &&
       j.salaryCurrency === "USD" &&
-      salaryMax < prefs.salaryMin
+      salaryMax < minRequired
     )
       continue;
     candidates.push({
@@ -364,6 +369,7 @@ export function mergeOpenings(
       (j) =>
         j.fitScore >= 70 &&
         !j.excluded &&
+        !isDefenseJob(j) &&
         Date.parse(j.postedAt) <= now &&
         Date.parse(j.postedAt) > now - 3 * DAY &&
         fresh(j),

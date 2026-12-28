@@ -1,3 +1,6 @@
+import { effectiveMinSalary } from "./colSalary.mjs";
+import { isDefenseJob } from "./defenseFilter.mjs";
+
 export type NewsJob = {
   id: string;
   company: string;
@@ -115,7 +118,7 @@ export function assess(
       !/\b(bachelor|undergraduate|b\.?s\.?|equivalent)\b/i.test(
         requirements,
       )) ||
-    (job.max !== null && job.max < minimum) ||
+    (job.max !== null && job.max < effectiveMinSalary(location, minimum)) ||
     excluded.some(
       (x) =>
         x.trim() &&
@@ -125,13 +128,7 @@ export function assess(
     )
   )
     return null;
-  if (
-    policy.defense === false &&
-    /\b(clearance|military|defen[cs]e|department of defense|dod|booz allen|lockheed martin|northrop grumman|general dynamics|raytheon|leidos|oddball)\b/i.test(
-      company + " " + requirements,
-    )
-  )
-    return null;
+  if (policy.defense !== true && isDefenseJob(job)) return null;
   if (
     policy.graduated === false &&
     /completed within the past|already graduated/i.test(requirements)

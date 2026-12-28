@@ -349,11 +349,12 @@ export function ExperienceBankPanel({
             </select>
           </label>
           <label className={s.field}>
-            Minimum salary ({t.currency})
+            Minimum salary ({t.currency}, Raleigh base)
             <input
               type="number"
-              min={0}
+              min={85000}
               step={5000}
+              placeholder="85000"
               value={t.salaryMin ?? ""}
               onChange={(e) =>
                 updateTargeting({
@@ -361,6 +362,10 @@ export function ExperienceBankPanel({
                 })
               }
             />
+            <small className={s.note}>
+              Floor is $85k in Raleigh and lower-cost cities; higher-COL cities
+              scale up automatically.
+            </small>
           </label>
           <label className={s.field}>
             Maximum salary ({t.currency})
@@ -525,7 +530,7 @@ export function ExperienceBankPanel({
                       next[idx] = { ...exp, dataScienceTitle: e.target.checked ? "Data Science Intern" : undefined };
                       setDraft({ ...draft, experiences: next });
                     }} />
-                  {" "}Use Data Science Intern on data science résumés
+                  {" "}Use Data Science Intern on data, analytics, and ML résumés
                 </label>
               )}
               <label className={s.field}>

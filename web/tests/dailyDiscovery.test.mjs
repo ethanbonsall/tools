@@ -7,7 +7,7 @@ const prefs = {
   started: new Date(now).toISOString(),
   region: "us",
   focus: "both",
-  targeting: { locations: ["Chicago"], salaryMin: 75000 },
+  targeting: { locations: ["Chicago"], salaryMin: 85000 },
   skills: [{ items: ["Python", "SQL"] }],
   recent: [],
   existing: [],
@@ -31,7 +31,8 @@ test("daily shortlist enforces publication, location, experience and pay filters
     { postedAt: new Date(now - 3 * DAY).toISOString() },
     { postedAt: "" },
     { postedAt: new Date(now + 1).toISOString() },
-    { salaryMax: 74999 },
+    { salaryMax: 84999, location: "Raleigh, NC" },
+    { salaryMax: 114999, location: "Seattle, WA" },
     { location: "Toronto, Canada" },
     { location: "Remote in UK" },
     { role: "Senior Software Engineer I" },
@@ -282,10 +283,130 @@ test("Simplify subtitles confirm a feed title, but cannot substitute an unrelate
     !samePostingTitle("Software Engineer Early Career - Other Team", listing),
   );
   const [j] = shortlist(
-    [job(1, { description: "Target Range $70,304.00 /Yr. - $80,000.00 /Yr" })],
+    [
+      job(1, {
+        location: "Raleigh, NC",
+        description: "Target Range $80,000.00 /Yr. - $90,000.00 /Yr",
+      }),
+    ],
     prefs,
   );
-  assert.equal(j.salaryMax, 80000);
+  assert.equal(j.salaryMax, 90000);
+});
+
+import { effectiveMinSalary } from "../lib/colSalary.mjs";
+test("COL salary floor never drops below $85k in Raleigh or lower-COL cities and scales up in higher-COL cities", () => {
+  assert.equal(effectiveMinSalary("Raleigh, NC", null), 85000);
+  assert.equal(effectiveMinSalary("Raleigh, NC", 70000), 85000);
+  assert.equal(effectiveMinSalary("Remote in USA", 70000), 85000);
+  assert.equal(effectiveMinSalary("Pittsburgh, PA", 85000), 85000);
+  assert.equal(effectiveMinSalary("Raleigh, NC", 100000), 100000);
+  assert.ok(effectiveMinSalary("Chicago, IL", 85000) > 85000);
+  assert.ok(
+    effectiveMinSalary("Seattle, WA", 85000) >
+      effectiveMinSalary("Chicago, IL", 85000),
+  );
+  assert.ok(
+    effectiveMinSalary("New York, NY", 85000) >
+      effectiveMinSalary("Seattle, WA", 85000),
+  );
+  assert.ok(
+    effectiveMinSalary("San Francisco, CA", 85000) >
+      effectiveMinSalary("New York, NY", 85000),
+  );
+  // Multi-location role available in Raleigh should use Raleigh's $85k floor.
+  assert.equal(
+    effectiveMinSalary("San Francisco, CA · Raleigh, NC", 85000),
+    85000,
+  );
+  // Shortlist enforces the COL floor even if a profile still holds a lower salaryMin.
+  const lowPrefs = { ...prefs, targeting: { ...prefs.targeting, salaryMin: 60000 } };
+  assert.equal(
+    shortlist([job(1, { location: "San Francisco, CA", salaryMax: 120000 })], lowPrefs)
+      .length,
+    0,
+  );
+  assert.equal(
+    shortlist([job(2, { location: "San Francisco, CA", salaryMax: 140000 })], lowPrefs)
+      .length,
+    1,
+  );
+  assert.equal(
+    shortlist([job(3, { location: "Raleigh, NC", salaryMax: 85000 })], lowPrefs)
+      .length,
+    1,
+  );
+  assert.equal(
+    shortlist([job(4, { location: "Pittsburgh, PA", salaryMax: 84000 })], lowPrefs)
+      .length,
+    0,
+  );
+  // Undisclosed salaries are still retained.
+  assert.equal(
+    shortlist([job(5, { location: "New York, NY", salaryMax: null })], lowPrefs)
+      .length,
+    1,
+  );
+  // Arlington, TX must not be treated as Arlington, VA.
+  assert.equal(effectiveMinSalary("Arlington, TX", 85000), 85000);
+  assert.ok(effectiveMinSalary("Arlington, VA", 85000) > 100000);
+});
+
+import { mergeOpenings } from "../lib/dailyDiscovery.ts";
+import { isDefenseJob } from "../lib/defenseFilter.mjs";
+test("defense contractors, cleared roles, and military programs are excluded without blocking normal tech roles", () => {
+  const blocked = [
+    job(1, { company: "SEACORP", role: "Software Engineer - Data Platforms" }),
+    job(2, { company: "Lockheed Martin" }),
+    job(3, { company: "Northrop Grumman" }),
+    job(4, { company: "Anduril Industries" }),
+    job(5, { company: "L3Harris" }),
+    job(6, { company: "Booz Allen Hamilton" }),
+    job(7, { company: "Leidos" }),
+    job(8, { company: "RTX" }),
+    job(9, { company: "SAIC" }),
+    job(10, { company: "Acme Defense Systems" }),
+    job(11, {
+      company: "Example Tech",
+      description: "Must be able to obtain a Secret clearance.",
+    }),
+    job(12, {
+      company: "Example Tech",
+      description: "Work on the SWFTS program supporting U.S. Navy fleet operations.",
+    }),
+    job(13, {
+      company: "Example Tech",
+      description: "Building distributed analytics for Department of Defense contracts.",
+    }),
+    job(14, {
+      company: "Example Tech",
+      description: "Active TS/SCI clearance required.",
+    }),
+  ];
+  assert.deepEqual(shortlist(blocked, prefs), []);
+  // Existing queued defense jobs are also hidden by mergeOpenings.
+  assert.deepEqual(
+    mergeOpenings(
+      blocked.map((j) => ({ ...j, fitScore: 95, excluded: false })),
+      [],
+      now,
+    ),
+    [],
+  );
+  // Normal tech/fintech/security roles must not trigger false positives.
+  const allowed = [
+    job(20, {
+      company: "Stripe",
+      description: "Build payment APIs with defense in depth and Dodd-Frank compliance.",
+    }),
+    job(21, {
+      company: "Cloudflare",
+      description: "Improve cyber defense and automated threat mitigation.",
+    }),
+  ];
+  assert.equal(shortlist(allowed, prefs).length, 2);
+  assert.equal(isDefenseJob(allowed[0]), false);
+  assert.equal(isDefenseJob(allowed[1]), false);
 });
 
 import { skillCheck } from "../lib/jobFit.ts";

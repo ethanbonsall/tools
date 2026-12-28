@@ -820,6 +820,54 @@ test("cover letter prompt omits headers/cliches and strips accidental salutation
   assert.ok(!cleaned.paragraphs.some((p) => /Dear |Sincerely/i.test(p)));
 });
 
+test("cover letter accepts a full tailored letter, validates location, and renders full single-page PDF", async () => {
+  const {
+    validateCoverLetter,
+    letterNeedsRevision,
+    coverLetterPdf,
+    formatCoverLetterText,
+  } = await import("../lib/coverLetter.ts");
+  const { PDFDocument } = await import("pdf-lib");
+  const draft = validateCoverLetter({
+    companyLocation: "Manassas, VA",
+    paragraphs: [
+      "I am writing to apply for the Software Engineer - Data Platforms position at SEACORP. The opportunity to engineer distributed data systems for the Submarine Warfare Federated Tactical Systems (SWFTS) program, where software reliability and performance directly support U.S. Navy fleet operations, is the exact kind of high-impact technical challenge I want to take on. As a Computer Science student at the University of North Carolina at Chapel Hill graduating in May 2027, I bring hands-on experience building data pipelines, backend services, and full-stack applications across internships and research.",
+      "My background centers on designing data-intensive software that performs reliably under real-world constraints. During my Data Analytics internship at Marsh McLennan Agency, I independently architected and built an internal data dashboard tool from the ground up, engineering backend query precalculation, lazy loading, and optimistic UI updates to keep complex datasets responsive for stakeholders. Previously, as a Software Engineering Intern in the IT department at Sheetz, I executed enterprise data migrations and backend software tasks, sharpening my troubleshooting skills and experience working within structured engineering lifecycles. Across these roles and my technical work, I have built a strong foundation in Python, SQL, PySpark, Databricks, Delta Live Tables, FastAPI, and relational databases, giving me a running start on developing ingestion pipelines, schemas, and APIs for distributed lakehouse and cloud-native environments.",
+      "Beyond internships, I actively build and test complex systems that bridge modern data infrastructure and AI. I am currently developing Homebase, a cross-platform personal productivity application that integrates external APIs, automated Gmail-synced tracking, and AI-driven workflows. In parallel, I have developed a PyTorch generative modeling pipeline for multi-band EEG data, trained computer vision models on UNC's Longleaf GPU cluster, and built verification infrastructure and testbenches using SystemVerilog in an academic research lab. That combination of data engineering, applied AI/ML, and systematic verification aligns closely with SEACORP's emphasis on software testing, distributed services, and emerging AI technologies. I thrive in collaborative, fast-learning environments and am eager to deepen my expertise in Kubernetes, distributed storage, and Navy tactical data platforms alongside SEACORP's engineering team in Manassas. Thank you for your time and consideration. I would welcome the chance to discuss how my data engineering and software development experience can contribute to the SWFTS mission.",
+    ],
+  });
+  const profile = {
+    full_name: "Ethan Bonsall",
+    email: "ethan@example.com",
+    location: "Chapel Hill, NC",
+    links: [{ id: "1", label: "LinkedIn", url: "https://linkedin.com/in/ethanbonsall" }],
+    experiences: [{ company: "Marsh McLennan Agency" }],
+    projects: [{ name: "Homebase" }],
+  };
+  assert.equal(draft.companyLocation, "Manassas, VA");
+  assert.equal(letterNeedsRevision(draft, profile), false);
+  assert.equal(
+    validateCoverLetter({ companyLocation: "Remote", paragraphs: ["Sample paragraph."] })
+      .companyLocation,
+    undefined,
+  );
+  const text = formatCoverLetterText(profile, draft, {
+    company: "SEACORP",
+    date: new Date("2026-12-28T12:00:00Z"),
+  });
+  assert.match(text, /Dear Hiring Manager,/);
+  assert.match(text, /Sincerely,/);
+  assert.match(text, /Manassas, VA/);
+  const { pdf } = await coverLetterPdf(
+    profile,
+    "Software Engineer - Data Platforms",
+    draft,
+    { company: "SEACORP", date: new Date("2026-12-28T12:00:00Z") },
+  );
+  const doc = await PDFDocument.load(pdf);
+  assert.equal(doc.getPageCount(), 1);
+});
+
 test("saved listing is scoped to the account and posting across application steps", async () => {
   const { listingRecord, sameListing } = await import(
     "../extension/listing.mjs"

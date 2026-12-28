@@ -311,13 +311,66 @@ export default async function handler(
       return res.json({ version: row.updated_at });
     }
     const saved = fillAnswers([], p.qa_defaults);
-    const job = p.experiences.find((e) => e.current && e.kind !== "leadership");
+    const parseDateRank = (raw: string | undefined) => {
+      if (!raw) return 0;
+      const s = raw.trim().toLowerCase();
+      if (/present|current/.test(s)) return 999999;
+      const months: Record<string, number> = {
+        jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3,
+        apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7,
+        aug: 8, august: 8, sep: 9, sept: 9, september: 9,
+        oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12,
+      };
+      const ym = s.match(/\b([a-z]+)\s+(\d{4})\b/);
+      if (ym && months[ym[1]]) return Number(ym[2]) * 100 + months[ym[1]];
+      const y = s.match(/\b((?:19|20)\d{2})\b/);
+      return y ? Number(y[1]) * 100 : 0;
+    };
+    const splitLocation = (raw: string | undefined) => {
+      const parts = (raw || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (!parts.length) return { city: "", state: "" };
+      const city = parts[0] || "";
+      const second = parts[1] || "";
+      const state = /^(usa|us|united states)$/i.test(second) ? "" : second;
+      return { city, state };
+    };
+    const workExps = p.experiences.filter((e) => e.kind !== "leadership");
+    const job =
+      workExps.find((e) => e.current) ||
+      workExps
+        .slice()
+        .sort(
+          (a, b) =>
+            parseDateRank(b.endDate || b.startDate) -
+            parseDateRank(a.endDate || a.startDate),
+        )[0];
+    const homeLoc = splitLocation(p.location);
+    const jobLoc = splitLocation(job?.location);
     const fields = [
       ...contactDraft(p, "https://boards.greenhouse.io"),
       { question: "Full name", answer: p.full_name },
       { question: "Current location", answer: p.location },
+      { question: "City", answer: homeLoc.city },
+      { question: "State", answer: homeLoc.state },
       { question: "Current company", answer: job?.company },
       { question: "Current job title", answer: job?.role },
+      {
+        question: "Current job description",
+        answer: job?.bullets
+          ?.map((b) => b.trim())
+          .filter(Boolean)
+          .join("\n"),
+      },
+      { question: "Current job start date", answer: job?.startDate },
+      {
+        question: "Current job end date",
+        answer: job?.current ? "Present" : job?.endDate,
+      },
+      { question: "Current job city", answer: jobLoc.city },
+      { question: "Current job state", answer: jobLoc.state },
       { question: "Graduation date", answer: p.education[0]?.gradDate },
       { question: "Headline", answer: p.headline },
       { question: "Professional summary", answer: p.summary },

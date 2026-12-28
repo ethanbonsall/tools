@@ -81,7 +81,7 @@ Deno.serve(async (req) => {
     const policy = {
       defense:
         profile.qa_defaults.find((q) => q.id === "screening-defense")
-          ?.answer !== "No",
+          ?.answer === "Yes",
       graduated: profile.education.some(
         (e) => Date.parse(e.gradDate) <= Date.now(),
       ),

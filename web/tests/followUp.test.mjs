@@ -122,6 +122,18 @@ test("refresh prepared resumes using only the owner's selected bank overrides", 
       .experiences[0].role,
     "Data Science Intern",
   );
+  for (const dataRole of [
+    "Data Analyst",
+    "Junior Data Analytics Engineer",
+    "Data Engineer",
+    "Machine Learning Engineer",
+    "Business Intelligence Analyst",
+  ]) {
+    assert.equal(
+      buildTailoredResume({ ...job, role: dataRole }, p).experiences[0].role,
+      "Data Science Intern",
+    );
+  }
 });
 test("Gmail only creates one draft in the matching Jobs thread", () => {
   const props = new Map([["key", "test"]]),

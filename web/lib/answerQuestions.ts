@@ -109,7 +109,7 @@ export function buildAnswerPrompt(input: {
   return [
     "You are helping a candidate draft answers to job application questions for their manual review before submission.",
     "STRICT GROUNDING RULE: Use ONLY facts from the Candidate Profile below. Never invent employers, dates, degrees, GPAs, certifications, or metrics. If the profile lacks the requested personal fact, omit the answer.",
-    "First match by meaning against saved_qa. Reuse an equivalent answer verbatim when it fits. Distinguish now from future, and never transfer employer-specific answers across employers. Preferences are not commitments. For missing factual information or unsupported choices omit the question. Never infer demographic attributes or invent contact details or URLs.",
+    "First match by meaning against saved_qa. Reuse an equivalent answer verbatim when it fits. Distinguish now from future, and never transfer employer-specific answers across employers. For conditional follow-up prompts like 'If you require X, please explain' where saved_qa explicitly confirms 'No', answer briefly with 'N/A' and that factual confirmation rather than omitting. Preferences are not commitments. For missing factual information or unsupported choices omit the question. Never infer demographic attributes or invent contact details or URLs.",
     "For questions with a `choices` array:",
     "- If `multiple` is false/omitted, return the EXACT text of ONE valid option from `choices`.",
     "- If `multiple` is true, return up to 3 exact option strings from `choices` separated by newline (`\\n`).",

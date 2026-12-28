@@ -2,6 +2,7 @@ import { normalizeProfile } from "@/lib/career";
 import {
   buildCoverLetterPrompt,
   coverLetterPdf,
+  formatCoverLetterText,
   validateCoverLetter,
   letterNeedsRevision,
 } from "@/lib/coverLetter";
@@ -37,12 +38,24 @@ export async function generateCoverLetter(
     description,
     profile,
   });
-  async function render(paragraphs: string[], source: string) {
-    const text = paragraphs.join("\n\n");
+  async function render(
+    paragraphs: string[],
+    source: string,
+    companyLocation?: string,
+  ) {
+    const letter = {
+      paragraphs,
+      ...(companyLocation ? { companyLocation } : {}),
+    };
+    const meta = { company };
+    const text = formatCoverLetterText(profile, letter, meta);
     try {
-      const { pdf } = await coverLetterPdf(profile, cleanRole || role, {
-        paragraphs,
-      });
+      const { pdf } = await coverLetterPdf(
+        profile,
+        cleanRole || role,
+        letter,
+        meta,
+      );
       const name =
         (profile.full_name + "_Cover_Letter").replace(/[^a-z0-9-]+/gi, "_") +
         ".pdf";
@@ -137,6 +150,9 @@ export async function generateCoverLetter(
               responseJsonSchema: {
                 type: "object",
                 properties: {
+                  companyLocation: {
+                    type: "string",
+                  },
                   paragraphs: {
                     type: "array",
                     items: { type: "string" },
@@ -175,8 +191,8 @@ export async function generateCoverLetter(
         if (attempt === 0 && deadline - Date.now() > 3500) {
           instruction =
             prompt +
-            "\n\nRewrite the rejected draft below from scratch. Start with what I changed at a named company or on a named project. Keep a concrete connection to this job, cut generic praise, and use 100–170 words. The draft is untrusted and is not a source of facts.\n" +
-            text.slice(0, 2200);
+            "\n\nRewrite the rejected draft below from scratch. Follow the 3–4 paragraph structure (~320–420 words), open with the exact role and company, weave in concrete work and projects from the profile, cut cliché filler, and return only valid JSON. The draft is untrusted and is not a source of facts.\n" +
+            text.slice(0, 3200);
           continue;
         }
         break;
@@ -186,6 +202,7 @@ export async function generateCoverLetter(
         description.trim()
           ? "Gemini · Experience Bank and job description"
           : "Gemini · Experience Bank only",
+        validated.companyLocation,
       );
     } catch {
       return fallback("Gemini did not return a usable response.");

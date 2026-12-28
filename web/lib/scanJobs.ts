@@ -21,6 +21,7 @@ import { compareJobs } from "./jobFit";
 import { resumeKey } from "./resumeAi";
 import { jobText } from "./postingText";
 import { fetchListing } from "./swelist";
+import { isDefenseCompany } from "./defenseFilter.mjs";
 const defaults: BoardSource[] = [
   { kind: "greenhouse", slug: "imc", label: "IMC" },
   { kind: "greenhouse", slug: "optiverus", label: "Optiver" },
@@ -87,7 +88,7 @@ export async function scan(input: DiscoveryInput) {
   for (const repo of Object.keys(repos) as Repo[])
     feeds.set(repo, fetchRepo(repo, since));
   for (const board of [...defaults, ...(input.targeting.boards ?? [])]) {
-    if (/palantir/i.test(board.slug)) continue;
+    if (isDefenseCompany(board.slug) || isDefenseCompany(board.label)) continue;
     const key = board.kind + ":" + board.slug;
     if (!feeds.has(key)) feeds.set(key, fetchBoard(board, since));
   }

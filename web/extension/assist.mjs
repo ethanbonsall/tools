@@ -2,23 +2,43 @@ export function matchPage(labels, fields) {
   const normalize = (s) =>
     s
       .toLowerCase()
-      .replace(/[✱*?:._-]+/g, " ")
+      .replace(/[✱*?:.,_/\-]+/g, " ")
       .replace(/\s+/g, " ")
       .trim();
   const aliases = {
     "personal email address": "email",
     "contact number": "phone",
     "current employer name": "current company",
+    "company name": "current company",
+    "employer name": "current company",
+    employer: "current company",
     "current title": "current job title",
+    "position title": "current job title",
+    "job title": "current job title",
+    "description duties and responsibilities": "current job description",
+    "duties and responsibilities": "current job description",
+    "job duties": "current job description",
+    "job description": "current job description",
+    responsibilities: "current job description",
     college: "school",
     "university name": "school",
+    "school or institution": "school",
+    institution: "school",
+    "institution name": "school",
+    "major discipline": "discipline",
+    "discipline major": "discipline",
+    "major or discipline": "discipline",
+    "field of study major": "discipline",
+    "academic major": "discipline",
+    "area of study": "discipline",
     "cumulative gpa": "gpa",
     "graduation year": "end date year",
     "graduation month": "end date month",
     "expected graduation date": "graduation date",
     "portfolio link": "portfolio",
     "portfolio website": "portfolio",
-    "are you hispanic or latino": "are you hispanic/latino",
+    "are you hispanic or latino": "are you hispanic latino",
+    "are you hispanic latino": "are you hispanic latino",
     "please identify your gender": "gender",
     "please select your gender": "gender",
     "please identify your veteran status": "veteran status",
@@ -63,7 +83,34 @@ export function matchPage(labels, fields) {
   };
   const exact = new Map(fields.map(([q, a]) => [normalize(q), a]));
   const bank = new Map(fields.map(([q, a]) => [key(q), a]));
-  return labels.flatMap(({ index, label }) => {
+  const noSponsorship =
+    [...fields].some(
+      ([q, a]) =>
+        /\bsponsorship\b/i.test(q) &&
+        /\bfuture\b/i.test(q) &&
+        a?.trim().toLowerCase() === "no",
+    ) &&
+    ![...fields].some(
+      ([q, a]) =>
+        /\bsponsorship\b/i.test(q) && a?.trim().toLowerCase() === "yes",
+    );
+  const workStart = labels.findIndex(
+    (item) => key(item.label) === "current company",
+  );
+  const workEnd = labels.findIndex(
+    (item, idx) =>
+      idx > workStart &&
+      /^(school|discipline|degree|graduation date)$/.test(key(item.label)),
+  );
+  const inWorkSection = (pos) =>
+    workStart >= 0 && pos > workStart && (workEnd < 0 || pos < workEnd);
+  const hasEduSection = labels.some((item) =>
+    /^(school|discipline|degree|graduation date)$/.test(key(item.label)),
+  );
+  const eduStart = labels.findIndex((item) =>
+    /^(school|discipline|degree|graduation date)$/.test(key(item.label)),
+  );
+  return labels.flatMap(({ index, label }, pos) => {
     const q = key(label);
     if (
       !q ||
@@ -72,11 +119,30 @@ export function matchPage(labels, fields) {
       )
     )
       return [];
-    const value =
+    let value =
       exact.get(normalize(label)) ||
       bank.get(q) ||
       (q === "website" && bank.get("portfolio")) ||
       (q === "portfolio" && bank.get("website"));
+    if (inWorkSection(pos)) {
+      if (q === "city") value = bank.get("current job city") || "";
+      else if (q === "state") value = bank.get("current job state") || "";
+      else if (q === "start date")
+        value = bank.get("current job start date") || "";
+      else if (q === "end date") value = bank.get("current job end date") || "";
+    } else if (!value && q === "end date" && hasEduSection && pos > eduStart) {
+      value = bank.get("graduation date") || "";
+    }
+    if (
+      !value &&
+      noSponsorship &&
+      /\bif\b/.test(q) &&
+      /\b(sponsor\w*|visa)\b/.test(q) &&
+      /\b(explain|describe|details?|specify|elaborate)\b/.test(q)
+    ) {
+      value =
+        "N/A - I do not require sponsorship for employment now or in the future.";
+    }
     return value ? [{ index, label, value }] : [];
   });
 }

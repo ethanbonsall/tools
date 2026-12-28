@@ -6,11 +6,18 @@ import { assess,fetchListing } from "../lib/swelist.ts";
 
 const job={company:"Example",role:"Junior Software Developer",entry:true,location:"Denver",skills:["Python"],requirements:"Python required",max:null,min:null};
 test("newsletter defers scoring to Gemini and enforces hard requirements and eligibility",async()=>{
- assert.equal(assess(job,75000).pending,true);
- assert.equal(assess({...job,location:"Remote in USA"},75000).pending,true);
+ assert.equal(assess(job,85000).pending,true);
+ assert.equal(assess({...job,location:"Remote in USA"},85000).pending,true);
  const fit={...job,skills:["Python","SQL","Java"]};
- assert.equal(assess(fit,75000).score,undefined);
- for (const patch of [{entry:false},{role:"Senior Developer"},{max:72000},{requirements:"5+ years experience"},{requirements:"Secret clearance required"}])assert.equal(assess({...fit,...patch},75000,[],{defense:false}),null);
+ assert.equal(assess(fit,85000).score,undefined);
+ for (const patch of [{entry:false},{role:"Senior Developer"},{max:95000},{requirements:"5+ years experience"},{requirements:"Secret clearance required"}])assert.equal(assess({...fit,...patch},85000,[],{defense:false}),null);
+ assert.equal(assess({...fit,location:"Raleigh, NC",max:85000},70000).pending,true);
+ assert.equal(assess({...fit,location:"Raleigh, NC",max:84999},70000),null);
+ assert.equal(assess({...fit,location:"New York, NY",max:120000},85000),null);
+ assert.equal(assess({...fit,location:"New York, NY",max:130000},85000).pending,true);
+ // Defense contractors are excluded by default even without passing policy.defense = false.
+ assert.equal(assess({...fit,company:"SEACORP"},85000),null);
+ assert.equal(assess({...fit,requirements:"Active Secret clearance required"},85000),null);
  await assert.rejects(fetchListing("https://example.com/"));
 });
 test("newsletter script sends only deduplicated job fields and skips unrelated mail",async()=>{

@@ -217,7 +217,7 @@ export type DiscoveredJob = {
 
 export const DEFAULT_TARGETING: TargetingPrefs = {
   targetTitles: [],
-  salaryMin: null,
+  salaryMin: 85000,
   salaryMax: null,
   currency: "USD",
   locations: [],
@@ -378,7 +378,7 @@ function formatDates(start: string, end: string, current: boolean) {
 // A display title for tailored résumés only. Keep the employer record intact.
 export function resumeRole({role, dataScienceTitle}: ExperienceItem, target: string) {
   return dataScienceTitle === "Data Science Intern" && /^software engineer(?:ing)? intern$/i.test(role.trim()) &&
-    /\bdata[- ](?:scientists?|science)\b/i.test(target)
+    /\b(?:data[- ](?:scientists?|science|analysts?|analytics|engineer(?:ing)?)|business intelligence|bi analyst|machine learning|analytics)\b/i.test(target)
     ? "Data Science Intern" : role;
 }
 
