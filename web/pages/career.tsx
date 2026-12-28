@@ -1,8 +1,7 @@
-import { FollowUps } from "@/components/career/FollowUps";
 import { fillAnswers, contactDraft } from "@/lib/screening";
 import Head from "next/head";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { activeApplication, followUpDays } from "@/lib/applicationTiming";
+import { activeApplication } from "@/lib/applicationTiming";
 import { useEffect, useState } from "react";
 import {
   BarChart3,
@@ -127,9 +126,6 @@ export default function CareerPage() {
     ...employerBlocks,
     ...profile.targeting.excludedCompanies,
   ]);
-  const reminders = applications.filter(
-    (app) => followUpDays(app, nowMs) && !blocked({...app,url:app.job_url,description:app.job_description}),
-  );
   async function queueDiscoveredJob(
     job: DiscoveredJob,
     prepared?: ResumeSnapshot,
@@ -346,13 +342,7 @@ export default function CareerPage() {
         </button>
       ) : tab === "pipeline" ? (
         applications.length ? (
-          <>
-            <FollowUps apps={reminders} fullName={profile.full_name} now={nowMs} onSelect={setSelected}/>
-            <PipelineView
-              applications={applications}
-              onSelect={(app) => setSelected(app)}
-            />
-          </>
+          <PipelineView applications={applications} onSelect={setSelected} />
         ) : (
           <div className="panel hb-empty">
             <BriefcaseBusiness />

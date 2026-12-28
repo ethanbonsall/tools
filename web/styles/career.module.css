@@ -692,16 +692,3 @@
   .jobCard, .boardPanel { padding: 14px; }
   .jobTop { gap: 8px; flex-wrap: wrap; }
 }
-
-.followRow {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  border-top:1px solid var(--border);
-  padding-block:12px;
-  gap:10px;
-  flex-wrap:wrap;
-  overflow-wrap:anywhere;
-}
-
-.followRow > :first-child { flex:1 1 230px; }

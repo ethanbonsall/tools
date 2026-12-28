@@ -5,7 +5,6 @@ import {
   buildDailyCashflow,
   findAppleAccount,
 } from "@/lib/financeView";
-import { followUpDays } from "@/lib/applicationTiming";
 import { beforeEvent } from "@/lib/briefing";
 import Head from "next/head";
 import { allocate } from "@/lib/budget";
@@ -163,7 +162,7 @@ export default function Dashboard() {
       const { data, error } = await supabase
         .from("career_applications")
         .select(
-          "id,company,role,status,applied_at,last_activity_at,last_email_at,source,stage_history",
+          "id,company,role,status,applied_at,last_activity_at,last_email_at,source",
         )
         .eq("user_id", userId)
         .in("status", ["Applied", "Assessment", "Interview", "Offer"]);
@@ -254,7 +253,6 @@ export default function Dashboard() {
   const next = upcoming.find((e) => !e.allDay && e.day === today);
   const jobs = career.data ?? [];
   const interviews = jobs.filter((j) => j.status === "Interview").length;
-  const followUps = jobs.filter((j) => followUpDays(j, now.getTime())).length;
   const openIdeas = ideas.items
     .map(readIdea)
     .filter((i) => i.status !== "Done");
@@ -288,14 +286,6 @@ export default function Dashboard() {
         "Your next event starts at " + formatShortTime(next.startTime) + ".",
     });
   }
-  if (on("career") && followUps)
-    highlights.push({
-      id: "career",
-      text:
-        followUps +
-        (followUps === 1 ? " application has" : " applications have") +
-        " gone a week without an update.",
-    });
   if (
     !due &&
     on("todo") &&
@@ -328,7 +318,7 @@ export default function Dashboard() {
           " than the week before.",
       });
   }
-  if (on("career") && interviews && !followUps)
+  if (on("career") && interviews)
     highlights.push({
       id: "career",
       text:
