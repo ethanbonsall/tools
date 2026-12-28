@@ -132,47 +132,73 @@ export async function generateCoverLetter(
   if (prompt.length > 160000)
     return fallback("Profile exceeds the Gemini request limit.");
   const deadline = Date.now() + timeout;
+  const models = [ai.model, "gemini-2.5-flash"].filter(
+    (m, i, list) => Boolean(m) && list.indexOf(m) === i,
+  );
+  const callGemini = async (text: string) => {
+    let lastStatus = 0;
+    for (let i = 0; i < models.length; i++) {
+      const model = models[i];
+      const maxTries = i === 0 ? 2 : 1;
+      for (let t = 0; t < maxTries; t++) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 500) break;
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": ai.apiKey!,
+            },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text }] }],
+              generationConfig: {
+                responseMimeType: "application/json",
+                responseJsonSchema: {
+                  type: "object",
+                  properties: {
+                    companyLocation: {
+                      type: "string",
+                    },
+                    paragraphs: {
+                      type: "array",
+                      items: { type: "string" },
+                    },
+                  },
+                  required: ["paragraphs"],
+                  additionalProperties: false,
+                },
+                maxOutputTokens: 4096,
+              },
+            }),
+            signal: AbortSignal.timeout(Math.max(1, remaining)),
+          },
+        );
+        if (resp.ok) return { ok: true as const, resp };
+        lastStatus = resp.status;
+        if (![500, 502, 503, 504].includes(resp.status)) {
+          return { ok: false as const, status: resp.status };
+        }
+        if (deadline - Date.now() <= 4500) break;
+        if (typeof setTimeout === "function") {
+          await new Promise((resolve) => setTimeout(resolve, 600));
+        }
+      }
+    }
+    return { ok: false as const, status: lastStatus || 503 };
+  };
   let instruction = prompt;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const aiResp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ai.model)}:generateContent`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": ai.apiKey,
-          },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: instruction }] }],
-            generationConfig: {
-              responseMimeType: "application/json",
-              responseJsonSchema: {
-                type: "object",
-                properties: {
-                  companyLocation: {
-                    type: "string",
-                  },
-                  paragraphs: {
-                    type: "array",
-                    items: { type: "string" },
-                  },
-                },
-                required: ["paragraphs"],
-                additionalProperties: false,
-              },
-              maxOutputTokens: 4096,
-            },
-          }),
-          signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
-        },
-      );
-      if (!aiResp.ok)
+      const result = await callGemini(instruction);
+      if (!result.ok)
         return fallback(
-          aiResp.status === 429
+          result.status === 429
             ? "Gemini quota reached."
-            : "Gemini request failed (" + aiResp.status + ").",
+            : "Gemini request failed (" + result.status + ").",
         );
+      const aiResp = result.resp;
       const payload = (await aiResp.json()) as {
         candidates?: {
           content?: { parts?: { text?: string; thought?: boolean }[] };

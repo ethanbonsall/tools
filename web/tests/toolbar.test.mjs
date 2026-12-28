@@ -1027,6 +1027,76 @@ test("generate real single-page PDF with model output and with a quota fallback"
   }
 });
 
+test("cover letter retries transient 503 responses and falls back to backup model", async () => {
+  const ts = (await import("typescript")).default;
+  const api = {
+    ...(await import("../lib/career.ts")),
+    ...(await import("../lib/coverLetter.ts")),
+    getUserCredential: async () => null,
+    resolveResumeAi: () => ({ model: "primary-model", apiKey: "test" }),
+  };
+  const exports = {};
+  const urls = [];
+  const js = ts.transpileModule(
+    await readFile("lib/coverLetterServer.ts", "utf8"),
+    {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    },
+  ).outputText;
+  runInNewContext(js, {
+    exports,
+    require: () => api,
+    Buffer,
+    AbortSignal,
+    setTimeout: (fn) => fn(),
+    fetch: async (url) => {
+      urls.push(String(url));
+      if (urls.length <= 2) return { ok: false, status: 503 };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      paragraphs: [
+                        "I am writing to apply for the Engineer role at Acme. On the Demo project, I built a dashboard from the ground up to help teams track projects, monitor upcoming deadlines, and surface blockers before they delayed releases.",
+                        "That experience directly relates to building reliable analytics workflows for Acme's engineering platform. I enjoy turning messy operational requirements into clean interfaces and dependable backend services. I would welcome the chance to contribute to your team, learn from your engineers, and continue sharpening my systems skills.",
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      };
+    },
+  });
+  const file = await exports.generateCoverLetter(
+    { id: "owner" },
+    undefined,
+    {
+      full_name: "Example",
+      projects: [{ name: "Demo", bullets: ["Built a dashboard to track projects."] }],
+    },
+    "Acme",
+    "Engineer",
+    "Build a dashboard.",
+  );
+  assert.match(file.source, /^Gemini ·/);
+  assert.equal(urls.length, 3);
+  assert.match(urls[0], /primary-model/);
+  assert.match(urls[1], /primary-model/);
+  assert.match(urls[2], /gemini-2\.5-flash/);
+});
+
 test("opening a job from Career populates a sidebar even without an upload field", async () => {
   const { listingRecord, sameListing } = await import(
     "../extension/listing.mjs"
