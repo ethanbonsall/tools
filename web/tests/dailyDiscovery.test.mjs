@@ -408,7 +408,7 @@ test("defense contractors, cleared roles, and military programs are excluded wit
     job(22, {
       company: "Datadog",
       description:
-        "Trusted by customers across finance, healthcare, and defense industries, with FedRAMP and DoD IL5 compliance. Team includes alumni from Palantir and Lockheed Martin.",
+        "Trusted by customers across finance, healthcare, and defense industries, with FedRAMP and DoD IL5 compliance. Team includes alumni from Lockheed Martin.",
     }),
     job(23, {
       company: "Notion",
