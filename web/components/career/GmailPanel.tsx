@@ -229,7 +229,7 @@ export function GmailPanel({
       ]);
       if (a.kind === "disconnect")
         toast.success(
-          "Disconnected. Run stopJobs in Apps Script to remove the timer.",
+          "Gmail disconnected.",
         );
     },
     onError: () => toast.error("Couldn’t save changes. Refresh and try again."),
@@ -277,25 +277,17 @@ export function GmailPanel({
           <p>
             {link.last_sync_at
               ? "Last checked " + new Date(link.last_sync_at).toLocaleString()
-              : "Waiting for the first check. Run syncJobs in Apps Script now or wait up to 15 minutes."}
+              : "Waiting for the first sync."}
           </p>
-          <small>
-            Checks the Jobs label every 15 minutes. Disconnect stops imports and
-            keeps existing records. Run stopJobs in Apps Script to remove the
-            timer.
-          </small>
-          <label>
-            <input type="checkbox" checked={!!link.draft_followups}
-              disabled={drafts.isPending} onChange={e => drafts.mutate(e.target.checked)} />
-            {" "}Gmail follow-up drafts
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={!!link.draft_followups}
+              disabled={drafts.isPending}
+              onChange={(e) => drafts.mutate(e.target.checked)}
+            />
+            Auto-draft follow-ups
           </label>
-          {link.draft_followups && <>
-            <small>Add FollowUps.gs to your existing Jobs script, allow Gmail draft access and run setupFollowUps once. It checks hourly after seven quiet days. You review and send each draft.</small>
-            <button className="hb-secondary" onClick={() => void copy("FollowUps.gs")}>
-              {copied === "FollowUps.gs" ? "Copied" : "Copy FollowUps.gs"}
-            </button>
-            {preview.name === "FollowUps.gs" && !copied && <textarea readOnly value={preview.source} aria-label="FollowUps.gs" />}
-          </>}
         </>
       ) : (
         <>
