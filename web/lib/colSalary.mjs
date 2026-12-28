@@ -17,7 +17,8 @@ const CITY_COL = [
   },
   {
     factor: 1.35,
-    pattern: /\b(?:seattle|bellevue|redmond|kirkland|boston|cambridge|waltham)\b/i,
+    pattern:
+      /\b(?:seattle|bellevue|redmond|kirkland|boston|cambridge|waltham)\b/i,
   },
   {
     factor: 1.3,
@@ -38,7 +39,8 @@ const CITY_COL = [
   },
   {
     factor: 1.05,
-    pattern: /\b(?:salt lake city|tampa|phoenix|scottsdale|houston|dallas|plano|irving|fort worth)\b/i,
+    pattern:
+      /\b(?:salt lake city|tampa|phoenix|scottsdale|houston|dallas|plano|irving|fort worth)\b/i,
   },
 ];
 
@@ -50,7 +52,7 @@ export function locationColFactor(place) {
   const s = String(place || "").trim();
   if (!s) return 1;
   // Remote roles can be worked from Raleigh, so they use the 1.00 baseline.
-  if (/\bremote\b/i.test(s) && !CITY_COL.some((entry) => entry.pattern.test(s))) {
+  if (/\bremote\b/i.test(s) && !/\b(?:no|not|non)[ -]remote\b/i.test(s)) {
     return 1;
   }
   for (const entry of CITY_COL) {
@@ -68,7 +70,7 @@ export function locationColFactor(place) {
  */
 export function jobColFactor(location) {
   const parts = String(location || "")
-    .split(/ · |;|\s+\/\s+/)
+    .split(/ · |;|\s+\/\s+|\s+or\s+(?=[A-Z])|\s*\|\s*/)
     .map((p) => p.trim())
     .filter(Boolean);
   if (!parts.length) return 1;
@@ -90,5 +92,5 @@ export function effectiveMinSalary(location, configuredMin = null) {
       : 0;
   const base = Math.max(DEFAULT_RALEIGH_MIN_SALARY, numeric);
   const factor = Math.max(1, jobColFactor(location));
-  return Math.round((base * factor) / 1000) * 1000;
+  return Math.max(base, Math.round((base * factor) / 1000) * 1000);
 }

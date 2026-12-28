@@ -12,7 +12,7 @@ import { tailoringFacts } from "../lib/resumeAi.ts";
 const [authorized, now, future] = screening;
 
 test("screening has unique IDs, no assumed eligibility and independently clearable sponsorship answers", () => {
-  assert.equal(new Set(screening.map((f) => f.id)).size, 12);
+  assert.equal(new Set(screening.map((f) => f.id)).size, 13);
   assert.deepEqual(fillAnswers([], []), []);
   const answers = setAnswer(setAnswer([], now, "No"), future, "Yes");
   assert.equal(answers.length, 2);

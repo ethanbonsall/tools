@@ -143,7 +143,13 @@ test("assist saves only selected edits for the signed-in owner, guarded by the p
                     { label: "Network", url: "https://linkedin.com/in/test" },
                   ],
                   skills: [{ category: "Coding", items: ["SQL", "Java"] }],
-                  education: [{ school: "Example", gradDate: "May 2027" }],
+                  education: [{ school: "Example", gradDate: "May 2027", field:"Computer Science and Data Science" }],
+                  experiences: [
+                    { company: "Early", endDate: "2026-01" },
+                    { company: "Later", endDate: "2026-12", supervisor:"Example" },
+                    { company: "Current", current:true, location:"Durham, NC" },
+                    { company: "Club", kind:"leadership", current:true },
+                  ],
                   qa_defaults: [{ question: "Prior", answer: "Kept" }],
                 },
               ],
@@ -167,6 +173,11 @@ test("assist saves only selected edits for the signed-in owner, guarded by the p
       { json: (o) => o, status: (n) => ({ end: () => n }) },
     );
   const bank = await call({});
+  assert.equal(bank.work.map(e => e.company).join(","), "Current,Later,Early");
+  assert.equal(bank.work[1].supervisor, "Example");
+  assert.equal(bank.work[0].end, "");
+  assert.equal(bank.work[0].city, "Durham");
+  assert.equal(reviewRows([{label:"Major/Discipline",index:1}],bank.fields)[0].value, "Computer Science and Data Science");
   const mapped = reviewRows(
     [
       "Website link",
@@ -816,6 +827,9 @@ test("cover letter prompt omits headers/cliches and strips accidental salutation
       "Sincerely, Ethan Bonsall",
     ],
   });
+  const close = "Thank you for your time. I would welcome a conversation about your reporting tools.";
+  assert.deepEqual(validateCoverLetter({ paragraphs: [close] }).paragraphs, [close]);
+  assert.equal(validateCoverLetter({ paragraphs: ["x".repeat(2201)] }), null);
   assert.deepEqual(cleaned.paragraphs.length, 2);
   assert.ok(!cleaned.paragraphs.some((p) => /Dear |Sincerely/i.test(p)));
 });
@@ -1094,7 +1108,7 @@ test("cover letter retries transient 503 responses and falls back to backup mode
   assert.equal(urls.length, 3);
   assert.match(urls[0], /primary-model/);
   assert.match(urls[1], /primary-model/);
-  assert.match(urls[2], /gemini-2\.5-flash/);
+  assert.match(urls[2], /gemini-3\.5-flash-lite/);
 });
 
 test("opening a job from Career populates a sidebar even without an upload field", async () => {

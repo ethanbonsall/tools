@@ -117,16 +117,20 @@ export function validateCoverLetter(raw: unknown): CoverLetterDraft | null {
   if (!Array.isArray(obj.paragraphs)) return null;
   const paragraphs = obj.paragraphs
     .filter((p): p is string => typeof p === "string")
-    .map((p) => clean(p).slice(0, 2200))
+    .map((p) => clean(p))
     .filter(Boolean)
     .filter(
       (p) =>
-        !/^(?:dear |hello |hi |to whom|re:|sincerely|best(?: regards)?|regards|warm regards|thank you for your time)/i.test(
+        !/^(?:dear |hello |hi |to whom|re:|sincerely|best(?: regards)?|regards|warm regards|thank you for your time[.!]?$)/i.test(
           p,
         ),
-    )
-    .slice(0, 5);
-  if (!paragraphs.length) return null;
+    );
+  if (
+    !paragraphs.length ||
+    paragraphs.length > 5 ||
+    paragraphs.some((p) => p.length > 2200)
+  )
+    return null;
   if (paragraphs.some((p) => /\[(add|insert|provide|enter|your)\b/i.test(p))) {
     return null;
   }
@@ -190,13 +194,7 @@ export function formatCoverLetterText(
   const location = clean(letter.companyLocation || meta.location || "");
   const header = [
     dateStr,
-    [
-      "Hiring Manager",
-      company,
-      location,
-    ]
-      .filter(Boolean)
-      .join("\n"),
+    ["Hiring Manager", company, location].filter(Boolean).join("\n"),
     "Dear Hiring Manager,",
   ];
   const closing = ["Sincerely,", clean(profile.full_name || "")]
@@ -263,7 +261,10 @@ export async function coverLetterPdf(
     links[0]?.url ||
     "";
   const contactParts = [
-    sanitize(profile.location || "").replace(/,\s*(?:USA|US|United States)$/i, ""),
+    sanitize(profile.location || "").replace(
+      /,\s*(?:USA|US|United States)$/i,
+      "",
+    ),
     sanitize(profile.email || ""),
     sanitize(formatDisplayLink(primaryLink)),
   ].filter(Boolean);
@@ -271,7 +272,8 @@ export async function coverLetterPdf(
     const contactLine = contactParts.join("  |  ");
     const contactSize = Math.min(
       9.5,
-      (9.5 * maxWidth) / Math.max(1, normal.widthOfTextAtSize(contactLine, 9.5)),
+      (9.5 * maxWidth) /
+        Math.max(1, normal.widthOfTextAtSize(contactLine, 9.5)),
     );
     page.drawText(contactLine, {
       x: left,

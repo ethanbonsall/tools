@@ -17,6 +17,7 @@ export const screening: Field[] = [
     id: "sponsorship-future",
     question: "Will you need employer sponsorship in the future?",
   },
+  { id: "visa-dependent", question: "Do you rely on someone else for your visa?" },
   { id: "start-date", question: "Earliest available start date", kind: "date" },
   {
     id: "desired-salary",

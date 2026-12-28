@@ -505,9 +505,10 @@ async function start() {
   async function questions() {
     if (!page.labels.length) return;
     const fields = page.labels;
-    const missing = reviewRows(fields, bank.fields)
+    const missing = reviewRows(fields, bank.fields, [], bank.work)
       .filter(
         (f) =>
+          !f.factual &&
           !f.value &&
           !/\b(race|racial|ethnic\w*|hispanic|latino|gender|veteran|disabilit\w*|pronouns?|linkedin|website|github)\b/i.test(
             f.label,
@@ -540,7 +541,7 @@ async function start() {
         }
       }
     }
-    const prepared = reviewRows(fields, bank.fields, ai);
+    const prepared = reviewRows(fields, bank.fields, ai, bank.work);
     const rows = prepared
       .sort(
         (a, b) => Number(a.source === "Saved") - Number(b.source === "Saved"),
@@ -565,7 +566,10 @@ async function start() {
         const saveLabel = element("label", "", row);
         const save = element("input", "", saveLabel);
         save.type = "checkbox";
-        saveLabel.append(" Save to bank");
+        if (f.employment) {
+          saveLabel.hidden = true;
+          if (!f.value) element("span", "Edit in Experience Bank", row);
+        } else saveLabel.append(" Save to bank");
         return { f, input, save };
       });
     const tally = () =>
@@ -579,6 +583,7 @@ async function start() {
       const pending = rows
         .filter(
           (r) =>
+            !r.f.factual &&
             !r.input.value.trim() &&
             r.f.source !== "Saved" &&
             !/\b(race|racial|ethnic\w*|hispanic|latino|gender|veteran|disabilit\w*|pronouns?|linkedin|website|github)\b/i.test(

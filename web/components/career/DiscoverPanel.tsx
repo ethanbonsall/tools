@@ -729,7 +729,7 @@ export function DiscoverPanel({
                 job.salaryMax,
                 job.salaryCurrency,
               );
-              const colFactor = jobColFactor(job.location);
+              const colFactor = jobColFactor(job.remoteType === "Remote" ? "Remote" : job.location);
               const colFloor =
                 colFactor > 1
                   ? formatSalary(

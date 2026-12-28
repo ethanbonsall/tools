@@ -20,7 +20,7 @@ function titleFromSlug(slug: string) {
 
 export async function fetchBoard(
   board: BoardSource,
-  since=0,
+  since = 0,
 ): Promise<Omit<DiscoveredJob, "fitScore" | "fitReasons" | "excluded">[]> {
   if (!SLUG_RE.test(board.slug)) {
     throw new Error(`Invalid board slug: ${board.slug}`);
@@ -52,8 +52,9 @@ export async function fetchBoard(
     return (data.jobs ?? [])
       .filter(
         (j) =>
-          (!since || Date.parse(j.first_published ?? "")>since) &&
-          (!j.application_deadline || Date.parse(j.application_deadline) > Date.now()),
+          (!since || Date.parse(j.first_published ?? "") > since) &&
+          (!j.application_deadline ||
+            Date.parse(j.application_deadline) > Date.now()),
       )
       .map((j) => {
         const location = j.location?.name ?? "";
@@ -91,7 +92,12 @@ export async function fetchBoard(
     hostedUrl?: string;
     descriptionPlain?: string;
     createdAt?: number;
-    salaryRange?: { min?: number; max?: number; currency?: string };
+    salaryRange?: {
+      interval?: string;
+      min?: number;
+      max?: number;
+      currency?: string;
+    };
   }[];
   return (Array.isArray(rows) ? rows : [])
     .filter(
@@ -101,6 +107,10 @@ export async function fetchBoard(
     )
     .map((j) => {
       const location = j.categories?.location ?? "";
+      const annual =
+        /^(year|yearly|annual|annually)$/i.test(
+          j.salaryRange?.interval ?? "year",
+        ) && (j.salaryRange?.max ?? j.salaryRange?.min ?? 0) >= 25000;
       return {
         externalId: `lv:${board.slug}:${j.id}`,
         source: "Lever" as const,
@@ -109,9 +119,13 @@ export async function fetchBoard(
         location,
         remoteType: location.toLowerCase().includes("remote") ? "Remote" : "",
         salaryMin:
-          typeof j.salaryRange?.min === "number" ? j.salaryRange.min : null,
+          annual && typeof j.salaryRange?.min === "number"
+            ? j.salaryRange.min
+            : null,
         salaryMax:
-          typeof j.salaryRange?.max === "number" ? j.salaryRange.max : null,
+          annual && typeof j.salaryRange?.max === "number"
+            ? j.salaryRange.max
+            : null,
         salaryCurrency: j.salaryRange?.currency || "USD",
         url: j.hostedUrl ?? "",
         description: [

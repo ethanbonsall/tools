@@ -1,28 +1,37 @@
 const DEFENSE_COMPANIES =
-  /\b(?:lockheed\s*martin|northrop\s*grumman|general\s*dynamics|gdit|gdms|gd\s+electric\s+boat|bath\s+iron\s+works|ingalls\s+shipbuilding|newport\s+news\s+shipbuilding|raytheon|rtx|booz\s*allen|leidos|saic|l3\s*harris|bae\s*systems|huntington\s*ingalls|\bhii\b|seacorp|anduril|shield\s*ai|palantir|caci|mantech|peraton|amentum|boeing\s+defen[cs]e|textron|aerovironment|elbit|leonardo\s+drs|thales|kratos|v2x|vectrus|dynetics|general\s+atomics|ga-asi|oddball|rebellion\s+defen[cs]e|epirus|helsing|saronic|havocai|castelion|mach\s+industries)\b/i;
+  /\b(?:rocket\s*lab(?:corp)?|fairwinds\s*technologies|mit\s*lincoln\s*laboratory|lockheed\s*martin|northrop\s*grumman|general\s*dynamics|gdit|gdms|gd\s+electric\s+boat|bath\s+iron\s+works|ingalls\s+shipbuilding|newport\s+news\s+shipbuilding|raytheon|rtx|booz\s*allen|leidos|saic|l3\s*harris|bae\s*systems|huntington\s*ingalls|\bhii\b|seacorp|anduril|shield\s*ai|palantir|caci|mantech|peraton|amentum|boeing\s+defen[cs]e|textron|aerovironment|elbit|leonardo\s+drs|thales|kratos|v2x|vectrus|dynetics|general\s+atomics|ga[\s-]asi|oddball|rebellion\s+defen[cs]e|epirus|helsing|saronic|havocai|castelion|mach\s+industries)\b/i;
 
 const DEFENSE_NAME_WORD = /\b(?:munitions|ordnance|armaments?)\b/i;
 
 const DEFENSE_ROLE =
-  /\b(?:ts\/sci|top[\s-]?secret|weapons?\s+systems?|combat\s+systems?|missile\s+defen[cs]e|submarine\s+warfare|swfts|aegis|warfighter)\b/i;
+  /\b(?:ts\/sci|top[\s-]?secret|weapons?\s+systems?|combat\s+systems?|missile\s+defen[cs]e|submarine\s+warfare|swfts|aegis\s+(?:combat|weapons?|missile)|warfighter)\b/i;
 
 const NEGATED_CLEARANCE =
-  /\b(?:no|not|without|none|n\/a|does\s+not\s+require|do\s+not\s+require|not\s+required)\b[^.?!\n]{0,30}\bclearance\b|\bclearance\b[^.?!\n]{0,20}\b(?:not\s+required|none|n\/a)\b/gi;
+  /\b(?:no|without|not\s+requiring|(?:does|do)\s+not\s+require)\s+(?:(?:a|an|active|current|existing|security|secret|top[- ]secret|dod|ts\/sci)\s+)*clearance\b|\b(?:(?:top[- ]secret|secret|ts\/sci|security)\s+)*clearance[\s:,-]+(?:is\s+)?(?:not\s+(?:required|needed)|none|n\/a)\b/gi;
 
 const REQUIRED_CLEARANCE =
-  /(?:active|current|existing|must\s+(?:hold|possess|have|obtain|be\s+able\s+to\s+obtain)|able\s+to\s+obtain|eligible\s+to\s+obtain|requires?|required)\b[^.?!\n]{0,35}\b(?:top[\s-]?secret|ts\/sci|secret\s+(?:security\s+)?clearance|security\s+clearance|dod\s+(?:secret|top[\s-]?secret|clearance)|sci\s+clearance|ci\s+poly(?:graph)?|fs\s+poly(?:graph)?)\b|\b(?:top[\s-]?secret|ts\/sci|secret\s+(?:security\s+)?clearance|security\s+clearance|dod\s+clearance|sci\s+clearance|ci\s+poly(?:graph)?|fs\s+poly(?:graph)?)\b[^.?!\n]{0,25}\b(?:is\s+)?(?:required|mandatory|needed)\b/i;
+  /\b(?:active|current|existing|must\s+(?:hold|possess|have|obtain|be\s+able\s+to\s+obtain)|able\s+to\s+obtain|eligible\s+to\s+obtain|requires?|required)\b[^.?!\n]{0,35}\b(?:top[\s-]?secret|ts\/sci|secret\s+(?:security\s+)?clearance|security\s+clearance|dod\s+(?:secret|top[\s-]?secret|clearance)|sci\s+clearance|ci\s+poly(?:graph)?|fs\s+poly(?:graph)?)\b|\b(?:top[\s-]?secret|ts\/sci|secret\s+(?:security\s+)?clearance|security\s+clearance|dod\s+clearance|sci\s+clearance|ci\s+poly(?:graph)?|fs\s+poly(?:graph)?)\b[^.?!\n]{0,25}\b(?:is\s+)?(?:required|mandatory|needed)\b/i;
 
 const SELF_DEFENSE_PROGRAM =
-  /\b(?:(?:is|are|as)\s+a\s+(?:leading\s+|premier\s+|major\s+|small\s+|growing\s+|federal\s+|global\s+|trusted\s+|proud\s+)?defen[cs]e\s+contractor|submarine\s+warfare|missile\s+defen[cs]e|weapons?\s+systems?|combat\s+systems?|swfts|aegis|warfighter|navy\s+fleet\s+operations)\b/i;
+  /\b(?:(?:is|are|as)\s+a\s+(?:leading\s+|premier\s+|major\s+|small\s+|growing\s+|federal\s+|global\s+|trusted\s+|proud\s+)?defen[cs]e\s+contractor|submarine\s+warfare|missile\s+defen[cs]e|weapons?\s+systems?|combat\s+systems?|swfts|aegis\s+(?:combat|weapons?|missile)|warfighter|navy\s+fleet\s+operations)\b/i;
 
 function urlIdentity(raw) {
-  const s = String(raw || "").trim();
-  if (!s) return "";
   try {
-    const u = new URL(s);
-    return (u.hostname + " " + u.pathname).replace(/[_-]+/g, " ");
+    const u = new URL(raw || "");
+    const host = u.hostname.toLowerCase();
+    // Job titles and tracking parameters are not employer identifiers.
+    const [first] = u.pathname.split("/").filter(Boolean);
+    if (
+      /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|smartrecruiters\.com)$/.test(
+        host,
+      )
+    )
+      return first === "embed" ? u.searchParams.get("for") || "" : first || "";
+    if (host === "jobs.jobvite.com") return first || "";
+    if (host === "apply.workable.com") return first || "";
+    return host.replace(/-/g, " ");
   } catch {
-    return s.split(/[?#]/)[0].replace(/[_-]+/g, " ");
+    return "";
   }
 }
 
@@ -50,12 +59,12 @@ export function isDefenseCompany(value) {
 export function isDefenseJob(job) {
   if (!job || typeof job !== "object") return false;
   if (isDefenseCompany(job.company)) return true;
-  if (DEFENSE_COMPANIES.test(urlIdentity(job.url))) return true;
-  const role = String(job.role || "");
+  if (isDefenseCompany(urlIdentity(job.url))) return true;
+  const role = String(job.role || "").replace(NEGATED_CLEARANCE, " ");
   if (role && DEFENSE_ROLE.test(role)) return true;
   const text = [role, job.description, job.requirements]
     .filter(Boolean)
-    .join(" ");
+    .join(". ");
   if (!text) return false;
   const scrubbed = text.replace(NEGATED_CLEARANCE, " ");
   return (

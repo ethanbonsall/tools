@@ -177,18 +177,44 @@ export function shortlist(
     )
       continue;
     if (blocked(j) || isDefenseJob(j)) continue;
-    const range = description.match(
-      /\$([\d,]+)(?:\.\d{2})?(k)?\s*(?:\/\s*(?:yr|year)\.?\s*)?(?:-|–|—|to)\s*\$?([\d,]+)(?:\.\d{2})?(k)?\b/i,
+    const ranges = description.matchAll(
+      /\$([\d,]+)(?:\.\d{2})?(k)?\s*(?:\/\s*(?:yr|year)\.?\s*)?(?:-|–|—|to)\s*\$?([\d,]+)(?:\.\d{2})?(k)?\b/gi,
     );
     const dollars = (v: string, k?: string) =>
       Number(v.replaceAll(",", "")) * (k ? 1000 : 1);
-    const hi = range ? dollars(range[3], range[4]) : 0;
-    const salaryMax = j.salaryMax ?? (hi >= 25000 ? hi : null);
+    // A bonus range or the first of several pay zones is not a pay ceiling.
+    let range: RegExpMatchArray | undefined;
+    let hi = 0;
+    for (const match of ranges) {
+      const start = match.index ?? 0;
+      const before = description.slice(Math.max(0, start - 65), start);
+      const after = description.slice(
+        start + match[0].length,
+        start + match[0].length + 24,
+      );
+      if (
+        !/\b(?:salary|pay|base compensation|annual compensation|wages?)\b/i.test(
+          before,
+        ) &&
+        !/(?:\/\s*(?:yr|year)|annually|per year)/i.test(match[0] + after)
+      )
+        continue;
+      if (
+        /\b(?:bonus|equity|stock|relocation)\b[^.]{0,24}$/i.test(before) ||
+        /^\s*(?:bonus|equity|per month|\/mo|hourly)/i.test(after)
+      )
+        continue;
+      const upper = dollars(match[3], match[4]);
+      if (upper >= 25000 && upper > hi) {
+        range = match;
+        hi = upper;
+      }
+    }
+    const salaryMax = j.salaryMax ?? (hi || null);
     const salaryMin =
-      j.salaryMin ??
-      (range && hi >= 25000 ? dollars(range[1], range[2] || range[4]) : null);
+      j.salaryMin ?? (range ? dollars(range[1], range[2] || range[4]) : null);
     const minRequired = effectiveMinSalary(
-      places.join(" · "),
+      j.remoteType === "Remote" ? "Remote" : location,
       prefs.salaryMin,
     );
     if (

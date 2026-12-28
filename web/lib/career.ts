@@ -21,6 +21,10 @@ export type CareerLink = {
 };
 
 export type ExperienceItem = {
+  employerPhone?: string;
+  streetAddress?: string;
+  supervisor?: string;
+  leavingReason?: string;
   dataScienceTitle?: string;
   kind?: "work" | "leadership";
   id: string;

@@ -544,6 +544,29 @@ export function ExperienceBankPanel({
                   }}
                 />
               </label>
+              {exp.kind !== "leadership" && (
+                <details>
+                  <summary>Employment details for applications</summary>
+                  {([
+                    ["employerPhone", "Company phone"],
+                    ["streetAddress", "Employer street address"],
+                    ["supervisor", "Supervisor’s name"],
+                    ["leavingReason", "Reason for leaving"],
+                  ] as const).map(([key, label]) => (
+                    <label key={key} className={s.field}>
+                      {label}
+                      <input
+                        value={exp[key] ?? ""}
+                        onChange={(e) => {
+                          const next = draft.experiences.slice();
+                          next[idx] = { ...exp, [key]: e.target.value };
+                          setDraft({ ...draft, experiences: next });
+                        }}
+                      />
+                    </label>
+                  ))}
+                </details>
+              )}
               <label className={s.field}>
                 Tools / Stack (comma-separated)
                 <input

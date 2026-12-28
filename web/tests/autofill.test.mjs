@@ -340,6 +340,8 @@ test("work history, education, and conditional sponsorship fields match contextu
     "School or Institution",
     "Major/Discipline",
   ].map((label, index) => ({ index, label }));
+  assert.equal(matchPage([labels[0]], fields).length, 0);
+  fields.push(["Do you rely on someone else for your visa?", "No"]);
   const matched = Object.fromEntries(
     matchPage(labels, fields).map((m) => [m.label, m.value]),
   );
@@ -409,4 +411,20 @@ test("work history, education, and conditional sponsorship fields match contextu
   assert.equal(noJobLoc["Company Name"], "Sheetz");
   assert.equal(noJobLoc.City, undefined);
   assert.equal(noJobLoc.State, undefined);
+});
+
+test("employer-specific facts stay in the right row and never fall back to a generic answer", async () => {
+  const {reviewRows} = await import("../extension/assist.mjs");
+  const labels = ["City","Company Name","City","End Date","Supervisor's Name","Company Name","Company Phone","Address","Position Title","Reason for Leaving","Company Name","City","School or Institution","Major/Discipline"].map((label,index)=>({label,index}));
+  const saved = [["City","Home"],["Supervisor's Name","Wrong employer"],["School","UNC"],["Discipline","CS and Data Science"]];
+  const work = [{company:"Current",city:"Durham",end:""},{company:"Previous",phone:"555",address:"Main St",role:"Intern",reason:"Term ended"}];
+  const rows = reviewRows(labels,saved,[{id:"4",question:labels[4].label,answer:"Guess"}],work);
+  assert.deepEqual(rows.map(r=>r.value),["Home","Current","Durham","","","Previous","555","Main St","Intern","Term ended","","","UNC","CS and Data Science"]);
+  const resumed = reviewRows([
+    {index:1,label:"City",employmentGroup:1,existingEmployer:"Unknown"},
+    {index:2,label:"Position Title",employmentGroup:2,existingEmployer:"Previous"},
+  ],saved,[],work);
+  assert.deepEqual(resumed.map(row=>row.value),["","Intern"]);
+  assert.ok(rows[4].employment && rows[4].factual);
+  assert.equal(reviewRows([{index:1,label:"If you need sponsorship, explain."}],[["Will you need employer sponsorship in the future?","No"]])[0].value,"");
 });

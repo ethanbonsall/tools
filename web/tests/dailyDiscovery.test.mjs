@@ -471,3 +471,26 @@ test("only saved bank facts appear as demonstrated experience, including for old
       "Gap · Kafka",
     ]);
 });
+
+test("preserve civilian work, distinguish ATS tenants and ignore job title slugs", () => {
+  for (const company of ["Fairwinds Technologies", "MIT Lincoln Laboratory", "GA-ASI", "rocketlab"])
+    assert.ok(isDefenseJob({company}));
+  assert.ok(isDefenseJob({url: "https://jobs.lever.co/lockheed-martin/1234"}));
+  assert.ok(isDefenseJob({description: "No relocation. Must obtain security clearance."}));
+  assert.equal(isDefenseJob({
+    company: "Fairwinds Credit Union", role: "Developer - no top secret clearance required",
+    url: "https://jobs.example.com/graphics-rtx-driver", description: "Maintain Aegis web services.",
+  }), false);
+});
+
+test("remote and multi-zone salaries use eligible pay, not a bonus or the first pay zone", () => {
+  assert.equal(effectiveMinSalary("Raleigh", 85400), 85400);
+  for (const patch of [
+    { location: "San Francisco, CA", remoteType: "Remote", salaryMax: 90000 },
+    { location: "Remote US (New York, NY)", salaryMax: 90000 },
+    { location: "Seattle, WA or Raleigh, NC", salaryMax: 90000 },
+    { description: "Signing bonus: $25,000-$40,000" },
+    { description: "Base salary $65k–$70k. Seattle base salary $100k–$130k." },
+  ]) assert.equal(shortlist([job(8, patch)], prefs).length, 1);
+  assert.equal(shortlist([job(8, {description: "Base salary $65k–$70k."})], prefs).length, 0);
+});

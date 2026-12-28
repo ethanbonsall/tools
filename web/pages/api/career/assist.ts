@@ -151,7 +151,10 @@ export default async function handler(
         return res.json({ recorded: "Applied", created: true });
       }
       let posting = "";
-      if (req.body.jobUrl && ["resume", "draft", "cover-letter"].includes(action)) {
+      if (
+        req.body.jobUrl &&
+        ["resume", "draft", "cover-letter"].includes(action)
+      ) {
         try {
           posting = postingAddress(req.body.jobUrl);
         } catch {
@@ -185,11 +188,12 @@ export default async function handler(
           ((posting && exact.snapshot.postingUrl === posting) ||
             (exact.snapshot.targetCompany === company &&
               exact.snapshot.targetRole === role))
-        )
-        {
+        ) {
           const revised = refreshResume(exact.snapshot, p);
-          const pdf = revised === exact.snapshot ? exact.pdf :
-            Buffer.from((await onePage(p, revised)).pdf).toString("base64");
+          const pdf =
+            revised === exact.snapshot
+              ? exact.pdf
+              : Buffer.from((await onePage(p, revised)).pdf).toString("base64");
           return res.json({ name, pdf, source: "Daily match" });
         }
         const snapshot = buildTailoredResume(
@@ -316,11 +320,33 @@ export default async function handler(
       const s = raw.trim().toLowerCase();
       if (/present|current/.test(s)) return 999999;
       const months: Record<string, number> = {
-        jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3,
-        apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7,
-        aug: 8, august: 8, sep: 9, sept: 9, september: 9,
-        oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12,
+        jan: 1,
+        january: 1,
+        feb: 2,
+        february: 2,
+        mar: 3,
+        march: 3,
+        apr: 4,
+        april: 4,
+        may: 5,
+        jun: 6,
+        june: 6,
+        jul: 7,
+        july: 7,
+        aug: 8,
+        august: 8,
+        sep: 9,
+        sept: 9,
+        september: 9,
+        oct: 10,
+        october: 10,
+        nov: 11,
+        november: 11,
+        dec: 12,
+        december: 12,
       };
+      const iso = s.match(/^(\d{4})-(\d{2})/);
+      if (iso) return Number(iso[1]) * 100 + Number(iso[2]);
       const ym = s.match(/\b([a-z]+)\s+(\d{4})\b/);
       if (ym && months[ym[1]]) return Number(ym[2]) * 100 + months[ym[1]];
       const y = s.match(/\b((?:19|20)\d{2})\b/);
@@ -338,15 +364,26 @@ export default async function handler(
       return { city, state };
     };
     const workExps = p.experiences.filter((e) => e.kind !== "leadership");
-    const job =
-      workExps.find((e) => e.current) ||
-      workExps
-        .slice()
-        .sort(
-          (a, b) =>
-            parseDateRank(b.endDate || b.startDate) -
-            parseDateRank(a.endDate || a.startDate),
-        )[0];
+    workExps.sort(
+      (a, b) =>
+        Number(!!b.current) - Number(!!a.current) ||
+        parseDateRank(b.endDate || b.startDate) -
+          parseDateRank(a.endDate || a.startDate) ||
+        parseDateRank(b.startDate) - parseDateRank(a.startDate),
+    );
+    const job = workExps.find((e) => e.current);
+    const work = workExps.map((e) => ({
+      company: e.company,
+      role: e.role,
+      description: e.bullets?.filter(Boolean).join("\n"),
+      start: e.startDate,
+      end: e.current ? "" : e.endDate,
+      ...splitLocation(e.location),
+      phone: e.employerPhone,
+      address: e.streetAddress,
+      supervisor: e.supervisor,
+      reason: e.leavingReason,
+    }));
     const homeLoc = splitLocation(p.location);
     const jobLoc = splitLocation(job?.location);
     const fields = [
@@ -398,12 +435,14 @@ export default async function handler(
       }),
       ...p.links.map((link) => ({ question: link.label, answer: link.url })),
       ...extraFields(p, saved),
+      { question: "Discipline", answer: p.education[0]?.field },
       ...saved,
     ]
       .filter((f) => f.question && f.answer?.trim())
       .map((f) => [f.question, f.answer]);
     return res.json({
       fields,
+      work,
       blocks,
       owner: user.id,
       version: p.updated_at,

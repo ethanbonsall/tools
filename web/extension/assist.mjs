@@ -1,4 +1,4 @@
-export function matchPage(labels, fields) {
+export function matchPage(labels, fields, work, scoped = new Set()) {
   const normalize = (s) =>
     s
       .toLowerCase()
@@ -83,30 +83,54 @@ export function matchPage(labels, fields) {
   };
   const exact = new Map(fields.map(([q, a]) => [normalize(q), a]));
   const bank = new Map(fields.map(([q, a]) => [key(q), a]));
+  const no = (question) =>
+    bank.get(key(question))?.trim().toLowerCase() === "no";
   const noSponsorship =
-    [...fields].some(
-      ([q, a]) =>
-        /\bsponsorship\b/i.test(q) &&
-        /\bfuture\b/i.test(q) &&
-        a?.trim().toLowerCase() === "no",
-    ) &&
-    ![...fields].some(
+    (no(
+      "Do you currently, or will you in the future, require sponsorship for employment authorization?",
+    ) ||
+      (no("Do you need employer sponsorship now?") &&
+        no("Will you need employer sponsorship in the future?"))) &&
+    !fields.some(
       ([q, a]) =>
         /\bsponsorship\b/i.test(q) && a?.trim().toLowerCase() === "yes",
     );
-  const workStart = labels.findIndex(
-    (item) => key(item.label) === "current company",
+  const noDependency = no("Do you rely on someone else for your visa?");
+  const history = work ?? [
+    {
+      company: bank.get("current company"),
+      role: bank.get("current job title"),
+      city: bank.get("current job city"),
+      state: bank.get("current job state"),
+      start: bank.get("current job start date"),
+      end: bank.get("current job end date"),
+      description: bank.get("current job description"),
+    },
+  ];
+  const columns = new Map(
+    Object.entries({
+      "current company": "company",
+      "current job title": "role",
+      "current job description": "description",
+      "company phone": "phone",
+      "employer phone": "phone",
+      address: "address",
+      "street address": "address",
+      "company address": "address",
+      city: "city",
+      state: "state",
+      "start date": "start",
+      "end date": "end",
+      "supervisor's name": "supervisor",
+      "supervisor’s name": "supervisor",
+      "supervisor name": "supervisor",
+      "reason for leaving": "reason",
+    }),
   );
-  const workEnd = labels.findIndex(
-    (item, idx) =>
-      idx > workStart &&
-      /^(school|discipline|degree|graduation date)$/.test(key(item.label)),
-  );
-  const inWorkSection = (pos) =>
-    workStart >= 0 && pos > workStart && (workEnd < 0 || pos < workEnd);
-  const hasEduSection = labels.some((item) =>
-    /^(school|discipline|degree|graduation date)$/.test(key(item.label)),
-  );
+  const available = new Set(history);
+  let group;
+  let employer;
+  let inWork = false;
   const eduStart = labels.findIndex((item) =>
     /^(school|discipline|degree|graduation date)$/.test(key(item.label)),
   );
@@ -124,24 +148,59 @@ export function matchPage(labels, fields) {
       bank.get(q) ||
       (q === "website" && bank.get("portfolio")) ||
       (q === "portfolio" && bank.get("website"));
-    if (inWorkSection(pos)) {
-      if (q === "city") value = bank.get("current job city") || "";
-      else if (q === "state") value = bank.get("current job state") || "";
-      else if (q === "start date")
-        value = bank.get("current job start date") || "";
-      else if (q === "end date") value = bank.get("current job end date") || "";
-    } else if (!value && q === "end date" && hasEduSection && pos > eduStart) {
+    const section = labels[pos].employmentGroup;
+    if (section != null && section !== group) {
+      group = section;
+      const existing = labels[pos].existingEmployer;
+      const matches = existing
+        ? [...available].filter(
+            (e) => e.company && normalize(e.company) === normalize(existing),
+          )
+        : [];
+      employer = existing
+        ? matches.length === 1
+          ? matches[0]
+          : undefined
+        : available.values().next().value;
+      available.delete(employer);
+      inWork = true;
+    } else if (
+      section == null &&
+      q === "current company" &&
+      !/\bcurrent\b/i.test(label)
+    ) {
+      employer = available.values().next().value;
+      available.delete(employer);
+      inWork = true;
+    } else if (
+      /^(school|discipline|degree|graduation date|first name|full name|email|home address|country of residence|linkedin|website)$/.test(
+        q,
+      )
+    ) {
+      inWork = false;
+    }
+    if (inWork && columns.has(q)) {
+      scoped.add(index);
+      value = employer?.[columns.get(q)] || "";
+    } else if (!value && q === "end date" && eduStart >= 0 && pos > eduStart) {
       value = bank.get("graduation date") || "";
     }
+    if (labels[pos].type === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(value || ""))
+      value = "";
     if (
       !value &&
       noSponsorship &&
       /\bif\b/.test(q) &&
-      /\b(sponsor\w*|visa)\b/.test(q) &&
+      /\bsponsorship\b/.test(q) &&
+      (!/\b(visa|rely|dependent)\b/.test(q) ||
+        (noDependency && /\brely on someone else\b/.test(q))) &&
       /\b(explain|describe|details?|specify|elaborate)\b/.test(q)
     ) {
       value =
-        "N/A - I do not require sponsorship for employment now or in the future.";
+        "N/A - I do not require sponsorship for employment now or in the future." +
+        (/rely on someone else/.test(q)
+          ? " I do not rely on someone else for my visa."
+          : "");
     }
     return value ? [{ index, label, value }] : [];
   });
@@ -530,6 +589,8 @@ export async function applicationPage(request = null) {
   const labels = [];
   const elements = new Map();
   const groups = new Set();
+  let employmentGroup = 0,
+    existingEmployer = "";
   for (const [index, el] of controls.entries()) {
     if (
       (!isCombo(el) &&
@@ -555,6 +616,19 @@ export async function applicationPage(request = null) {
     let label = labelOf(el),
       choices = [],
       options;
+    // Count even populated employer controls so reopening the sidebar cannot
+    // assign the first record to a second job or use a home address at work.
+    const headingKey = (label || "").replace(/[*✱:]/g, "").trim();
+    if (/^(?:company name|employer(?: name)?)$/i.test(headingKey)) {
+      employmentGroup = index + 1;
+      existingEmployer = (el.value || "").trim().slice(0, 180);
+    } else if (
+      /^(?:school(?: or institution)?|institution|university|degree|major(?:\/discipline)?|first name|full name|email|home address|linkedin|website)$/i.test(
+        headingKey,
+      )
+    ) {
+      employmentGroup = 0;
+    }
     if (isCombo(el)) {
       if (!emptyCombo(el)) {
         filled++;
@@ -648,6 +722,7 @@ export async function applicationPage(request = null) {
     )
       continue;
     labels.push({
+      ...(employmentGroup && { employmentGroup, existingEmployer }),
       index,
       label,
       choices,
@@ -720,7 +795,12 @@ export async function applicationPage(request = null) {
   const written = [];
   for (const m of request.matches) {
     const field = labels.find(
-      (f) => f.index === m.index && f.label === m.label && f.type === m.type,
+      (f) =>
+        f.index === m.index &&
+        f.label === m.label &&
+        f.type === m.type &&
+        f.existingEmployer === m.existingEmployer &&
+        f.employmentGroup === m.employmentGroup,
     );
     if (!field || location.href !== url || !m.value.trim()) continue;
     const { el, options } = elements.get(m.index);
@@ -800,15 +880,23 @@ export async function applicationPage(request = null) {
   return { count: written.filter((check) => check()).length };
 }
 
-export function reviewRows(labels, fields, drafts = []) {
-  const known = matchPage(labels, fields);
+export function reviewRows(labels, fields, drafts = [], work) {
+  const scoped = new Set();
+  const known = matchPage(labels, fields, work, scoped);
   const nonHispanic =
     matchPage([{ index: -1, label: "Are you Hispanic/Latino?" }], fields)[0]
       ?.value?.trim()
       .toLowerCase() === "no";
   return labels.map((field) => {
     const saved = known.find((m) => m.index === field.index);
+    const factual =
+      scoped.has(field.index) ||
+      field.type === "date" ||
+      /\b(visa|sponsorship|supervisor|company phone|reason for leaving)\b/i.test(
+        field.label,
+      );
     const draft =
+      !factual &&
       !/\b(race|racial|ethnic\w*|hispanic|latino|gender|veteran|disabilit\w*|pronouns?|linkedin|website|github)\b/i.test(
         field.label,
       ) &&
@@ -843,6 +931,8 @@ export function reviewRows(labels, fields, drafts = []) {
     }
     return {
       ...field,
+      ...(factual && { factual: true }),
+      ...(scoped.has(field.index) && { employment: true }),
       value: selected || "",
       source:
         saved && selected

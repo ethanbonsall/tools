@@ -132,14 +132,16 @@ export async function generateCoverLetter(
   if (prompt.length > 160000)
     return fallback("Profile exceeds the Gemini request limit.");
   const deadline = Date.now() + timeout;
-  const models = [ai.model, "gemini-2.5-flash"].filter(
-    (m, i, list) => Boolean(m) && list.indexOf(m) === i,
-  );
+  // The retired 2.5 Flash endpoint aliases Flash-Lite. Keep the same budget
+  // of three attempts without treating the alias as an independent model.
+  const backup = "gemini-3.5-flash-lite";
+  const primary = ai.model === "gemini-2.5-flash" ? backup : ai.model;
+  const models = primary === backup ? [primary] : [primary, backup];
   const callGemini = async (text: string) => {
     let lastStatus = 0;
     for (let i = 0; i < models.length; i++) {
       const model = models[i];
-      const maxTries = i === 0 ? 2 : 1;
+      const maxTries = models.length === 1 ? 3 : i === 0 ? 2 : 1;
       for (let t = 0; t < maxTries; t++) {
         const remaining = deadline - Date.now();
         if (remaining <= 500) break;
@@ -181,7 +183,7 @@ export async function generateCoverLetter(
           return { ok: false as const, status: resp.status };
         }
         if (deadline - Date.now() <= 4500) break;
-        if (typeof setTimeout === "function") {
+        if (typeof setTimeout === "function" && (t + 1 < maxTries || i + 1 < models.length)) {
           await new Promise((resolve) => setTimeout(resolve, 600));
         }
       }
