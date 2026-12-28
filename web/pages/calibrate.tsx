@@ -350,6 +350,46 @@ function ballAt(slope: SlopeChallenge, elapsedMs: number): TrajectoryFrame {
   };
 }
 
+function makeBalancePoints(next: () => number): Point[] {
+  const count = 14 + Math.floor(next() * 9);
+  const offset = next() * Math.PI * 2;
+  const biasAngle = next() * Math.PI * 2;
+  const biasAngle2 = biasAngle + Math.PI * (0.45 + next() * 0.45);
+  const stretchX = 0.85 + next() * 0.3;
+  const stretchY = 0.85 + next() * 0.3;
+  const raw = Array.from({ length: count }, (_, index) => {
+    const sectorJitter = (next() - 0.5) * 0.65;
+    const angle = offset + ((index + sectorJitter) / count) * Math.PI * 2;
+    const isSpike = index % 2 === 0 ? next() < 0.78 : next() < 0.28;
+    const lobe =
+      0.78 +
+      0.34 * Math.max(0, Math.cos(angle - biasAngle)) +
+      0.22 * Math.max(0, Math.cos(angle - biasAngle2));
+    const radial = isSpike
+      ? (0.62 + next() * 0.44) * lobe
+      : 0.14 + next() * 0.24;
+    return {
+      x: Math.cos(angle) * 175 * stretchX * radial,
+      y: Math.sin(angle) * 128 * stretchY * radial,
+    };
+  });
+  const xs = raw.map((pt) => pt.x);
+  const ys = raw.map((pt) => pt.y);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  const scale = Math.min(440 / (maxX - minX), 296 / (maxY - minY), 1.15);
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  const ox = 260 + (next() - 0.5) * Math.max(0, 460 - (maxX - minX) * scale);
+  const oy = 180 + (next() - 0.5) * Math.max(0, 310 - (maxY - minY) * scale);
+  return raw.map((pt) => ({
+    x: clamp(ox + (pt.x - cx) * scale, 22, 498),
+    y: clamp(oy + (pt.y - cy) * scale, 20, 340),
+  }));
+}
+
 function makeChallenge(seed: string): Challenge {
   const next = random(seed);
   const clockTarget = Math.round(250 + next() * 400) * 10;
@@ -364,21 +404,7 @@ function makeChallenge(seed: string): Challenge {
   if (Math.abs(initialSize - targetSize) < 14) {
     initialSize = initialSize < targetSize ? targetSize - 26 : targetSize + 26;
   }
-  const count = 8 + Math.floor(next() * 5);
-  const offset = next() * Math.PI * 2;
-  const origin = {
-    x: 260 + (next() - 0.5) * 60,
-    y: 180 + (next() - 0.5) * 30,
-  };
-  const points = Array.from({ length: count }, (_, index) => {
-    const angle =
-      offset + ((index + (next() - 0.5) * 0.3) / count) * Math.PI * 2;
-    const length = 0.4 + next() * 0.6;
-    return {
-      x: origin.x + Math.cos(angle) * 185 * length,
-      y: origin.y + Math.sin(angle) * 135 * length,
-    };
-  });
+  const points = makeBalancePoints(next);
   const slope = makeSlope(next);
   return {
     clockTarget,
