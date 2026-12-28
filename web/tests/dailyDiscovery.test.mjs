@@ -376,7 +376,7 @@ test("defense contractors, cleared roles, and military programs are excluded wit
     }),
     job(13, {
       company: "Example Tech",
-      description: "Building distributed analytics for Department of Defense contracts.",
+      description: "Example Tech is a leading defense contractor delivering radar software.",
     }),
     job(14, {
       company: "Example Tech",
@@ -393,20 +393,31 @@ test("defense contractors, cleared roles, and military programs are excluded wit
     ),
     [],
   );
-  // Normal tech/fintech/security roles must not trigger false positives.
+  // Normal tech/fintech/security roles and standard veteran/compliance footers must NOT be blocked.
   const allowed = [
     job(20, {
       company: "Stripe",
-      description: "Build payment APIs with defense in depth and Dodd-Frank compliance.",
+      description:
+        "Build payment APIs with defense in depth and Dodd-Frank compliance. No security clearance required.",
     }),
     job(21, {
       company: "Cloudflare",
-      description: "Improve cyber defense and automated threat mitigation.",
+      description:
+        "Improve cyber defense. We proudly hire veterans from the U.S. Army, U.S. Navy, U.S. Air Force, and Marine Corps.",
+    }),
+    job(22, {
+      company: "Datadog",
+      description:
+        "Trusted by customers across finance, healthcare, and defense industries, with FedRAMP and DoD IL5 compliance. Team includes alumni from Lockheed Martin.",
+    }),
+    job(23, {
+      company: "Notion",
+      description:
+        "Own tactical execution for our docs platform and handle data classified as PII. Security clearance: N/A.",
     }),
   ];
-  assert.equal(shortlist(allowed, prefs).length, 2);
-  assert.equal(isDefenseJob(allowed[0]), false);
-  assert.equal(isDefenseJob(allowed[1]), false);
+  assert.equal(shortlist(allowed, prefs).length, 4);
+  for (const j of allowed) assert.equal(isDefenseJob(j), false);
 });
 
 import { skillCheck } from "../lib/jobFit.ts";
