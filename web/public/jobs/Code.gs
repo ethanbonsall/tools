@@ -205,7 +205,19 @@ function autoLabelJobs(label, saved, props) {
         (h) => h.name.toLowerCase() === name,
       )?.value || "";
     if (shouldLabelAsJob(header("subject"), msg.snippet || "", header("from"))) {
-      Gmail.Users.Messages.modify({ addLabelIds: [label] }, "me", m.id);
+      try {
+        Gmail.Users.Messages.modify({ addLabelIds: [label] }, "me", m.id);
+      } catch (error) {
+        if (/permissions are not sufficient|insufficient.*scope/i.test(String(error))) {
+          delete checked["chk_" + m.id];
+          delete saved["chk_" + m.id];
+          console.log(
+            "Add gmail.modify to appsscript.json and re-run setupJobs to enable auto-labeling.",
+          );
+          break;
+        }
+        throw error;
+      }
     }
   }
   if (Object.keys(checked).length) props.setProperties(checked);
