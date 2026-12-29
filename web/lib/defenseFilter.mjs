@@ -12,6 +12,10 @@ const NEGATED_CLEARANCE =
 const REQUIRED_CLEARANCE =
   /\b(?:active|current|existing|must\s+(?:hold|possess|have|obtain|be\s+able\s+to\s+obtain)|able\s+to\s+obtain|eligible\s+to\s+obtain|requires?|required)\b[^.?!\n]{0,35}\b(?:top[\s-]?secret|ts\/sci|secret\s+(?:security\s+)?clearance|security\s+clearance|dod\s+(?:secret|top[\s-]?secret|clearance)|sci\s+clearance|ci\s+poly(?:graph)?|fs\s+poly(?:graph)?)\b|\b(?:top[\s-]?secret|ts\/sci|secret\s+(?:security\s+)?clearance|security\s+clearance|dod\s+clearance|sci\s+clearance|ci\s+poly(?:graph)?|fs\s+poly(?:graph)?)\b[^.?!\n]{0,25}\b(?:is\s+)?(?:required|mandatory|needed)\b/i;
 
+// Some federal programs waive active clearance but require interim eligibility.
+const CLEARANCE_ELIGIBILITY =
+  /\b(?:must|need(?:s)? to|require[sd]?|required to)\s+(?:be\s+)?(?:eligible for|able to obtain|qualify for|obtain)\s+(?:an?\s+)?(?:interim\s+(?:top\s+)?secret|(?:top\s+)?secret\s+clearance|TS\/SCI)\b/i;
+
 const SELF_DEFENSE_PROGRAM =
   /\b(?:(?:is|are|as)\s+a\s+(?:leading\s+|premier\s+|major\s+|small\s+|growing\s+|federal\s+|global\s+|trusted\s+|proud\s+)?defen[cs]e\s+contractor|submarine\s+warfare|missile\s+defen[cs]e|weapons?\s+systems?|combat\s+systems?|swfts|aegis\s+(?:combat|weapons?|missile)|warfighter|navy\s+fleet\s+operations)\b/i;
 
@@ -68,6 +72,8 @@ export function isDefenseJob(job) {
   if (!text) return false;
   const scrubbed = text.replace(NEGATED_CLEARANCE, " ");
   return (
-    REQUIRED_CLEARANCE.test(scrubbed) || SELF_DEFENSE_PROGRAM.test(scrubbed)
+    REQUIRED_CLEARANCE.test(scrubbed) ||
+    CLEARANCE_ELIGIBILITY.test(scrubbed) ||
+    SELF_DEFENSE_PROGRAM.test(scrubbed)
   );
 }

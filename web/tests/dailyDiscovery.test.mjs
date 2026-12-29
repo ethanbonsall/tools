@@ -647,3 +647,39 @@ test("replays are bounded, text only, and never usable as shortlist records", as
   reviews.delete("2");
   assert.equal(compactReviews(rows, reviews)[2], null);
 });
+
+test("Arlington's salary floor applies to offer text in new and previously scored jobs", () => {
+  const listing = job(1, {
+    role: "Junior Software Engineer - .NET/Angular",
+    location: "Arlington County, Arlington, VA",
+    fitScore: 88,
+    excluded: false,
+    description: "What we offer: $75,000 – $86,000 depending on demonstrated ability and interview performance.",
+  });
+  assert.equal(effectiveMinSalary(listing.location, 85000), 111000);
+  assert.deepEqual(shortlist([listing], prefs), []);
+  assert.deepEqual(mergeOpenings([listing], [], now), []);
+  const exact = { ...listing, description: "What we offer: $75k–$111k" };
+  assert.equal(mergeOpenings([exact], [], now)[0].salaryMax, 111000);
+  assert.deepEqual(mergeOpenings([exact], [], now, 100000), []);
+  const bonus = { ...listing, description: "What we offer: $25,000–$35,000 signing bonus." };
+  assert.equal(shortlist([bonus], prefs).length, 1);
+});
+
+test("interim Secret eligibility still matters when current clearance is waived", () => {
+  const listing = job(2, {
+    description: "You do not need an active clearance to apply. If you do not have one, you need to be eligible for an interim Secret — and we sponsor.",
+  });
+  assert.equal(isDefenseJob(listing), true);
+  assert.equal(shortlist([listing], prefs).length, 0);
+  assert.equal(isDefenseJob({description: "No active clearance required. Secret clearance is optional."}), false);
+});
+
+test("required .NET experience needs evidence even if absent from the skills list", async () => {
+  const { skillCheck } = await import("../lib/jobFit.ts");
+  const required = "Hands-on experience with ASP.NET Core is required.";
+  assert.equal(skillCheck(required, "TypeScript and C#", []).unsupported, true);
+  assert.equal(skillCheck(required, "Built an ASP.NET Core API", []).unsupported, false);
+  assert.equal(skillCheck("Prior .NET experience is not required.", "TypeScript", []).unsupported, false);
+  assert.equal(skillCheck("Experience with .NET or Java required.", "Java", []).unsupported, false);
+});

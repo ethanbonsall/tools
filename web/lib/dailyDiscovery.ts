@@ -77,6 +77,70 @@ const states =
   /\b(?:AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\b/;
 const domestic =
   /\b(?:alabama|alaska|arizona|arkansas|colorado|connecticut|delaware|georgia|hawaii|idaho|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming|raleigh|charlotte|nashville|madison|minneapolis|phoenix|detroit|columbus|baltimore|indianapolis|united states|usa|us|nyc|sf|bay area|san francisco|new york|chicago|seattle|los angeles|austin|boston|denver|atlanta|pittsburgh|washington dc|california|illinois|texas|massachusetts|florida|san jose|san diego|dallas|philadelphia|arlington|houston|miami|portland|palo alto|bellevue|redmond|mountain view)\b/i;
+// Use the same pay decision for incoming records and saved rows whose
+// structured pay fields were empty when the original scan ran.
+export function eligiblePay(
+  j: Pick<
+    Listing,
+    | "salaryMin"
+    | "salaryMax"
+    | "salaryCurrency"
+    | "description"
+    | "remoteType"
+    | "location"
+  >,
+  configuredMin?: number | null,
+) {
+  const description = j.description || "";
+  const ranges = description.matchAll(
+    /\$([\d,]+)(?:\.\d{2})?(k)?\s*(?:\/\s*(?:yr|year)\.?\s*)?(?:-|–|—|to)\s*\$?([\d,]+)(?:\.\d{2})?(k)?\b/gi,
+  );
+  const dollars = (v: string, k?: string) =>
+    Number(v.replaceAll(",", "")) * (k ? 1000 : 1);
+  // A bonus range or the first of several pay zones is not a pay ceiling.
+  let range: RegExpMatchArray | undefined;
+  let hi = 0;
+  for (const match of ranges) {
+    const start = match.index ?? 0;
+    const before = description.slice(Math.max(0, start - 65), start);
+    const after = description.slice(
+      start + match[0].length,
+      start + match[0].length + 24,
+    );
+    if (
+      !/\b(?:salary|pay|base compensation|annual compensation|wages?|what we offer|compensation range|starting compensation)\b/i.test(
+        before,
+      ) &&
+      !/(?:\/\s*(?:yr|year)|annually|per year)/i.test(match[0] + after)
+    )
+      continue;
+    if (
+      /\b(?:bonus|equity|stock|relocation)\b[^.]{0,24}$/i.test(before) ||
+      /^\s*(?:signing bonus|bonus|equity|per month|\/mo|hourly)/i.test(after)
+    )
+      continue;
+    const upper = dollars(match[3], match[4]);
+    if (upper >= 25000 && upper > hi) {
+      range = match;
+      hi = upper;
+    }
+  }
+  const salaryMax = j.salaryMax ?? (hi || null);
+  const salaryMin =
+    j.salaryMin ?? (range ? dollars(range[1], range[2] || range[4]) : null);
+  const minRequired = effectiveMinSalary(
+    j.remoteType === "Remote" ? "Remote" : j.location,
+    configuredMin,
+  );
+  if (
+    salaryMax !== null &&
+    j.salaryCurrency === "USD" &&
+    salaryMax < minRequired
+  )
+    return null;
+  return { salaryMin, salaryMax };
+}
+
 export function shortlist(
   listings: Listing[],
   input: DiscoveryInput,
@@ -153,58 +217,13 @@ export function shortlist(
     )
       continue;
     if (blocked(j) || isDefenseJob(j)) continue;
-    const ranges = description.matchAll(
-      /\$([\d,]+)(?:\.\d{2})?(k)?\s*(?:\/\s*(?:yr|year)\.?\s*)?(?:-|–|—|to)\s*\$?([\d,]+)(?:\.\d{2})?(k)?\b/gi,
-    );
-    const dollars = (v: string, k?: string) =>
-      Number(v.replaceAll(",", "")) * (k ? 1000 : 1);
-    // A bonus range or the first of several pay zones is not a pay ceiling.
-    let range: RegExpMatchArray | undefined;
-    let hi = 0;
-    for (const match of ranges) {
-      const start = match.index ?? 0;
-      const before = description.slice(Math.max(0, start - 65), start);
-      const after = description.slice(
-        start + match[0].length,
-        start + match[0].length + 24,
-      );
-      if (
-        !/\b(?:salary|pay|base compensation|annual compensation|wages?)\b/i.test(
-          before,
-        ) &&
-        !/(?:\/\s*(?:yr|year)|annually|per year)/i.test(match[0] + after)
-      )
-        continue;
-      if (
-        /\b(?:bonus|equity|stock|relocation)\b[^.]{0,24}$/i.test(before) ||
-        /^\s*(?:bonus|equity|per month|\/mo|hourly)/i.test(after)
-      )
-        continue;
-      const upper = dollars(match[3], match[4]);
-      if (upper >= 25000 && upper > hi) {
-        range = match;
-        hi = upper;
-      }
-    }
-    const salaryMax = j.salaryMax ?? (hi || null);
-    const salaryMin =
-      j.salaryMin ?? (range ? dollars(range[1], range[2] || range[4]) : null);
-    const minRequired = effectiveMinSalary(
-      j.remoteType === "Remote" ? "Remote" : location,
-      prefs.salaryMin,
-    );
-    if (
-      salaryMax !== null &&
-      j.salaryCurrency === "USD" &&
-      salaryMax < minRequired
-    )
-      continue;
+    const pay = eligiblePay(j, prefs.salaryMin);
+    if (!pay) continue;
     candidates.push({
       ...j,
       url,
       location: places.join(" · ").slice(0, 180),
-      salaryMin,
-      salaryMax,
+      ...pay,
       fitScore: 0,
       fitReasons: local ? ["Preferred location"] : [],
       excluded: false,
@@ -353,6 +372,7 @@ export function mergeOpenings(
   jobs: DiscoveredJob[],
   existing: Known[],
   now: number,
+  configuredMin?: number | null,
 ) {
   const seen = new Set<string>();
   function fresh(job: Known) {
@@ -367,6 +387,11 @@ export function mergeOpenings(
   }
   existing.forEach(fresh);
   return jobs
+    .flatMap((j) => {
+      const pay = eligiblePay(j, configuredMin);
+      if (!pay) return [];
+      return [pay.salaryMax === null ? j : { ...j, ...pay }];
+    })
     .filter(
       (j) =>
         j.fitScore >= 70 &&

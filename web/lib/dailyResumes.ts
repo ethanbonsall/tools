@@ -3,7 +3,8 @@ import { boardEndpoint, readForm } from "./employerQuestions";
 import { dailyQuestions } from "./answerQuestions";
 import { draftAnswers } from "./draftAnswersServer";
 import { fetchListing } from "./swelist";
-import { employerGuard } from "./dailyDiscovery";
+import { isDefenseJob } from "./defenseFilter.mjs";
+import { eligiblePay, employerGuard } from "./dailyDiscovery";
 import {
   buildTailoredResume,
   normalizeProfile,
@@ -112,6 +113,8 @@ export async function dailyResumes(input: ResumeRequest) {
       (job) =>
         job.fitMethod==="gemini" && job.fitScore >= 70 &&
         !blocked(job) &&
+        !isDefenseJob(job) &&
+        eligiblePay(job, profile.targeting.salaryMin) &&
         Date.parse(job.postedAt) > Date.now() - 72 * 3600000,
     )
     .slice(0, 10);
