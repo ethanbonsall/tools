@@ -32,6 +32,8 @@ Deno.serve(async (request) => {
     const ticket = await result.json();
     if (typeof ticket !== "string" || !/^[a-f0-9-]{72}$/.test(ticket))
       return finish(403);
+    // Only the authenticated dispatch can forward optional public snapshots.
+    const body = await request.json().catch(() => null);
     const scan = await fetch(
       "https://tools.ethanbonsall.com/api/career/daily",
       {
@@ -39,7 +41,7 @@ Deno.serve(async (request) => {
         redirect: "error",
         signal: AbortSignal.timeout(55000),
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ticket }),
+        body: JSON.stringify({ ticket, replay: body?.replay }),
       },
     );
     return finish(scan.status === 204 ? 204 : 502);

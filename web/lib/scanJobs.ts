@@ -17,7 +17,8 @@ import {
   type DiscoveredJob,
   normalizeProfile,
 } from "./career";
-import { compareJobs } from "./jobFit";
+import { compareJobs, type FitReview } from "./jobFit";
+import { compactReviews } from "./scanReview";
 import { resumeKey } from "./resumeAi";
 import { jobText } from "./postingText";
 import { fetchListing } from "./swelist";
@@ -78,7 +79,10 @@ async function resolvePosting(job: DiscoveredJob) {
   };
 }
 
-export async function scan(input: DiscoveryInput) {
+export async function scan(
+  input: DiscoveryInput,
+  replay: DiscoveredJob[] = [],
+) {
   const profile = normalizeProfile(input.profile);
   const key = resumeKey(profile.user_id);
   if (!key) throw Error("Gemini unavailable");
@@ -146,22 +150,34 @@ export async function scan(input: DiscoveryInput) {
     .filter((j) => !retained.has(j.externalId))
     .map((j) => j.externalId);
   const eligibleCount = eligible.length;
+  // A replay may include expired listings. Only live feed records can enter
+  // the queue or replace previous results, even if a replay scores 100.
+  const reviews = new Map<string, FitReview>();
+  const work = [
+    ...replay.filter((j) => !retained.has(j.externalId)),
+    ...eligible,
+  ];
   const jobs: DiscoveredJob[] = [];
   let incomplete = waiting.length > 0;
   await Promise.all(
     Array.from({ length: 3 }, async () => {
-      while (eligible.length && Date.now() < deadline - 2000) {
-        const group = eligible.splice(0, 8);
+      while (work.length && Date.now() < deadline - 2000) {
+        const group = work.splice(0, 8);
         try {
           jobs.push(
-            ...(await compareJobs(
-              profile,
-              group,
-              key,
-              Math.min(24000, deadline - Date.now()),
-            )),
+            ...(
+              await compareJobs(
+                profile,
+                group,
+                key,
+                Math.min(24000, deadline - Date.now()),
+                reviews,
+              )
+            ).filter((j) => retained.has(j.externalId)),
           );
-          assessed.push(...group.map((j) => j.externalId));
+          assessed.push(
+            ...group.map((j) => j.externalId).filter((id) => retained.has(id)),
+          );
         } catch {
           incomplete = true;
           break;
@@ -169,8 +185,7 @@ export async function scan(input: DiscoveryInput) {
       }
     }),
   );
-  if (incomplete || eligible.length)
-    errors.push("Gemini comparison incomplete");
+  if (incomplete || work.length) errors.push("Gemini comparison incomplete");
   jobs.sort(
     (a, b) =>
       b.fitScore - a.fitScore ||
@@ -181,6 +196,7 @@ export async function scan(input: DiscoveryInput) {
     jobs,
     assessed: [...assessed, ...excluded],
     stats: {
+      ...(replay.length ? { replay: compactReviews(replay, reviews) } : {}),
       discovered,
       candidates: candidates.length,
       read: ready.length,

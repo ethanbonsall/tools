@@ -1,0 +1,101 @@
+const software =
+  /\b(?:ui[/ -]ux (?:developer|engineer)|(?:ui|ux) developer|website (?:designer\/)?developer|junior engineer|research engineer|software|swe|sde|full[ -]?stack|back[ -]?end|front[ -]?end|(?:web|applications?|java|python|systems?|mobile|\.net) developer|programmer analyst|ios engineer|android engineer|platform engineer|cloud engineer|devops|site reliability)\b/i;
+const data =
+  /\b(?:data (?:science|scientist|engineer(?:ing)?|analy\w*|developer)|machine learning|ml|ai|artificial intelligence|analytics|business intelligence|bi analyst|applied scientist|quantitative (?:developer|analyst))\b/i;
+const senior =
+  /\b(?:sr|senior|mid(?:dle)?(?:[- ]level)?|intermediate|experienced|expert|ii|[2-9]|v|lead|staff|principal|director|manager|head of|architect|iii|iv|intern(?:ship)?|co[- ]?op|ph\.?d|part[- ]time|contract(?:or)?|fellowship)\b/i;
+
+// Level I is a valid option even when the employer advertises several levels.
+const levels =
+  /\b(?:1|I)(?:\s*(?:,\s*(?:or\s+)?|\/|[-–—]|or\s+|to\s+)(?:[2-9]|II|III|IV|V)\b)+/gi;
+
+/** @param {string} role @param {string} [focus] */
+export function targetTitle(role, focus = "both") {
+  const rank = role
+    .replace(/\bmembers? of (?:the )?technical staff\b/gi, "")
+    .replace(levels, "I");
+  return (
+    !senior.test(rank) &&
+    !/\b(?:tutor|trainer|annotator|annotation|sales|marketing|recruiter|technician|resident)\b/i.test(
+      role,
+    ) &&
+    ((focus !== "software" && data.test(role)) ||
+      (focus !== "data" && software.test(role)))
+  );
+}
+
+// Defer ambiguous alternatives, preferences and company history to the comparison.
+// Only screen out a clear mandatory minimum before that step.
+const years =
+  /\b(?:[3-9]|[1-9]\d|three|four|five|six|seven|eight|nine|ten)\s*(?:\+|[-–—]\s*\d+|to\s+\d+|or more)?\s*[- ]?(?:years?|yrs?)\b/gi;
+const doctorate =
+  /\b(?:ph\.?d\.?|doctorate|doctoral degree)\s+(?:is )?(?:mandatory|required)|\brequires? (?:an? )?(?:ph\.?d|doctorate)|\b(?:required education|minimum (?:education|qualifications?)(?:\s+education)?)[:\s]+(?:a )?(?:ph\.?d|doctorate|doctoral degree)\b/i;
+
+/** @param {string} role @param {string} description */
+export function exceedsEntryRequirements(role, description) {
+  const multipleLevels = !!role.match(levels);
+  const text = description.replace(
+    /\b(?:[012]|zero|one|two)\s*(?:-|–|—|to)\s*\d+\b/gi,
+    "2",
+  );
+  for (const clause of text.split(/[!?•;\n]|\.(?=\s|$)/)) {
+    if (
+      /\b(?:preferred|nice to have|a plus|optional|not required|or equivalent|or alternatively)\b/i.test(
+        clause,
+      )
+    )
+      continue;
+    if (
+      doctorate.test(clause) &&
+      /\b(?:or|and\/or)\s+(?:an?\s+)?(?:bachelor|master|BS|MS|Ph\.?D)|\b(?:bachelor|master|BS|MS)\b.*\bor\b/i.test(
+        clause,
+      )
+    )
+      continue;
+    if (doctorate.test(clause)) return true;
+    if (multipleLevels) continue;
+    for (const m of clause.matchAll(years)) {
+      const before = clause.slice(0, m.index).trim();
+      const after = clause.slice(m.index + m[0].length).trim();
+      if (
+        /\bor\s*(?:(?:a\s+)?minimum(?: of)?|at least)?$/i.test(before) ||
+        /\bor\s+(?:an?\s+)?(?:bachelor|master|BS|MS|Ph\.?D|[012]\b)/i.test(
+          after,
+        )
+      )
+        continue;
+      if (
+        /\b(?:minimum(?: of)?|at least|requires?|required|must have)[:\s]*$/i.test(
+          before,
+        ) ||
+        /^(?:['’]?\s*(?:of )?(?:(?:professional|related|relevant|industry|work|software|development|engineering|hands-on|prior) )*(?:experience|required)\b)/i.test(
+          after,
+        ) ||
+        (!before && (!after || /^in\b/i.test(after)))
+      )
+        return true;
+    }
+  }
+  return false;
+}
+
+// The feed can omit education fields and still describe mandatory research output.
+/** @param {string} description @param {string | null} proof @param {unknown} gap */
+export function lacksResearchEvidence(description, proof, gap) {
+  const required = description.split(
+    /\b(?:preferred qualifications|preferred experience|nice to have|optional qualifications)\b/i,
+  )[0];
+  const needsPapers =
+    /\b(?:experience (?:with |in )?(?:publishing|communicating research findings through publications)|(?:required|must have)[^.!?]{0,80}publications?|required top[- ]tier outlets)\b/i.test(
+      required,
+    );
+  return (
+    needsPapers &&
+    ((proof !== null &&
+      !/\b(?:published (?:a |an )?(?:research|paper|article|in |at )|publications?|peer.reviewed|conference papers?|co.authored)\b/i.test(
+        proof,
+      )) ||
+      (typeof gap === "string" &&
+        /\b(?:publications?|publishing|papers?)\b/i.test(gap)))
+  );
+}

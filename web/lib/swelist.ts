@@ -1,3 +1,4 @@
+import { targetTitle, exceedsEntryRequirements } from "./entryRules.mjs";
 import { effectiveMinSalary } from "./colSalary.mjs";
 import { isDefenseJob } from "./defenseFilter.mjs";
 
@@ -105,19 +106,8 @@ export function assess(
     !location ||
     !company ||
     !role ||
-    !/\b(software|developer|full[ -]?stack|front[ -]?end|back[ -]?end|machine learning|data (?:engineer|analyst|scien\w*)|analytics|artificial intelligence|AI|ML|business intelligence)\b/i.test(
-      role,
-    ) ||
-    /\b(senior|staff|lead|manager|director|principal|trainer|internship|intern|resident|phd|iii|iv|expert|architect)\b/i.test(
-      role,
-    ) ||
-    /\b(?:[3-9]|[1-9]\d|three|four|five|six|seven|eight|nine|ten)\+?\s*(?:years?|yrs?)\b/i.test(
-      requirements.replace(/\b[012]\s*(?:-|–|to)\s*\d+/gi, "2"),
-    ) ||
-    (/\b(ph\.?d\.?|doctorate|master[’']?s degree)\b/i.test(requirements) &&
-      !/\b(bachelor|undergraduate|b\.?s\.?|equivalent)\b/i.test(
-        requirements,
-      )) ||
+    !targetTitle(role) ||
+    exceedsEntryRequirements(role, requirements) ||
     (job.max !== null && job.max < effectiveMinSalary(location, minimum)) ||
     excluded.some(
       (x) =>

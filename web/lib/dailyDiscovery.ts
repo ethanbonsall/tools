@@ -1,3 +1,8 @@
+import {
+  lacksResearchEvidence,
+  targetTitle,
+  exceedsEntryRequirements,
+} from "./entryRules.mjs";
 import type { Listing } from "./jobFeeds";
 import type { DiscoveredJob, TargetingPrefs } from "./career";
 import { effectiveMinSalary } from "./colSalary.mjs";
@@ -72,17 +77,6 @@ const states =
   /\b(?:AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\b/;
 const domestic =
   /\b(?:alabama|alaska|arizona|arkansas|colorado|connecticut|delaware|georgia|hawaii|idaho|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming|raleigh|charlotte|nashville|madison|minneapolis|phoenix|detroit|columbus|baltimore|indianapolis|united states|usa|us|nyc|sf|bay area|san francisco|new york|chicago|seattle|los angeles|austin|boston|denver|atlanta|pittsburgh|washington dc|california|illinois|texas|massachusetts|florida|san jose|san diego|dallas|philadelphia|arlington|houston|miami|portland|palo alto|bellevue|redmond|mountain view)\b/i;
-const software =
-  /\b(?:software|swe|sde|full[ -]?stack|back[ -]?end|front[ -]?end|(?:web|applications?|java|python|systems?|mobile|\.net) developer|programmer analyst|ios engineer|android engineer|platform engineer|cloud engineer|devops|site reliability)\b/i;
-const data =
-  /\b(?:data (?:science|scientist|engineer(?:ing)?|analy\w*|developer)|machine learning|ml|ai|artificial intelligence|analytics|business intelligence|bi analyst|applied scientist|quantitative (?:developer|analyst))\b/i;
-const senior =
-  /\b(?:sr|senior|mid(?:dle)?(?:[- ]level)?|intermediate|experienced|expert|ii|[2-9]|v|lead|staff|principal|director|manager|head of|architect|iii|iv|intern(?:ship)?|co[- ]?op|ph\.?d|part[- ]time|contract(?:or)?|fellowship)\b/i;
-const tooExperienced =
-  /\b(?:[3-9]|[1-9]\d|three|four|five|six|seven|eight|nine|ten)\s*(?:\+|[-–—]\s*\d+|to\s+\d+|or more)?\s*[- ]?(?:years?|yrs?)\b/i;
-const doctorate =
-  /\b(?:ph\.?d\.?|doctorate)\s+(?:is )?(?:mandatory|required)|\brequires? (?:an? )?(?:ph\.?d|doctorate)/i;
-
 export function shortlist(
   listings: Listing[],
   input: DiscoveryInput,
@@ -118,26 +112,8 @@ export function shortlist(
     if (
       !url ||
       url.length > 2048 ||
-      senior.test(role) ||
-      doctorate.test(description) ||
-      tooExperienced.test(
-        (role + " " + description).replace(
-          /\b[012]\s*(?:-|–|—|to)\s*[012]\b/gi,
-          "2",
-        ),
-      )
-    )
-      continue;
-    const isData = data.test(role),
-      isSoftware = software.test(role);
-    if (
-      !(
-        (isData && input.focus !== "software") ||
-        (isSoftware && input.focus !== "data")
-      ) ||
-      /\b(?:tutor|trainer|annotator|annotation|sales|marketing|recruiter|technician)\b/i.test(
-        role,
-      )
+      !targetTitle(role, input.focus) ||
+      exceedsEntryRequirements(role, description)
     )
       continue;
     if (
@@ -396,6 +372,11 @@ export function mergeOpenings(
         j.fitScore >= 70 &&
         !j.excluded &&
         !isDefenseJob(j) &&
+        !lacksResearchEvidence(
+          j.description || "",
+          null,
+          j.fitReasons?.filter((r) => r.startsWith("Gap ·")).join(" "),
+        ) &&
         Date.parse(j.postedAt) <= now &&
         Date.parse(j.postedAt) > now - 3 * DAY &&
         fresh(j),

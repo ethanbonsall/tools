@@ -1,10 +1,11 @@
 import { dailyResumes, type ResumeRequest } from "@/lib/dailyResumes";
 import type { NextApiRequest, NextApiResponse } from "next";
 import type { DiscoveryInput } from "@/lib/dailyDiscovery";
+import { parseReplay } from "@/lib/scanReview";
 import { scan } from "@/lib/scanJobs";
 export const config = {
   maxDuration: 60,
-  api: { bodyParser: { sizeLimit: "1kb" } },
+  api: { bodyParser: { sizeLimit: "192kb" } },
 };
 async function exchange(ticket: string, result: unknown) {
   const response = await fetch(
@@ -44,7 +45,10 @@ export default async function daily(req: NextApiRequest, res: NextApiResponse) {
       const saved = await exchange(ticket, result);
       return res.status(saved === true ? 204 : 409).end();
     }
-    const saved = await exchange(ticket, await scan(input));
+    const saved = await exchange(
+      ticket,
+      await scan(input, parseReplay(req.body.replay)),
+    );
     return res.status(saved === true ? 204 : 409).end();
   } catch {
     return res.status(503).end();

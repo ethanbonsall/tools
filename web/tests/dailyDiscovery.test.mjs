@@ -199,10 +199,16 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
     { graduation: "uncertain", score: 99 },
     { fullTime: false },
     { evidence: "New grad" },
+    { missingMandatory: "Doctorate in AI" },
+    { gap: "Top-tier AI publications missing." },
+    { missingMandatory: undefined },
   ];
   const jobs = matches.map((_, i) => ({
     ...job(i),
-    description: "Build with SQL",
+    description:
+      i === 13
+        ? "Experience communicating research findings through publications in top-tier conferences."
+        : "Build with SQL",
     fitReasons: [],
   }));
   t.mock.method(globalThis, "fetch", async (_, options) => {
@@ -231,6 +237,7 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
       listedOnly: "SQL",
       gap: "Production experience",
       practicalRequirementMissing: false,
+      missingMandatory: "",
       graduation: "compatible",
       ...patch,
     }));
@@ -238,7 +245,14 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
       candidates: [{ content: { parts: [{ text: JSON.stringify(rows) }] } }],
     });
   });
-  const result = await compareJobs(profile, jobs, "test", 1000);
+  const reviews = new Map();
+  const result = await compareJobs(profile, jobs, "test", 1000, reviews);
+  assert.equal(reviews.size, jobs.length);
+  assert.equal(reviews.get("0").reason, "pass");
+  assert.equal(reviews.get("4").score, 69);
+  assert.equal(reviews.get("4").reason, "score");
+  assert.equal(reviews.get("12").reason, "required");
+  assert.equal(reviews.get("13").reason, "papers");
   assert.deepEqual(
     result.map((j) => [j.externalId, j.fitScore, j.fitMethod]),
     [
@@ -493,4 +507,143 @@ test("remote and multi-zone salaries use eligible pay, not a bonus or the first 
     { description: "Base salary $65k–$70k. Seattle base salary $100k–$130k." },
   ]) assert.equal(shortlist([job(8, patch)], prefs).length, 1);
   assert.equal(shortlist([job(8, {description: "Base salary $65k–$70k."})], prefs).length, 0);
+});
+
+test("technical and mixed-level titles reach description review without accepting senior-only titles", () => {
+  for (const role of [
+    "UI/UX Developer",
+    "Data Scientist 1, 2, Or 3",
+    "Data Scientist I/II",
+    "Founding Member of Technical Staff, Research Engineer, Pre-training",
+    "Website Designer/Developer",
+    "Junior Engineer, Product Management",
+    "Junior Engineer - Products, Python",
+    "Member of Technical Staff - Software Engineer, AI Policy and Strategic Initiatives",
+  ])
+    assert.equal(shortlist([job(1, { role })], prefs).length, 1, role);
+  for (const role of [
+    "Staff Software Engineer",
+    "Senior Member of Technical Staff, Software Engineer",
+    "Data Scientist 2 or 3",
+  ])
+    assert.equal(shortlist([job(1, { role })], prefs).length, 0, role);
+});
+
+test("experience ranges, company age and degree alternatives are distinct from minimums", () => {
+  for (const description of [
+    "0–3 years of front-end experience",
+    "0 to 3 years of relevant software development experience",
+    "We have spent over 15 years automating acquisition. Typically 0–3 years of professional experience.",
+    "BS in Software Engineering or minimum 3 years' experience in software development.",
+    "3+ years of experience preferred.",
+    "0–2 years of professional experience; new and recent graduates are encouraged to apply.",
+    "Minimum qualifications: PhD or master's degree",
+  ])
+    assert.equal(
+      shortlist([job(1, { description })], prefs).length,
+      1,
+      description,
+    );
+  for (const description of [
+    "0–3 years preferred. Minimum 4 years required.",
+    "Required education: Doctorate",
+    "Minimum Qualifications Education: Ph.D. in Computer Science",
+    "3+ years of work experience",
+  ])
+    assert.equal(
+      shortlist([job(1, { description })], prefs).length,
+      0,
+      description,
+    );
+  assert.ok(
+    verifiedEntry(
+      job(1, { description: "0–3 years of professional experience" }),
+      "0–3 years",
+    ),
+  );
+  assert.equal(
+    shortlist(
+      [
+        job(1, {
+          role: "Junior Engineer - Products, Python",
+          description: "Salary Range: $55,000.00 to $60,000.00 Annually",
+        }),
+      ],
+      prefs,
+    ).length,
+    0,
+  );
+});
+
+test("an existing high score cannot override a recorded mandatory publishing gap", async () => {
+  const { mergeOpenings } = await import("../lib/dailyDiscovery.ts");
+  const listing = {
+    ...job(1),
+    fitScore: 85,
+    fitReasons: ["Gap · Top-tier AI publications missing."],
+    description:
+      "Experience communicating research findings through publications in top-tier conferences.",
+  };
+  assert.equal(mergeOpenings([listing], [], now).length, 0);
+  assert.equal(
+    mergeOpenings(
+      [
+        {
+          ...listing,
+          description: "Preferred qualifications: " + listing.description,
+        },
+      ],
+      [],
+      now,
+    ).length,
+    1,
+  );
+});
+
+test("New Grad Ashby redirects resolve only the requested listed full-time job", async (t) => {
+  const { jobText } = await import("../lib/postingText.ts");
+  const id = "12345678-1234-1234-1234-123456789abc";
+  const description = "Recent graduate with 0 to 2 years of experience. "
+    .repeat(6)
+    .trim();
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (url === "https://go.vansh.nyc/test")
+      return Response.redirect("https://jobs.ashbyhq.com/Example/" + id);
+    assert.equal(url, "https://api.ashbyhq.com/posting-api/job-board/Example");
+    return Response.json({
+      jobs: [
+        { id: "other", descriptionPlain: "wrong" },
+        {
+          id,
+          isListed: true,
+          employmentType: "FullTime",
+          descriptionPlain: description,
+        },
+      ],
+    });
+  });
+  assert.equal(
+    await jobText({ description: "", url: "https://go.vansh.nyc/test" }),
+    description,
+  );
+});
+
+test("replays are bounded, text only, and never usable as shortlist records", async () => {
+  const { parseReplay, compactReviews } = await import("../lib/scanReview.ts");
+  const inputs = Array.from({ length: 12 }, (_, i) =>
+    job(i, { description: "Public posting ".repeat(20) }),
+  );
+  const rows = parseReplay(inputs);
+  assert.equal(rows.length, 12);
+  assert.ok(rows.every((j) => j.url === "" && j.excluded && !j.postedAt));
+  assert.deepEqual(parseReplay([...inputs, inputs[0]]), []);
+  assert.deepEqual(parseReplay([{ role: "Invalid" }]), []);
+  const reviews = new Map(rows.map((j) => [
+    j.externalId,
+    { score: 100, reason: "eligibility", note: 'a"\\é'.repeat(150) },
+  ]));
+  const report = compactReviews(rows, reviews);
+  assert.ok(JSON.stringify(report).length < 1650);
+  reviews.delete("2");
+  assert.equal(compactReviews(rows, reviews)[2], null);
 });

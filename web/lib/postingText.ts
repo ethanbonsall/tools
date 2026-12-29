@@ -50,6 +50,19 @@ async function retrieve(url: string) {
     host = u.hostname;
   let m;
   if (
+    host === "jobs.ashbyhq.com" &&
+    (m = path.match(/^\/([\w-]+)\/([a-f0-9-]{36})(?:\/application)?\/?$/i))
+  ) {
+    const id = m[2];
+    const board = await read(
+      "https://api.ashbyhq.com/posting-api/job-board/" + m[1],
+    );
+    const posting = board.jobs?.find((j: { id: string }) => j.id === id);
+    return posting?.isListed && posting.employmentType === "FullTime"
+      ? posting.descriptionPlain
+      : "";
+  }
+  if (
     host === "jobs.smartrecruiters.com" &&
     (m = path.match(/^\/([\w-]+)\/(\d+)(?:-|$)/))
   ) {
