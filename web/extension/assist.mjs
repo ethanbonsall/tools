@@ -59,7 +59,11 @@ export function matchPage(labels, fields, work, scoped = new Set()) {
     "personal website url": "website",
     "please identify your race": "race",
     "please select your race": "race",
+    "please select your race ethnicity": "race",
+    "race ethnicity": "race",
     "identify your race": "race",
+    "please select your veteran status": "veteran status",
+    "identify your veteran status": "veteran status",
     "portfolio url": "portfolio",
     university: "school",
     "school name": "school",
@@ -79,6 +83,12 @@ export function matchPage(labels, fields, work, scoped = new Set()) {
       .replace(/^(?:what is your|your) /, "");
     if (/^(?:linked ?in|github)(?: profile)?(?: url| link)?$/.test(plain))
       return plain.startsWith("linked") ? "linkedin" : "github";
+    if (
+      /^(?:if you believe you belong to any of the protect(?:ed)? veteran status|please select your veteran|veteran status)\b/.test(
+        plain,
+      )
+    )
+      return "veteran status";
     return Object.hasOwn(aliases, plain) ? aliases[plain] : plain;
   };
   const exact = new Map(fields.map(([q, a]) => [normalize(q), a]));
@@ -266,9 +276,13 @@ export async function applicationPage(request = null) {
   const asText = (node) => meaningful(node?.innerText || node?.textContent);
   const questionTextOf = (el) => {
     const fieldWrap = el.closest?.('[data-testid="field"]');
+    const formFieldLabel = asText(
+      el.closest?.('[data-automation-id^="formField-"]')?.querySelector?.("label"),
+    );
     const heading =
       fieldWrap?.parentElement?.querySelector?.(".marginBottom--4 p");
     const specific =
+      formFieldLabel ||
       asText(fieldWrap?.previousElementSibling) ||
       (!fieldWrap?.contains?.(heading) && asText(heading));
     if (specific) return specific;
@@ -324,7 +338,12 @@ export async function applicationPage(request = null) {
         .join(" ");
     const labelled = referenced("aria-labelledby");
     const native = asText(el.labels?.[0]);
-    const aria = meaningful(el.getAttribute("aria-label"));
+    const isBtn =
+      el.tagName === "BUTTON" && el.getAttribute("aria-haspopup") === "listbox";
+    const ariaRaw = meaningful(el.getAttribute("aria-label"));
+    const aria = isBtn
+      ? ariaRaw.replace(/\s+(?:select one|choose one|select|choose)$/i, "").trim()
+      : ariaRaw;
     if (el.type === "radio" || el.getAttribute("role") === "radio")
       return native || aria || labelled || asText(el);
     const nearby = questionTextOf(el);
@@ -352,17 +371,20 @@ export async function applicationPage(request = null) {
   const rippling = location.hostname === "ats.rippling.com";
   const controls = [
     ...document.querySelectorAll(
-      'input,textarea,select,[role="combobox"],[role="radiogroup"]',
+      'input,textarea,select,[role="combobox"],[role="radiogroup"],button[aria-haspopup="listbox"]',
     ),
   ];
+  const isButtonListbox = (el) =>
+    el.tagName === "BUTTON" && el.getAttribute("aria-haspopup") === "listbox";
   const isCombo = (el) =>
-    el.getAttribute("role") === "combobox" &&
-    (!!el.getAttribute("aria-labelledby") ||
-      !!el.getAttribute("aria-controls") ||
-      !!el.labels?.length ||
-      !!el.getAttribute("aria-label") ||
-      el.getAttribute("aria-haspopup") === "listbox" ||
-      !!el.closest?.(".select__control"));
+    isButtonListbox(el) ||
+    (el.getAttribute("role") === "combobox" &&
+      (!!el.getAttribute("aria-labelledby") ||
+        !!el.getAttribute("aria-controls") ||
+        !!el.labels?.length ||
+        !!el.getAttribute("aria-label") ||
+        el.getAttribute("aria-haspopup") === "listbox" ||
+        !!el.closest?.(".select__control")));
   const isRadioGroup = (el) => el.getAttribute("role") === "radiogroup";
   const emptyCombo = (el) => {
     const single = el
@@ -373,7 +395,10 @@ export async function applicationPage(request = null) {
     if (el.value) return false;
     const text = (el.innerText || "")
       .trim()
-      .replace(/^(?:select|choose|please select|search)[.…]*$/i, "")
+      .replace(
+        /^(?:select(?: one)?|choose(?: one)?|please select(?: one)?|search)[.…]*$/i,
+        "",
+      )
       .trim();
     if (text) return false;
     const ariaLabel = (el.getAttribute("aria-label") || "").trim();
@@ -411,7 +436,7 @@ export async function applicationPage(request = null) {
     }
     const selectRoot = el.closest?.(".select");
     if (selectRoot) return selectRoot;
-    if (el.getAttribute("aria-expanded") === "true") {
+    if (el.getAttribute("aria-expanded") === "true" || isButtonListbox(el)) {
       const openLists = [
         ...document.querySelectorAll('[role="listbox"]'),
       ].filter((l) => l.getClientRects().length);
@@ -420,7 +445,10 @@ export async function applicationPage(request = null) {
     return null;
   };
   const closeCombo = (el) => {
-    if (el.getAttribute("aria-expanded") === "true") {
+    if (
+      el.getAttribute("aria-expanded") === "true" ||
+      (isButtonListbox(el) && comboList(el))
+    ) {
       el.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
       );
@@ -480,7 +508,7 @@ export async function applicationPage(request = null) {
           location.href !== url ||
           labelOf(el) !== m.label ||
           el.value ||
-          el.getAttribute("aria-expanded") !== "true"
+          (el.getAttribute("aria-expanded") !== "true" && !isButtonListbox(el))
         )
           break;
         const list = comboList(el);
@@ -660,7 +688,14 @@ export async function applicationPage(request = null) {
       el.readOnly ||
       el.closest("[hidden],[inert],[aria-hidden=true]") ||
       !el.getClientRects().length ||
-      getComputedStyle(el).visibility !== "visible"
+      getComputedStyle(el).visibility !== "visible" ||
+      (el.tagName === "INPUT" &&
+        el.type === "text" &&
+        !el.getAttribute("aria-label") &&
+        !el.getAttribute("aria-labelledby") &&
+        !el.labels?.length &&
+        el.previousElementSibling &&
+        isButtonListbox(el.previousElementSibling))
     )
       continue;
     let label = labelOf(el),
@@ -877,7 +912,7 @@ export async function applicationPage(request = null) {
         written.push(
           () =>
             el.isConnected &&
-            el.getAttribute("aria-expanded") === "false" &&
+            el.getAttribute("aria-expanded") !== "true" &&
             [
               el.value,
               el.innerText,
@@ -987,6 +1022,19 @@ export function reviewRows(labels, fields, drafts = [], work) {
         (c) =>
           /^white\s*\/\s*caucasian$/i.test(c) ||
           (nonHispanic && /^white \(not hispanic or latino\)$/i.test(c)),
+      );
+      if (equivalent.length === 1) selected = equivalent[0];
+    }
+    if (
+      !selected &&
+      saved &&
+      /\bveteran\b/i.test(field.label) &&
+      /^i am not a veteran$/i.test(value)
+    ) {
+      const equivalent = choices.filter((c) =>
+        /^(?:i am not a protected veteran|i am not a veteran|no)$/i.test(
+          c.trim(),
+        ),
       );
       if (equivalent.length === 1) selected = equivalent[0];
     }

@@ -1323,3 +1323,115 @@ test("Workday multi-step pages keep the correct tenant and requisition", async (
   assert.ok(!sameListing(record, url.replace("12345","12346") + "/apply/manually", "me"));
   assert.ok(!sameListing(record, url.replace("example","other") + "/apply/manually", "me"));
 });
+
+test("Workday button[aria-haspopup=listbox] dropdowns scan options, skip helper input, and fill saved EEO values", async () => {
+  let openList = null;
+  const makeDropdown = (labelText, name, ariaLabel, optionsList) => {
+    const btn = {
+      tagName: "BUTTON",
+      type: "button",
+      name,
+      id: "personalInfoUS--" + name,
+      value: "",
+      innerText: "Select One",
+      isConnected: true,
+      labels: [{ innerText: labelText }],
+      getAttribute: (k) =>
+        k === "aria-haspopup" ? "listbox" : k === "aria-label" ? ariaLabel : null,
+      getClientRects: () => [{}],
+      closest: (s) =>
+        s === '[data-automation-id^="formField-"]'
+          ? { querySelector: () => ({ innerText: labelText }) }
+          : null,
+      focus() {},
+      click() {
+        openList = {
+          getAttribute: (k) => (k === "role" ? "listbox" : null),
+          getClientRects: () => [{}],
+          querySelector: () => null,
+          querySelectorAll: () =>
+            optionsList.map((text) => ({
+              innerText: text,
+              getAttribute: () => null,
+              getClientRects: () => [{}],
+              click() {
+                btn.innerText = text;
+                openList = null;
+              },
+            })),
+        };
+      },
+      dispatchEvent(ev) {
+        if (ev.key === "Escape") openList = null;
+      },
+    };
+    const helperInput = {
+      tagName: "INPUT",
+      type: "text",
+      value: "",
+      previousElementSibling: btn,
+      getAttribute: () => null,
+      getClientRects: () => [{}],
+      closest: () => null,
+    };
+    return [btn, helperInput];
+  };
+
+  const fields = [
+    ...makeDropdown("Please Select Your Gender", "gender", "Please Select Your Gender Select One", ["Male", "Female", "Decline"]),
+    ...makeDropdown("Are you Hispanic/Latino?", "hispanicOrLatino", null, ["Yes", "No"]),
+    ...makeDropdown("Please Select Your Race/Ethnicity", "ethnicity", "Please Select Your Race/Ethnicity Select One", ["White (Not Hispanic or Latino)", "Black or African American"]),
+    ...makeDropdown(
+      "If you believe you  belong to any of the protect Veteran Status below, please indicate by making the appropriate selection:",
+      "veteranStatus",
+      "If you believe you  belong to any of the protect Veteran Status below, please indicate by making the appropriate selection: Select One",
+      ["I am not a protected veteran", "I identify as one or more of the classifications of protected veteran"],
+    ),
+  ];
+
+  const document = {
+    title: "Candidate Information",
+    body: { innerText: "Candidate Information" },
+    querySelector: () => null,
+    querySelectorAll: (sel) =>
+      sel === '[role="listbox"]'
+        ? openList
+          ? [openList]
+          : []
+        : sel.includes("file-upload-drop-zone")
+          ? []
+          : fields,
+    getElementById: () => null,
+  };
+  const run = runInNewContext("(" + applicationPage.toString() + ")", {
+    document,
+    location: new URL("https://example.wd5.myworkdayjobs.com/jobs/job/NC/Engineer_R1/apply"),
+    getComputedStyle: () => ({ visibility: "visible" }),
+    KeyboardEvent: class { constructor(type, init = {}) { this.type = type; Object.assign(this, init); } },
+    setTimeout: (fn) => fn(),
+  });
+
+  const page = await run();
+  assert.equal(page.labels.length, 4);
+  assert.ok(page.labels.every((l) => l.type === "combobox"));
+
+  const rows = reviewRows(page.labels, [
+    ["Gender", "Male"],
+    ["Are you Hispanic/Latino?", "No"],
+    ["Race", "White"],
+    ["Veteran status", "I am not a veteran"],
+  ]);
+  assert.equal(
+    JSON.stringify(rows.map((r) => [r.source, r.value])),
+    JSON.stringify([
+      ["Saved", "Male"],
+      ["Saved", "No"],
+      ["Saved", "White (Not Hispanic or Latino)"],
+      ["Saved", "I am not a protected veteran"],
+    ]),
+  );
+
+  const filled = await run({ ...page, matches: rows });
+  assert.equal(filled.count, 4);
+  assert.equal((await run()).filled, 4);
+});
