@@ -1,6 +1,6 @@
 import { careerRequest } from "@/lib/useCareer";
 import {supportedReasons} from "@/lib/jobEvidence";
-import { DAY, mergeOpenings } from "@/lib/dailyDiscovery";
+import { queueExpiry, mergeOpenings } from "@/lib/dailyDiscovery";
 import {
   effectiveMinSalary,
   jobColFactor,
@@ -757,10 +757,10 @@ export function DiscoverPanel({
                         >
                           {" · " +
                             Math.ceil(
-                              (Date.parse(job.postedAt) + 3 * DAY - now) /
+                              (queueExpiry(job, now) - now) /
                                 3600000,
                             ) +
-                            "h left in queue"}
+                            (job.requestedAt ? "h left in requested review" : "h left in queue")}
                         </time>
                         {job.location ? ` · ${job.location}` : ""}
                         {salary ? ` · ${salary}` : ""}

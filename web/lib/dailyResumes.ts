@@ -5,7 +5,7 @@ import { dailyQuestions } from "./answerQuestions";
 import { draftAnswers } from "./draftAnswersServer";
 import { fetchListing } from "./swelist";
 import { isDefenseJob } from "./defenseFilter.mjs";
-import { eligiblePay, employerGuard } from "./dailyDiscovery";
+import { eligiblePay, employerGuard, queueExpiry } from "./dailyDiscovery";
 import {
   buildTailoredResume,
   normalizeProfile,
@@ -117,7 +117,7 @@ export async function dailyResumes(input: ResumeRequest) {
         !isDefenseJob(job) &&
         !qualificationGap(job.description, profile) &&
         eligiblePay(job, profile.targeting.salaryMin) &&
-        Date.parse(job.postedAt) > Date.now() - 72 * 3600000,
+        queueExpiry(job, Date.now()) > Date.now(),
     )
     .slice(0, 10);
   const descriptions = await Promise.all(

@@ -262,6 +262,7 @@ test("daily screening prepares allowed drafts and never loses a résumé when Ge
     employerGuard: () => (j) => j.company === "Blocked",
     qualificationGap: (await import("../lib/entryRules.mjs")).qualificationGap,
     isDefenseJob: (await import("../lib/defenseFilter.mjs")).isDefenseJob,
+    queueExpiry: (await import("../lib/dailyDiscovery.ts")).queueExpiry,
     eligiblePay: (await import("../lib/dailyDiscovery.ts")).eligiblePay,
     jobText: async () => "An engineering role. ".repeat(20),
     publicJobPrompt: () => {

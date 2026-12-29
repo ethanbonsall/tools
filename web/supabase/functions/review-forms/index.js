@@ -1,6 +1,6 @@
 // A signed Actions job can trigger a refresh. The runner receives no account data.
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.3";
-import { employerGuard } from "../../../lib/dailyDiscovery.ts";
+import { employerGuard, queueExpiry } from "../../../lib/dailyDiscovery.ts";
 import { boardEndpoint, readForm } from "../../../lib/employerQuestions.ts";
 
 const issuer = "https://token.actions.githubusercontent.com";
@@ -71,7 +71,7 @@ Deno.serve(async (request) => {
         jobs.splice(0, 8).map(async (job) => {
           if (
             blocked(job) ||
-            job.fitScore < 70 || Date.parse(job.postedAt) <= Date.now() - 72*3600000 ||
+            job.fitScore < 70 || queueExpiry(job, Date.now()) <= Date.now() ||
             !boardEndpoint(job.url) ||
             Object.hasOwn(forms, job.url)
           )

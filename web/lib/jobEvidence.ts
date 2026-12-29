@@ -50,7 +50,7 @@ export function supportedReasons(job: DiscoveredJob, profile: CareerProfile) {
     .sort((a, b) => b.weight - a.weight);
   const best = options[0];
   const reasons = job.fitReasons.filter((r) =>
-    /^(Preferred location$|Check relocation willingness$|Listed only · |Gap · |Check degree and start date requirements$|Check local residency requirement$)/.test(
+    /^(Preferred location$|Inferred · |Degree accepted instead of experience$|Check relocation willingness$|Listed only · |Gap · |Check degree and start date requirements$|Check local residency requirement$)/.test(
       r,
     ),
   );

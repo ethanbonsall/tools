@@ -725,3 +725,50 @@ test("validate level I independently and keep optional relocation separate from 
   const strict = "Candidates must live in the Greater Cincinnati area.";
   assert.equal(neutralLocation(strict),strict);
 });
+
+test("infer basic web skills from demonstrated work only, never unrelated frameworks", async () => {
+  const { inferredFoundations } = await import("../lib/jobFit.ts");
+  const infer = tools => inferredFoundations({experiences:[],projects:[{tools}],skills:[{items:["Next.js"]}]}).map(x=>x.skill);
+  assert.deepEqual(infer([]), []);
+  assert.deepEqual(infer(["React Native"]), []);
+  assert.deepEqual(infer(["React"]), ["HTML","JavaScript"]);
+  assert.deepEqual(infer(["Next.js","Tailwind CSS","FastAPI"]), ["HTML","JavaScript","CSS","Python"]);
+  assert.deepEqual(infer(["TypeScript"]),["JavaScript"]);
+});
+
+test("a verified degree alternative can stand in for a junior label, never for independent requirements", async t => {
+  const { bachelorRoute } = await import("../lib/jobFit.ts");
+  const description = "Bachelor's degree, preferably in Computer Science or a related engineering field or minimum 3 years' experience in software development. HTML required.";
+  const education = [{degree:"B.S.",field:"Computer Science",gradDate:"2099-05-01"}];
+  assert.ok(bachelorRoute(description, education));
+  assert.equal(bachelorRoute(description, []),false);
+  assert.equal(bachelorRoute("Bachelor's degree and 3 years of experience",education),false);
+  assert.equal(bachelorRoute("Bachelor's degree plus 1 year or 3 years of experience", education),false);
+  const profile = {experiences:[],projects:[{id:"p",tools:["Next.js"]}],education,skills:[{items:["HTML"]}],certifications:[]};
+  const jobs = [0,1,2,3].map(i=>({...job(i),role:"AI Forward Deployed Engineer",description,fitReasons:[]}));
+  t.mock.method(globalThis,"fetch", async (_,options)=>{
+    assert.match(options.body, /foundations/);
+    const rows=jobs.map((_,index)=>({index,score:85,entryLevel:true,fullTime:true,eligible:true,
+      graduation:index===2?"incompatible":"uncertain",minimumYears:index===1?3:0,
+      criticalTools:index===3?["HTML","WordPress"]:["HTML"],gap:"",missingMandatory:"",
+      practicalRequirementMissing:false,evidence:"Bachelor's degree",support:0}));
+    return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(rows)}]}}]});
+  });
+  jobs[3].description+=" WordPress required.";
+  const matches=await compareJobs(profile,jobs,"test",1000);
+  assert.equal(matches.length,1);
+  assert.equal(matches[0].fitScore,84);
+  assert.ok(matches[0].fitReasons.includes("Inferred · HTML from Next.js"));
+  assert.ok(matches[0].fitReasons.includes("Check degree and start date requirements"));
+  assert.deepEqual(profile.projects[0].tools,["Next.js"]);
+});
+
+test("explicit review windows preserve posting time and expire without renewing on a scan",()=>{
+  const ordinary=job(100,{postedAt:new Date(now-10*DAY).toISOString(),fitScore:85});
+  const requested={...ordinary,requestedAt:new Date(now).toISOString()};
+  assert.equal(mergeOpenings([ordinary],[],now).length,0);
+  assert.equal(mergeOpenings([requested],[],now)[0].postedAt,ordinary.postedAt);
+  assert.equal(mergeOpenings([requested],[],now+3*DAY).length,0);
+  assert.equal(mergeOpenings([requested],[ordinary],now).length,0);
+  assert.equal(shortlist([requested],prefs).length,0);
+});

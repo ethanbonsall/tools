@@ -375,6 +375,19 @@ export function newsletterJobs(
   });
 }
 
+// Only explicitly requested reviews receive their own window. A normal
+// scan never assigns requestedAt or changes the employer's publication date.
+export function queueExpiry(
+  job: Pick<DiscoveredJob, "postedAt" | "requestedAt">,
+  now: number,
+) {
+  const posted = Date.parse(job.postedAt);
+  const requested = Date.parse(job.requestedAt || "");
+  return (
+    (requested > posted && requested <= now ? requested : posted) + 3 * DAY
+  );
+}
+
 export function mergeOpenings(
   jobs: DiscoveredJob[],
   existing: Known[],
@@ -412,7 +425,7 @@ export function mergeOpenings(
           j.fitReasons?.filter((r) => r.startsWith("Gap ·")).join(" "),
         ) &&
         Date.parse(j.postedAt) <= now &&
-        Date.parse(j.postedAt) > now - 3 * DAY &&
+        queueExpiry(j, now) > now &&
         fresh(j),
     )
     .sort(
