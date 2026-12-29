@@ -48,7 +48,7 @@ export function AnalyticsPanel({
         <section className={`panel ${s.chartCard} ${s.flowCard}`}>
           <h3>Application Funnel</h3>
           <p className={s.chartSub}>
-            Assessment includes coding challenges and first interviews.
+            Flows follow each application’s recorded stage history.
           </p>
           <CareerFlow applications={applications} />
         </section>

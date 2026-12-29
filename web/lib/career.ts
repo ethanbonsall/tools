@@ -582,8 +582,7 @@ export function isSubmitted(app: CareerApplication) {
 
 export type CareerPath = { source: "Submitted" | "Return offer"; steps: CareerStatus[]; outcome: CareerStatus; count: number };
 
-// Screening includes both coding assessments and first interviews. Group these
-// for the chart only, preserving the original milestones in the application.
+// Follow each application's recorded stage history without inserting synthetic steps.
 export function careerPaths(apps: readonly CareerApplication[]): CareerPath[] {
   const paths = new Map<string, CareerPath>();
   for (const app of apps) {
@@ -592,12 +591,11 @@ export function careerPaths(apps: readonly CareerApplication[]): CareerPath[] {
     const source = returning ? "Return offer" : "Submitted";
     const visited = new Set((app.stage_history ?? []).map(h => h.stage));
     const steps: CareerStatus[] = [];
-    if (!returning && app.status !== "Assessment" &&
-        (visited.has("Interview") || visited.has("Assessment") || app.status === "Interview")) {
-      steps.push("Assessment");
+    if (!returning) {
+      if (visited.has("Assessment") && app.status !== "Assessment") steps.push("Assessment");
       if (visited.has("Interview") && app.status !== "Interview") steps.push("Interview");
+      if (visited.has("Offer") && app.status !== "Offer") steps.push("Offer");
     }
-    if (!returning && visited.has("Offer") && app.status !== "Offer") steps.push("Offer");
     const key = [source, ...steps, app.status].join("/");
     const path = paths.get(key) ?? { source, steps, outcome: app.status, count: 0 };
     path.count++;
