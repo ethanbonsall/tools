@@ -99,3 +99,50 @@ export function lacksResearchEvidence(description, proof, gap) {
         /\b(?:publications?|publishing|papers?)\b/i.test(gap)))
   );
 }
+
+const doctoralDegree =
+  /\b(?:ph\.?\s?d|dphil|doctorate|doctoral degree|doctor of philosophy)\b/i;
+const lowerDegree =
+  /\b(?:bachelor|master|b\.?s|m\.?s|bsc|msc|undergraduate)\b/i;
+const optional =
+  /\b(?:preferred|nice to have|optional|a plus|not required|not necessary|future|plan to (?:attend|pursue))\b/i;
+
+// A generic "equivalent experience" clause isn't evidence of equivalence.
+// Only accept a documented qualification, never infer it from related tools.
+/** @param {string} description @param {{education?: {degree?:string}[], experiences?:unknown[], projects?:unknown[]}} [bank] */
+export function qualificationGap(description, bank = {}) {
+  const required = (description || "").split(
+    /\b(?:preferred qualifications|nice to have|ways to stand out|bonus qualifications|optional qualifications)\b/i,
+  )[0];
+  const degrees = (bank.education ?? []).map((e) => e.degree || "").join(" ");
+  const proof = JSON.stringify([
+    bank.experiences,
+    bank.projects,
+    bank.education,
+  ]);
+  for (const clause of required.split(/[•;\n]|[.!?](?=\s|$)/)) {
+    if (optional.test(clause)) continue;
+    if (
+      doctoralDegree.test(clause) &&
+      !lowerDegree.test(clause) &&
+      /\b(?:must|require[ds]?|needed|mandatory|what (?:we|you) need|minimum qualifications|pursuing|completed|enrolled|recent ph\.?d|ph\.?d\.? (?:in|candidate|student|graduate))\b/i.test(
+        clause,
+      ) &&
+      !doctoralDegree.test(degrees)
+    ) {
+      const equivalent = /equivalent (?:work |professional )?experience/i.test(
+        clause,
+      );
+      if (
+        !equivalent ||
+        !/\b(?:doctoral[- ]level|ph\.?d\.?[- ]equivalent|postdoctoral) research\b/i.test(
+          proof,
+        )
+      )
+        return equivalent
+          ? "Doctorate or documented equivalent experience missing"
+          : "Required doctorate missing";
+    }
+  }
+  return "";
+}

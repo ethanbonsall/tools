@@ -1,4 +1,4 @@
-import { lacksResearchEvidence } from "./entryRules.mjs";
+import { lacksResearchEvidence, qualificationGap } from "./entryRules.mjs";
 import type { CareerProfile, DiscoveredJob } from "./career";
 
 export function experienceEvidence(p: CareerProfile) {
@@ -70,6 +70,8 @@ const properties = {
   },
   practicalRequirementMissing: { type: "boolean" },
   missingMandatory: { type: "string" },
+  criticalTools: { type: "array", items: { type: "string" } },
+  explanation: { type: "string" },
 };
 export type FitReview = { score: number | null; reason: string; note: string };
 export async function compareJobs(
@@ -95,6 +97,8 @@ Evaluate the least demanding explicitly available qualification path that the ca
 missingMandatory: empty string only if all mandatory qualifications are supported. Otherwise quote the unmet requirement, including required doctoral education, top-tier publications, clearance, or practical skills. An entry-level label and relevant projects never waive these. A preferred qualification alone is not mandatory. For explicitly required .NET experience, C#, TypeScript, Java or web development alone is insufficient. Respect explicit training and language alternatives.
 Consider all work, leadership, projects, certifications and education. support: integer index of the strongest relevant work, leadership, project or education record in the evidence array. Use -1 when there is no supporting record. Do not choose an entry based only on the skills list. gap: main unsupported requirement or preferred skill, or empty. Each explanation <=130 characters. Never infer willingness, relocation, onsite availability, citizenship, clearance or start date. Never include personal identifiers. Do not infer Java from JavaScript, or professional experience from skills alone.
 Set practicalRequirementMissing=true when required hands-on experience is supported only by a skills list or absent. Set eligible=false for unmet mandatory requirements, including required experience. Distinguish preferred from mandatory. Compare graduation dates to explicit start dates or cohorts. Future degree required with unclear timing means uncertain, not completed. Incompatible timing disqualifies. Use irrelevant when a degree is optional or equivalent experience qualifies.
+Eligibility comes first. If no supported path meets a mandatory qualification, return eligible=false, score=0 and missingMandatory quoting that requirement. Do not bury an unmet requirement in gap. A related internship does not establish doctoral equivalence. criticalTools: exact names of specific mandatory hands-on technologies, copied verbatim from the posting. Exclude examples, alternatives, trainable and preferred tools. Use [] when none. For jobs with relocation as an option, do not reject or deduct points for current location. Flag relocation for confirmation instead. Unknown willingness to work onsite is not a skills gap. Never mistake a preferred number of years for a minimum.
+explanation: in 100 characters or fewer state the main concrete reason for the score, emphasizing missing evidence. No personal identifiers.
 Score technical fit 0–100. 90+ requires demonstrated direct experience in nearly all core tasks, 70 means credible transferable experience covering most responsibilities, below 70 for significant gaps. Never boost by location, pay or prestige. Use empty strings for unsupported evidence.`;
   const response = await fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/" +
@@ -119,7 +123,7 @@ Score technical fit 0–100. 90+ requires demonstrated direct experience in near
                     jobs: jobs.map(({ role, description }, index) => ({
                       index,
                       role,
-                      description,
+                      description: neutralLocation(description),
                     })),
                   }),
               },
@@ -171,14 +175,40 @@ Score technical fit 0–100. 90+ requires demonstrated direct experience in near
       Number.isInteger(r.score) && r.score >= 0 && r.score <= 100
         ? r.score
         : null;
+    const qualification = qualificationGap(job.description, bank);
+    const missingTool = Array.isArray(r.criticalTools)
+      ? r.criticalTools.find(
+          (t: unknown) =>
+            typeof t === "string" &&
+            t.trim().length >= 2 &&
+            t.length <= 60 &&
+            job.description.toLowerCase().includes(t.toLowerCase()) &&
+            !hasSkill(demonstrated, t),
+        )
+      : null;
     function record(reason: string) {
       reviews?.set(job.externalId, {
-        score,
+        score: [
+          "required",
+          "skills",
+          "papers",
+          "timing",
+          "eligibility",
+          "hours",
+          "years",
+          "level",
+        ].includes(reason)
+          ? 0
+          : score,
         reason,
         note:
-          [r.missingMandatory, r.gap].find(
-            (v) => typeof v === "string" && v.trim(),
-          ) || "",
+          [
+            qualification,
+            missingTool && "No demonstrated experience with " + missingTool,
+            r.missingMandatory,
+            r.explanation,
+            r.gap,
+          ].find((v) => typeof v === "string" && v.trim()) || "",
       });
     }
     const { listed, unsupported } = skillCheck(
@@ -189,11 +219,13 @@ Score technical fit 0–100. 90+ requires demonstrated direct experience in near
     let reason = "";
     if (
       score === null ||
+      !Array.isArray(r.criticalTools) ||
       typeof r.missingMandatory !== "string" ||
       typeof r.gap !== "string" ||
       r.gap.length > 180
     )
       reason = "invalid";
+    else if (qualification || r.missingMandatory.trim()) reason = "required";
     else if (r.entryLevel !== true) reason = "level";
     else if (r.fullTime !== true) reason = "hours";
     else if (
@@ -202,10 +234,13 @@ Score technical fit 0–100. 90+ requires demonstrated direct experience in near
       r.minimumYears > 2
     )
       reason = "years";
-    else if (r.missingMandatory.trim()) reason = "required";
     else if (lacksResearchEvidence(job.description, demonstrated, r.gap))
       reason = "papers";
-    else if (r.practicalRequirementMissing !== false || unsupported)
+    else if (
+      r.practicalRequirementMissing !== false ||
+      unsupported ||
+      missingTool
+    )
       reason = "skills";
     else if (!["compatible", "uncertain", "irrelevant"].includes(r.graduation))
       reason = "timing";
@@ -218,6 +253,8 @@ Score technical fit 0–100. 90+ requires demonstrated direct experience in near
     record(reason || "pass");
     if (reason) return [];
     const reasons: string[] = [];
+    if (allowsRelocation(job.description))
+      reasons.push("Check relocation willingness");
     if (listed.length) reasons.push("Listed only · " + listed.join(", "));
     const timingUnclear =
       r.graduation === "uncertain" ||
@@ -227,6 +264,7 @@ Score technical fit 0–100. 90+ requires demonstrated direct experience in near
           job.description,
         ));
     if (
+      !allowsRelocation(job.description) &&
       /\b(?:must (?:be located|reside|live)|required to reside)\b/i.test(
         job.description,
       )
@@ -246,12 +284,37 @@ Score technical fit 0–100. 90+ requires demonstrated direct experience in near
   });
 }
 
+// Preserve the posting for display. Remove only the false residency constraint
+// in the scoring input when the employer explicitly permits relocation.
+const relocate =
+  /\b(?:candidates?\s+|applicants?\s+)?must (?:live|reside|be located) in [^.;\n]{1,120}?\s+or (?:be )?(?:willing|able) to relocate\b/i;
+export function allowsRelocation(text: string) {
+  return relocate.test(text);
+}
+export function neutralLocation(text: string) {
+  return text.replace(
+    relocate,
+    "Relocation accepted. Confirm willingness separately",
+  );
+}
+
 export function verifiedEntry(
   job: Pick<DiscoveredJob, "role" | "description">,
   quote: string,
 ) {
   const norm = (s: string) =>
     s.toLowerCase().replace(/[–—]/g, "-").replace(/\s+/g, " ").trim();
+  // Verify the listing itself when a level-I track is explicitly named.
+  // Gemini may return a paraphrase or mix Roman and Arabic numerals.
+  if (
+    /\b(?:engineer|developer|analyst|scientist|level)\s+(?:i|1)\b/i.test(
+      job.role,
+    ) &&
+    /\b(?:engineer|developer|analyst|scientist|level)\s+(?:i|1)\s*(?:[:,/]|or\b)/i.test(
+      job.role + " " + job.description,
+    )
+  )
+    return true;
   const phrase = norm(quote);
   return (
     phrase.length >= 2 &&
@@ -269,6 +332,14 @@ export function verifiedEntry(
       phrase,
     )
   );
+}
+
+function hasSkill(proof: string, skill: string) {
+  const term = skill
+    .trim()
+    .replace(/[.*+?^$(){}|[\]\\]/g, "\\$&")
+    .replace(/[- ](?=\d)/g, "[- ]?");
+  return new RegExp("(?<![a-z0-9])" + term + "(?![a-z0-9])", "i").test(proof);
 }
 
 export function skillCheck(

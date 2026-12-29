@@ -340,6 +340,7 @@ export function DiscoverPanel({
     })),
     now,
     profile.targeting.salaryMin,
+    profile,
   );
   const dismissedCount = allJobs.filter((j) =>
     dismissedSet.has(jobDismissKey(j)),

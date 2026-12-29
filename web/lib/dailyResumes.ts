@@ -1,3 +1,4 @@
+import { qualificationGap } from "./entryRules.mjs";
 import { postingAddress } from "./recordApplication";
 import { boardEndpoint, readForm } from "./employerQuestions";
 import { dailyQuestions } from "./answerQuestions";
@@ -114,6 +115,7 @@ export async function dailyResumes(input: ResumeRequest) {
         job.fitMethod==="gemini" && job.fitScore >= 70 &&
         !blocked(job) &&
         !isDefenseJob(job) &&
+        !qualificationGap(job.description, profile) &&
         eligiblePay(job, profile.targeting.salaryMin) &&
         Date.parse(job.postedAt) > Date.now() - 72 * 3600000,
     )

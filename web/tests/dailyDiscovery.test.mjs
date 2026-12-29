@@ -202,6 +202,8 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
     { missingMandatory: "Doctorate in AI" },
     { gap: "Top-tier AI publications missing." },
     { missingMandatory: undefined },
+    { score: 98, gap: "PhD or equivalent" },
+    { score: 94, criticalTools: ["Lean-4"] },
   ];
   const jobs = matches.map((_, i) => ({
     ...job(i),
@@ -211,6 +213,8 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
         : "Build with SQL",
     fitReasons: [],
   }));
+  jobs[15].description = "What we need to see: Pursuing or recently completed a PhD in deep learning (or equivalent experience).";
+  jobs[16].description = "Hands-on experience with Lean-4 required.";
   t.mock.method(globalThis, "fetch", async (_, options) => {
     const prompt = JSON.parse(options.body).contents[0].parts[0].text;
     assert.doesNotMatch(prompt, /PRIVATE/);
@@ -238,6 +242,8 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
       gap: "Production experience",
       practicalRequirementMissing: false,
       missingMandatory: "",
+      criticalTools: [],
+      explanation: "Related project work",
       graduation: "compatible",
       ...patch,
     }));
@@ -253,6 +259,10 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
   assert.equal(reviews.get("4").reason, "score");
   assert.equal(reviews.get("12").reason, "required");
   assert.equal(reviews.get("13").reason, "papers");
+  for (const i of [3, 6, 7, 12, 13, 15, 16])
+    assert.equal(reviews.get(String(i)).score, 0);
+  assert.match(reviews.get("15").note, /Doctorate/);
+  assert.match(reviews.get("16").note, /Lean-4/);
   assert.deepEqual(
     result.map((j) => [j.externalId, j.fitScore, j.fitMethod]),
     [
@@ -682,4 +692,36 @@ test("required .NET experience needs evidence even if absent from the skills lis
   assert.equal(skillCheck(required, "Built an ASP.NET Core API", []).unsupported, false);
   assert.equal(skillCheck("Prior .NET experience is not required.", "TypeScript", []).unsupported, false);
   assert.equal(skillCheck("Experience with .NET or Java required.", "Java", []).unsupported, false);
+});
+
+test("mandatory degree gates apply to stored results and respect alternative paths", async () => {
+  const { qualificationGap } = await import("../lib/entryRules.mjs");
+  const bank = { education: [{ degree: "B.S." }] };
+  const description = "What we need to see: Pursuing or recently completed a PhD in Deep Learning or Formal theorem proving or related field (or equivalent experience) Strong theoretical foundations in deep learning. Hands-on experience with Lean-4 (Mathlib) proof assistant.";
+  const record = job(90, { fitScore: 75, description });
+  assert.deepEqual(mergeOpenings([record], [], now, 85000, bank), []);
+  assert.equal(qualificationGap(description, { education: [{ degree: "Ph.D." }] }), "");
+  for (const text of [
+    "Bachelor's, master's or PhD in CS",
+    "Bachelor's required. PhD preferred.",
+    "Candidates who plan to attend PhD programs in the future are welcome.",
+    "Nice to have: Completed a doctorate.",
+  ]) assert.equal(qualificationGap(text, bank), "", text);
+});
+
+test("printed USD salary ranges are evaluated against the same local floor", async () => {
+  const { eligiblePay } = await import("../lib/dailyDiscovery.ts");
+  const listing = job(1, { location: "Santa Clara, CA", description: "Expected base salary range for this position is 165,000 USD – 312,000 USD." });
+  assert.deepEqual(eligiblePay(listing), {salaryMin:165000,salaryMax:312000});
+  assert.equal(eligiblePay({...listing,description:"Base salary USD 95,000 – USD 129,000."}),null);
+});
+
+test("validate level I independently and keep optional relocation separate from technical fit", async () => {
+  const { neutralLocation } = await import("../lib/jobFit.ts");
+  assert.equal(verifiedEntry(job(1,{role:"Data Scientist 1, 2, Or 3",description:"Data Scientist I: Bachelor's degree required."}),"Level 1 data scientist"),true);
+  assert.equal(verifiedEntry(job(1,{role:"AI Forward Deployed Engineer",description:"Bachelor's degree or minimum 3 years' experience."}),"Bachelor's degree"),false);
+  const relocate = "Candidates must live in the Greater Cincinnati area or be willing to relocate.";
+  assert.match(neutralLocation(relocate), /Relocation accepted/);
+  const strict = "Candidates must live in the Greater Cincinnati area.";
+  assert.equal(neutralLocation(strict),strict);
 });

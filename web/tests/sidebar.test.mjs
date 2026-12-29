@@ -260,6 +260,7 @@ test("daily screening prepares allowed drafts and never loses a résumé when Ge
     resumeKey: () => "test",
     normalizeProfile: (p) => p,
     employerGuard: () => (j) => j.company === "Blocked",
+    qualificationGap: (await import("../lib/entryRules.mjs")).qualificationGap,
     isDefenseJob: (await import("../lib/defenseFilter.mjs")).isDefenseJob,
     eligiblePay: (await import("../lib/dailyDiscovery.ts")).eligiblePay,
     jobText: async () => "An engineering role. ".repeat(20),

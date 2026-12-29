@@ -1,10 +1,11 @@
 import {
   lacksResearchEvidence,
+  qualificationGap,
   targetTitle,
   exceedsEntryRequirements,
 } from "./entryRules.mjs";
 import type { Listing } from "./jobFeeds";
-import type { DiscoveredJob, TargetingPrefs } from "./career";
+import type { CareerProfile, DiscoveredJob, TargetingPrefs } from "./career";
 import { effectiveMinSalary } from "./colSalary.mjs";
 import { isDefenseJob } from "./defenseFilter.mjs";
 
@@ -91,7 +92,13 @@ export function eligiblePay(
   >,
   configuredMin?: number | null,
 ) {
-  const description = j.description || "";
+  // Normalize both USD 165,000 and 165,000 USD before comparing ranges.
+  const description = (j.description || "")
+    .replace(/\bUSD\s+([\d,]+(?:\.\d{2})?k?)\b/gi, (_, amount) => "$" + amount)
+    .replace(
+      /\$?\b([\d,]+(?:\.\d{2})?k?)\s+USD\b/gi,
+      (_, amount) => "$" + amount,
+    );
   const ranges = description.matchAll(
     /\$([\d,]+)(?:\.\d{2})?(k)?\s*(?:\/\s*(?:yr|year)\.?\s*)?(?:-|–|—|to)\s*\$?([\d,]+)(?:\.\d{2})?(k)?\b/gi,
   );
@@ -373,6 +380,7 @@ export function mergeOpenings(
   existing: Known[],
   now: number,
   configuredMin?: number | null,
+  profile?: CareerProfile,
 ) {
   const seen = new Set<string>();
   function fresh(job: Known) {
@@ -397,6 +405,7 @@ export function mergeOpenings(
         j.fitScore >= 70 &&
         !j.excluded &&
         !isDefenseJob(j) &&
+        !qualificationGap(j.description, profile) &&
         !lacksResearchEvidence(
           j.description || "",
           null,
