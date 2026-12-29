@@ -89,6 +89,7 @@ export type BoardSource = {
 };
 
 export type TargetingPrefs = {
+  availableFrom?: string;
   targetTitles: string[];
   salaryMin: number | null;
   salaryMax: number | null;
@@ -276,6 +277,10 @@ export function normalizeProfile(
     targeting: {
       ...DEFAULT_TARGETING,
       ...t,
+      // Scheduled discovery receives targeting preferences without the Q&A bank.
+      availableFrom: Array.isArray(row.qa_defaults)
+        ? row.qa_defaults.find(q => q.id === "screening-start-date")?.answer
+        : t.availableFrom,
       targetTitles: Array.isArray(t.targetTitles) ? t.targetTitles : [],
       locations: Array.isArray(t.locations) ? t.locations : [],
       excludedCompanies: Array.isArray(t.excludedCompanies)

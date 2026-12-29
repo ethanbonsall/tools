@@ -1,3 +1,4 @@
+import { allowedEmploymentType } from "./entryRules.mjs";
 import type { BoardSource, DiscoveredJob } from "./career";
 const SLUG_RE = /^[a-zA-Z0-9_-]{1,80}$/;
 
@@ -100,11 +101,7 @@ export async function fetchBoard(
     };
   }[];
   return (Array.isArray(rows) ? rows : [])
-    .filter(
-      (j) =>
-        !j.categories?.commitment ||
-        /full[- ]?time/i.test(j.categories.commitment),
-    )
+    .filter((j) => allowedEmploymentType(j.categories?.commitment))
     .map((j) => {
       const location = j.categories?.location ?? "";
       const annual =
@@ -167,7 +164,7 @@ async function fetchAshby(
   if (!r.ok) throw Error("Ashby unavailable");
   const data = (await r.json()) as { jobs: AshbyJob[] };
   return data.jobs
-    .filter((j) => j.isListed && j.employmentType === "FullTime")
+    .filter((j) => j.isListed && allowedEmploymentType(j.employmentType))
     .map((j) => ({
       externalId: "ashby:" + j.id,
       source: "Ashby",

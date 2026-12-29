@@ -117,7 +117,7 @@ test("Greenhouse extra questions use known education and both sponsorship answer
         school: "Example College",
         degree: "B.S.",
         field: "Computer Science and Mathematics",
-        gradDate: "May 2027",
+        gradDate: "May 9, 2027",
       },
     ],
   };
@@ -427,4 +427,11 @@ test("employer-specific facts stay in the right row and never fall back to a gen
   assert.deepEqual(resumed.map(row=>row.value),["","Intern"]);
   assert.ok(rows[4].employment && rows[4].factual);
   assert.equal(reviewRows([{index:1,label:"If you need sponsorship, explain."}],[["Will you need employer sponsorship in the future?","No"]])[0].value,"");
+});
+
+test("past availability suggests today while a future start stays fixed", () => {
+  const q = { id: "screening-start-date", question: "Earliest available start date" };
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/New_York" });
+  assert.equal(suggestedAnswer(q, [{ ...q, answer: "2020-01-01" }], []), today);
+  assert.equal(suggestedAnswer(q, [{ ...q, answer: "2099-05-09" }], []), "2099-05-09");
 });

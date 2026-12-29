@@ -83,7 +83,10 @@ export async function scan(
   input: DiscoveryInput,
   replay: DiscoveredJob[] = [],
 ) {
-  const profile = normalizeProfile(input.profile);
+  const profile = normalizeProfile({
+    ...input.profile,
+    targeting: input.targeting,
+  });
   const key = resumeKey(profile.user_id);
   if (!key) throw Error("Gemini unavailable");
   const deadline = Date.now() + 46000;

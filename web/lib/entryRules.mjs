@@ -3,7 +3,7 @@ const software =
 const data =
   /\b(?:data (?:science|scientist|engineer(?:ing)?|analy\w*|developer)|machine learning|ml|ai|artificial intelligence|analytics|business intelligence|bi analyst|applied scientist|quantitative (?:developer|analyst))\b/i;
 const senior =
-  /\b(?:sr|senior|mid(?:dle)?(?:[- ]level)?|intermediate|experienced|expert|ii|[2-9]|v|lead|staff|principal|director|manager|head of|architect|iii|iv|intern(?:ship)?|co[- ]?op|ph\.?d|part[- ]time|contract(?:or)?|fellowship)\b/i;
+  /\b(?:sr|senior|mid(?:dle)?(?:[- ]level)?|intermediate|experienced|expert|ii|[2-9]|v|lead|staff|principal|director|manager|head of|architect|iii|iv|intern(?:ship)?|co[- ]?op|ph\.?d|contract(?:or)?|fellowship)\b/i;
 
 // Level I is a valid option even when the employer advertises several levels.
 const levels =
@@ -15,6 +15,7 @@ export function targetTitle(role, focus = "both") {
     .replace(/\bmembers? of (?:the )?technical staff\b/gi, "")
     .replace(levels, "I");
   return (
+    !explicitlyPartTime(role, "") &&
     !senior.test(rank) &&
     !/\b(?:tutor|trainer|annotator|annotation|sales|marketing|recruiter|technician|resident)\b/i.test(
       role,
@@ -145,4 +146,37 @@ export function qualificationGap(description, bank = {}) {
     }
   }
   return "";
+}
+
+// Silence about hours is not evidence of part-time work. Preserve separate
+// exclusions for temporary, contract and internship listings.
+/** @param {unknown} kind */
+export function allowedEmploymentType(kind) {
+  if (Array.isArray(kind))
+    return !kind.length || kind.some(allowedEmploymentType);
+  const value = String(kind ?? "")
+    .replace(/[ _-]/g, "")
+    .toLowerCase();
+  if (/fulltime/.test(value)) return true;
+  return !/parttime|internship|contract|temporary|seasonal|freelance|^pt$/.test(
+    value,
+  );
+}
+
+/** @param {string} role @param {string} description */
+export function explicitlyPartTime(role, description) {
+  if (
+    /\bfull[- ]?time\s*(?:or|\/)\s*part[- ]?time|\bpart[- ]?time\s*(?:or|\/)\s*full[- ]?time/i.test(
+      role,
+    )
+  )
+    return false;
+  if (/\bpart[- ]?time\b/i.test(role)) return true;
+  const text = (description || "").replace(
+    /\b(?:full[- ]?time\s*(?:or|and|\/)\s*part[- ]?time|part[- ]?time\s*(?:or|and|\/)\s*full[- ]?time|not (?:a )?part[- ]?time)\b/gi,
+    "",
+  );
+  return /\b(?:employment type|job type|work schedule|time type|schedule|hours|position type|this (?:position|job|role) is)\s*[:–-]?\s*(?:a\s+)?part[- ]?time\b|\bpart[- ]?time (?:position|role|job|only)\b/i.test(
+    text,
+  );
 }

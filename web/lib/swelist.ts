@@ -1,3 +1,4 @@
+import { allowedEmploymentType } from "./entryRules.mjs";
 import { targetTitle, exceedsEntryRequirements } from "./entryRules.mjs";
 import { effectiveMinSalary } from "./colSalary.mjs";
 import { isDefenseJob } from "./defenseFilter.mjs";
@@ -47,7 +48,7 @@ export async function fetchListing(id: string): Promise<NewsJob | null> {
       /<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/,
     )?.[1] ?? "{}",
   );
-  if (schema.employmentType !== "FULL_TIME") return null;
+  if (!allowedEmploymentType(schema.employmentType)) return null;
   const location = j.locations
     .filter((x: { country: string }) => x.country === "United States")
     .map((x: { value: string }) => x.value)

@@ -191,7 +191,7 @@ function parseGradTerm(raw?: string): { year: number; month: number } | null {
     sep: 9, sept: 9, september: 9, oct: 10, october: 10, fall: 10,
     nov: 11, november: 11, dec: 12, december: 12, winter: 12,
   };
-  const m = s.match(/\b([a-z]+)\s+(\d{4})\b/);
+  const m = s.match(/\b([a-z]+)\s+(?:\d{1,2},?\s+)?(\d{4})\b/);
   if (!m || !months[m[1]]) return null;
   return { month: months[m[1]], year: Number(m[2]) };
 }
@@ -263,6 +263,18 @@ export function suggestedAnswer(
     (a) => a.question.trim().toLowerCase() === q.question.toLowerCase(),
   );
   if (sensitive.test(label)) return "";
+  // When availability has already begun, propose today rather than a past start.
+  if (!q.choices && (!exact || exact.id === "screening-start-date" || /^\d{2}\/\d{4}$/.test(exact.answer))) {
+    const start = answer("start-date");
+    if (start && /^\d{4}-\d{2}-\d{2}$/.test(start)) {
+      const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/New_York" });
+      const date = start < today ? today : start;
+      if (/^(earliest (available )?start date|when can you start)$/.test(label))
+        return date;
+      if (/available to start.*month\/year/.test(label) && exact?.answer === start.slice(5, 7) + "/" + start.slice(0, 4))
+        return date.slice(5, 7) + "/" + date.slice(0, 4);
+    }
+  }
   if (exact && q.multiple && q.choices) {
     const selected = exact.answer
       .split("\n")

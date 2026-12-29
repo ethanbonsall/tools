@@ -27,7 +27,7 @@ export function extraFields(profile: CareerProfile, answers: QaItem[]) {
   if (/(?:,\s*|^)(USA|US|United States)$/i.test(profile.location))
     result.push(["Country", "United States"]);
   if (edu) {
-    const grad = edu.gradDate?.trim().match(/^([A-Za-z]+)\s+(\d{4})$/);
+    const grad = edu.gradDate?.trim().match(/^([A-Za-z]+)\s+(?:\d{1,2},?\s+)?(\d{4})$/);
     result.push(
       ["School", edu.school],
       [

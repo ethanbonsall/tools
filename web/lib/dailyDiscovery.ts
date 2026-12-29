@@ -1,6 +1,7 @@
 import {
   lacksResearchEvidence,
   qualificationGap,
+  explicitlyPartTime,
   targetTitle,
   exceedsEntryRequirements,
 } from "./entryRules.mjs";
@@ -184,6 +185,7 @@ export function shortlist(
       !url ||
       url.length > 2048 ||
       !targetTitle(role, input.focus) ||
+      explicitlyPartTime(role, description) ||
       exceedsEntryRequirements(role, description)
     )
       continue;
@@ -418,6 +420,7 @@ export function mergeOpenings(
         j.fitScore >= 70 &&
         !j.excluded &&
         !isDefenseJob(j) &&
+        !explicitlyPartTime(j.role, j.description) &&
         !qualificationGap(j.description, profile) &&
         !lacksResearchEvidence(
           j.description || "",

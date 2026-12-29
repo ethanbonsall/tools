@@ -1,3 +1,4 @@
+import { allowedEmploymentType } from "./entryRules.mjs";
 import type { DiscoveredJob } from "./career";
 
 export function postingText(html: string) {
@@ -58,7 +59,7 @@ async function retrieve(url: string) {
       "https://api.ashbyhq.com/posting-api/job-board/" + m[1],
     );
     const posting = board.jobs?.find((j: { id: string }) => j.id === id);
-    return posting?.isListed && posting.employmentType === "FullTime"
+    return posting?.isListed && allowedEmploymentType(posting.employmentType)
       ? posting.descriptionPlain
       : "";
   }

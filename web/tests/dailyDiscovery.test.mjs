@@ -171,6 +171,7 @@ test("exclude Palantir even from aggregates, mid-level roles and conflicting min
 test("Gemini sees all qualifications but no screening, links or contact fields and returns only verified fits", async (t) => {
   const profile = {
     headline: "Builder",
+    targeting: { availableFrom: "2025-01-01" },
     summary: "Summary",
     full_name: "PRIVATE",
     email: "PRIVATE",
@@ -218,6 +219,7 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
   t.mock.method(globalThis, "fetch", async (_, options) => {
     const prompt = JSON.parse(options.body).contents[0].parts[0].text;
     assert.doesNotMatch(prompt, /PRIVATE/);
+    assert.match(prompt, /"availableFrom":"Immediately"/);
     for (const field of [
       "President",
       "Engineer",
@@ -267,7 +269,8 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
     result.map((j) => [j.externalId, j.fitScore, j.fitMethod]),
     [
       ["0", 87, "gemini"],
-      ["9", 84, "gemini"],
+      ["9", 99, "gemini"],
+      ["10", 87, "gemini"],
     ],
   );
 });
@@ -757,7 +760,7 @@ test("a verified degree alternative can stand in for a junior label, never for i
   jobs[3].description+=" WordPress required.";
   const matches=await compareJobs(profile,jobs,"test",1000);
   assert.equal(matches.length,1);
-  assert.equal(matches[0].fitScore,84);
+  assert.equal(matches[0].fitScore,85);
   assert.ok(matches[0].fitReasons.includes("Inferred · HTML from Next.js"));
   assert.ok(matches[0].fitReasons.includes("Check degree and start date requirements"));
   assert.deepEqual(profile.projects[0].tools,["Next.js"]);
@@ -771,4 +774,17 @@ test("explicit review windows preserve posting time and expire without renewing 
   assert.equal(mergeOpenings([requested],[],now+3*DAY).length,0);
   assert.equal(mergeOpenings([requested],[ordinary],now).length,0);
   assert.equal(shortlist([requested],prefs).length,0);
+});
+
+test("missing hours are allowed, explicit part-time only roles are excluded", async () => {
+  const { allowedEmploymentType, explicitlyPartTime, targetTitle } = await import("../lib/entryRules.mjs");
+  for (const type of [undefined, "", [], "Regular", ["PART_TIME", "FULL_TIME"]])
+    assert.equal(allowedEmploymentType(type), true);
+  for (const type of ["PartTime", ["PART_TIME"], "Contract", "Internship"])
+    assert.equal(allowedEmploymentType(type), false);
+  assert.equal(targetTitle("Software Engineer - Part-time"), false);
+  assert.equal(targetTitle("Software Engineer - Full-time or part-time"), true);
+  assert.equal(explicitlyPartTime("", "This position is part-time."), true);
+  assert.equal(explicitlyPartTime("", "Part-time benefits vary."), false);
+  assert.equal(explicitlyPartTime("", "Job type: Full-time or part-time"), false);
 });
