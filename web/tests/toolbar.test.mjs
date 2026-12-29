@@ -1276,3 +1276,50 @@ test("application navigation keeps the matched job and separates ADP listings", 
     false,
   );
 });
+
+test("Workday only drops a reviewed PDF in an unambiguous résumé zone", async () => {
+  const {document} = amazon("My Experience");
+  const events = [];
+  let label = "Résumé/CV";
+  const zone = {
+    getClientRects: () => [1],
+    querySelector: () => ({ disabled: false }),
+    closest: () => ({
+      getAttribute: () => "",
+      querySelector: s => s.startsWith("legend") ? { textContent: label } : null,
+      querySelectorAll: () => [],
+    }),
+    dispatchEvent: e => events.push(e),
+  };
+  let zones = [zone];
+  document.querySelectorAll = s => s.includes("file-upload-drop-zone") ? zones : [];
+  const run = runInNewContext("(" + applicationPage.toString() + ")", {
+    document, location: new URL("https://example.wd5.myworkdayjobs.com/careers/job/SWE/apply"),
+    File, atob, setTimeout: fn => fn(),
+    DataTransfer: class { files=[]; items={add:f=>this.files.push(f)}; },
+    DragEvent: class { constructor(type,init){ this.type=type;this.dataTransfer=init.dataTransfer; } },
+  });
+  const page = await run();
+  assert.equal(page.hasResume, true);
+  assert.equal(events.length, 0);
+  const file = {name:"Tailored.pdf",pdf:btoa("%PDF-test")};
+  label="Transcript";
+  await assert.rejects(run({...page,file}));
+  label="Résumé";
+  zones=[zone,zone];
+  assert.equal((await run()).hasResume,false);
+  zones=[zone];
+  document.body.innerText=file.name;
+  assert.ok((await run({...page,file})).shown);
+  assert.deepEqual(events.map(e=>e.type),["dragenter","dragover","drop"]);
+  assert.equal(events.at(-1).dataTransfer.files[0].name,file.name);
+});
+
+test("Workday multi-step pages keep the correct tenant and requisition", async () => {
+  const { sameListing } = await import("../extension/listing.mjs");
+  const url = "https://example.wd5.myworkdayjobs.com/jobs/job/NC/Software-Engineer_R12345";
+  const record = { url, owner: "me", expires: Date.now() + 60000 };
+  assert.ok(sameListing(record, url + "/apply/autofillCV", "me"));
+  assert.ok(!sameListing(record, url.replace("12345","12346") + "/apply/manually", "me"));
+  assert.ok(!sameListing(record, url.replace("example","other") + "/apply/manually", "me"));
+});

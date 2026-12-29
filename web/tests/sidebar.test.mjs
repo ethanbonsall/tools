@@ -134,6 +134,7 @@ test("panel reviews drafts before filling, refreshes a changed step and records 
         tag,
         dataset: {},
         append() {},
+        setAttribute() {},
         replaceChildren() {},
         addEventListener() {},
       };
@@ -143,6 +144,7 @@ test("panel reviews drafts before filling, refreshes a changed step and records 
   const ids = Object.fromEntries(
     [
       "status",
+      "file",
       "site",
       "step",
       "role",
@@ -182,6 +184,8 @@ test("panel reviews drafts before filling, refreshes a changed step and records 
       ],
       sendMessage: async (id, { payload }) => {
         if (payload.action) actions.push(payload.action);
+        if (payload.action === "resume")
+          return { name: "Amazon_Engineer.pdf", pdf: btoa("%PDF-test"), source: "Daily match" };
         if (payload.action === "draft")
           return {
             answers: [{ question: fields[0].label, id: "1", answer: "Draft" }],
@@ -210,7 +214,7 @@ test("panel reviews drafts before filling, refreshes a changed step and records 
   await runInNewContext(code, {
     chrome,
     URL,
-    URLSearchParams,
+    URLSearchParams, Blob, atob,
     applicationPage,
     reviewRows,
     protectedPage,
@@ -230,16 +234,21 @@ test("panel reviews drafts before filling, refreshes a changed step and records 
     },
     clearInterval() {},
   });
-  assert.deepEqual(actions, ["draft"]);
+  assert.deepEqual(actions, ["resume", "draft"]);
+  const pdf = nodes.find(el => el.download === "Amazon_Engineer.pdf");
+  assert.ok(pdf.href.startsWith("blob:"));
+  assert.equal(await (await fetch(pdf.href)).text(), "%PDF-test");
+  URL.revokeObjectURL(pdf.href);
+  assert.ok(!nodes.some(el => el.textContent === "Attach résumé"));
   assert.equal(writes.length, 0);
   assert.equal(ids.drafted.textContent, "1");
-  nodes.find((el) => el.tag === "textarea").value = "Edited";
+  nodes.find((el) => el.tag === "textarea" && !el.readOnly).value = "Edited";
   await ids.apply.onclick();
   assert.equal(writes[0].matches[0].value, "Edited");
   assert.equal(ids.filled.textContent, "4");
-  assert.deepEqual(actions, ["draft"]);
+  assert.deepEqual(actions, ["resume", "draft"]);
   await ids.record.onclick();
-  assert.deepEqual(actions, ["draft", "applied"]);
+  assert.deepEqual(actions, ["resume", "draft", "applied"]);
   await check();
   assert.equal(reload, 1);
 });

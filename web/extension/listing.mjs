@@ -36,7 +36,13 @@ function identity(raw) {
   const path = u.pathname
     .replace(/\/(?:apply|application|apply-now)\/?$/i, "")
     .replace(/\/$/, "");
-  const jobPath = path.replace(
+  // Workday keeps the location and requisition slug before /apply/autofillCV,
+  // /apply/manually, etc. Retain the tenant, full job path and ID parameters.
+  const workday = /(^|\.)(?:myworkdayjobs|myworkdaysite)\.com$/i.test(u.hostname);
+  const listingPath = workday
+    ? path.replace(/(\/job\/(?:[^/]+\/)*[^/]*\d[^/]*)\/apply\/.*$/i, "$1")
+    : path;
+  const jobPath = listingPath.replace(
     /(\/(?:job|jobs|requisitions)\/[a-z0-9_-]{4,})\/(?:apply|application|candidate|applynow)(?:\/.*)?$/i,
     "$1",
   );

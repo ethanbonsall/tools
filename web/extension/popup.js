@@ -342,7 +342,6 @@ async function start() {
   }
   updateCounts(0, page.labels.length);
   async function resume() {
-    if (!page.hasResume) return;
     const section = element("section", "", byId("file"));
     const row = element("div", "", section, "row");
     element("strong", "One-page résumé", row);
@@ -352,47 +351,79 @@ async function start() {
     let downloadLink = null;
     let sourceLabel = null;
     let attachButton = null;
+    const retry = element("button", "Retry PDF", actions);
+    retry.hidden = true;
+    action(retry, async () => {
+      await check();
+      await regenerateResume();
+    });
+    let generation = 0;
     const loadResume = async () => {
-      const file = await call({
-        ...context,
-        action: "resume",
-        description: jobDescription,
-      });
-      if (!file.pdf?.startsWith("JVBER"))
-        throw Error(
-          "No PDF returned. Reload Career and check the extension version.",
-        );
-      currentFile = file;
-      const bytes = Uint8Array.from(atob(file.pdf), (v) => v.charCodeAt(0));
-      const href = URL.createObjectURL(
-        new Blob([bytes], { type: "application/pdf" }),
-      );
-      if (!downloadLink) downloadLink = element("a", "Download PDF", row);
-      downloadLink.href = href;
-      downloadLink.download = file.name;
-      info.textContent = file.name;
-      if (!sourceLabel) sourceLabel = element("small", file.source, section);
-      else sourceLabel.textContent = file.source;
-      if (!attachButton) {
-        attachButton = element("button", "Attach résumé", actions, "primary");
-        action(attachButton, async () => {
-          if (!(await check()).hasResume)
-            throw Error("The upload field changed. Check the résumé step.");
-          notify("Attaching PDF…");
-          const result = await run({
-            ...identity,
-            file: { name: currentFile.name, pdf: currentFile.pdf },
-          });
-          attachButton.hidden = true;
-          info.textContent = result.shown
-            ? "Filename shown · " + currentFile.name
-            : "Check the attachment on the application. Upload could not be confirmed.";
-          notify("Review your attachment before continuing.", !result.shown);
+      const id = ++generation;
+      retry.hidden = true;
+      if (downloadLink) {
+        URL.revokeObjectURL(downloadLink.href);
+        downloadLink.hidden = true;
+      }
+      if (attachButton) attachButton.hidden = true;
+      if (sourceLabel) sourceLabel.textContent = "";
+      try {
+        const file = await call({
+          ...context,
+          action: "resume",
+          company: byId("company").value.trim() || company,
+          role: byId("title").value.trim() || role,
+          description: jobDescription,
         });
+        if (id !== generation) return;
+        if (!file.pdf?.startsWith("JVBER"))
+          throw Error(
+            "No PDF returned. Reload Career and check the extension version.",
+          );
+        currentFile = file;
+        const bytes = Uint8Array.from(atob(file.pdf), (v) => v.charCodeAt(0));
+        const href = URL.createObjectURL(
+          new Blob([bytes], { type: "application/pdf" }),
+        );
+        if (!downloadLink) downloadLink = element("a", "Download PDF", row);
+        downloadLink.href = href;
+        downloadLink.hidden = false;
+        downloadLink.download = file.name;
+        info.textContent = file.name;
+        if (!sourceLabel) sourceLabel = element("small", file.source, section);
+        else sourceLabel.textContent = file.source;
+        if (!page.hasResume) {
+          info.textContent =
+            file.name + " · Download and choose this PDF on the application.";
+          return;
+        }
+        if (!attachButton) {
+          attachButton = element("button", "Attach résumé", actions, "primary");
+          action(attachButton, async () => {
+            if (!(await check()).hasResume)
+              throw Error("The upload field changed. Check the résumé step.");
+            notify("Attaching PDF…");
+            const result = await run({
+              ...identity,
+              file: { name: currentFile.name, pdf: currentFile.pdf },
+            });
+            attachButton.hidden = true;
+            info.textContent = result.shown
+              ? "Filename shown · " + currentFile.name
+              : "Check the attachment on the application. Upload could not be confirmed.";
+            notify("Review your attachment before continuing.", !result.shown);
+          });
+        }
+        attachButton.hidden = false;
+      } catch (error) {
+        if (id !== generation) return;
+        retry.hidden = false;
+        info.textContent =
+          "Couldn’t prepare this PDF. Check Career and try again.";
+        throw error;
       }
     };
     regenerateResume = async () => {
-      if (attachButton?.hidden) return;
       info.textContent = "Tailoring PDF…";
       await loadResume();
     };
@@ -682,8 +713,9 @@ async function start() {
       apply.hidden = true;
     });
   }
+  const pdf = resume();
   coverLetter();
-  const results = await Promise.allSettled([resume(), questions()]);
+  const results = await Promise.allSettled([pdf, questions()]);
   const failure = results.find((r) => r.status === "rejected");
   if (failure) throw failure.reason;
   notify(

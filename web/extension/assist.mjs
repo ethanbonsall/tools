@@ -561,6 +561,56 @@ export async function applicationPage(request = null) {
     );
   });
   const resume = resumes.length === 1 ? resumes[0] : null;
+  // Workday sometimes mounts the file input only after Select file.
+  // A generic drop zone could be for any document. Require a résumé-specific
+  // section or heading and never replace an existing upload.
+  const workday = /(^|\.)(?:myworkdayjobs|myworkdaysite)\.com$/i.test(
+    location.hostname,
+  );
+  const zones =
+    workday && !resumes.length
+      ? [
+          ...document.querySelectorAll(
+            '[data-automation-id="file-upload-drop-zone"]',
+          ),
+        ].filter((zone) => {
+          const select = zone.querySelector(
+            '[data-automation-id="select-files"]',
+          );
+          if (!select || select.disabled || zone.getClientRects().length === 0)
+            return false;
+          const section = zone.closest(
+            '[data-automation-id*="resume" i], [data-automation-id^="formField-"], fieldset, section',
+          );
+          if (
+            !section ||
+            section.querySelector(
+              '[data-automation-id="file-upload-item"], [data-automation-id="delete-file"]',
+            ) ||
+            [...section.querySelectorAll("input[type=file]")].some(
+              (el) => !eligibleFile(el),
+            )
+          )
+            return false;
+          const label = clean(
+            [
+              section.getAttribute("data-automation-id"),
+              section.getAttribute("aria-label"),
+              section.querySelector('legend,label,h2,h3,h4,[role="heading"]')
+                ?.textContent,
+            ]
+              .join(" ")
+              .replace(/[_-]/g, " "),
+          );
+          return (
+            /\b(?:resume|cv)\b|resumeupload|uploadresume/.test(label) &&
+            !/cover.?letter|transcript|portfolio|passport|photo|identification|certificate/.test(
+              label,
+            )
+          );
+        })
+      : [];
+  const dropZone = zones.length === 1 ? zones[0] : null;
   const coverLetters = files.filter((el) => {
     if (!eligibleFile(el) || el === resume) return false;
     const label = fileLabelOf(el);
@@ -743,7 +793,7 @@ export async function applicationPage(request = null) {
     company,
     labels,
     filled,
-    hasResume: !!resume,
+    hasResume: !!resume || !!dropZone,
     hasCoverLetter: !!coverLetter,
     hasDescription: !!description,
     description,
@@ -760,7 +810,7 @@ export async function applicationPage(request = null) {
   if (request.file) {
     const { pdf, name, target: fileTarget } = request.file;
     const isCover = fileTarget === "cover-letter";
-    const destination = isCover ? coverLetter : resume;
+    const destination = isCover ? coverLetter : resume || dropZone;
     if (
       !destination ||
       !pdf?.startsWith("JVBER") ||
@@ -777,11 +827,22 @@ export async function applicationPage(request = null) {
     );
     const transfer = new DataTransfer();
     transfer.items.add(file);
-    destination.files = transfer.files;
-    destination.dispatchEvent(
-      new Event("input", { bubbles: true, composed: true }),
-    );
-    destination.dispatchEvent(new Event("change", { bubbles: true }));
+    if (destination === dropZone) {
+      for (const type of ["dragenter", "dragover", "drop"])
+        destination.dispatchEvent(
+          new DragEvent(type, {
+            dataTransfer: transfer,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+    } else {
+      destination.files = transfer.files;
+      destination.dispatchEvent(
+        new Event("input", { bubbles: true, composed: true }),
+      );
+      destination.dispatchEvent(new Event("change", { bubbles: true }));
+    }
     for (let i = 0; i < 24; i++) {
       await new Promise((resolve) => setTimeout(resolve, 250));
       if (

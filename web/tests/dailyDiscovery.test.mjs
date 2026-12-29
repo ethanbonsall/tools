@@ -205,6 +205,9 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
     { missingMandatory: undefined },
     { score: 98, gap: "PhD or equivalent" },
     { score: 94, criticalTools: ["Lean-4"] },
+    { criticalTools: ["NodeJS", "C#"] },
+    { criticalTools: ["Java"] },
+    { criticalTools: ["Java"] },
   ];
   const jobs = matches.map((_, i) => ({
     ...job(i),
@@ -215,6 +218,9 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
     fitReasons: [],
   }));
   jobs[15].description = "What we need to see: Pursuing or recently completed a PhD in deep learning (or equivalent experience).";
+  jobs[17].description = "Knowledge of languages and technologies such as C#, Java, HTML, NodeJS, CSS, JSON, Angular, and JavaScript.";
+  jobs[18].description = "Strong understanding of programming languages such as Java, Python, or similar.";
+  jobs[19].description = jobs[18].description + " Java is mandatory.";
   jobs[16].description = "Hands-on experience with Lean-4 required.";
   t.mock.method(globalThis, "fetch", async (_, options) => {
     const prompt = JSON.parse(options.body).contents[0].parts[0].text;
@@ -271,6 +277,8 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
       ["0", 87, "gemini"],
       ["9", 99, "gemini"],
       ["10", 87, "gemini"],
+      ["17", 87, "gemini"],
+      ["18", 87, "gemini"],
     ],
   );
 });
@@ -787,4 +795,15 @@ test("missing hours are allowed, explicit part-time only roles are excluded", as
   assert.equal(explicitlyPartTime("", "This position is part-time."), true);
   assert.equal(explicitlyPartTime("", "Part-time benefits vary."), false);
   assert.equal(explicitlyPartTime("", "Job type: Full-time or part-time"), false);
+});
+
+test("examples stay separate from independently required tools and experience", async () => {
+  const { splitToolExamples, skillCheck } = await import("../lib/jobFit.ts");
+  const text = "Hands-on experience with frameworks (e.g., .NET, Django). SQL required.";
+  const result = splitToolExamples(text);
+  assert.deepEqual(result.examples, [".NET, Django"]);
+  assert.match(result.requirements, /SQL required/);
+  assert.equal(skillCheck(text, "Django", []).unsupported, false);
+  assert.equal(skillCheck(text + " Hands-on experience with .NET required.", "Django", []).unsupported, true);
+  assert.deepEqual(splitToolExamples("Use a language like Ruby or Python; C++ required.").examples, ["Ruby or Python"]);
 });
