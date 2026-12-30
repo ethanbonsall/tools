@@ -807,3 +807,46 @@ test("examples stay separate from independently required tools and experience", 
   assert.equal(skillCheck(text + " Hands-on experience with .NET required.", "Django", []).unsupported, true);
   assert.deepEqual(splitToolExamples("Use a language like Ruby or Python; C++ required.").examples, ["Ruby or Python"]);
 });
+
+test("entry routes support education substitutions, coding projects and structured experience fields", async t => {
+  const { bachelorRoute } = await import("../lib/jobFit.ts");
+  const education = [{ degree: "BS", field: "Computer Science" }];
+  const substitution = "Additional Required Qualifications • Bachelor’s degree or foreign equivalent required from an accredited institution. Will also consider three years of progressive experience in the specialty in lieu of every year of education.";
+  const coding = "Required/minimum qualifications Bachelor's Degree in Computer Science with proven experience coding in languages including Java or Python OR equivalent experience. Additional or preferred qualifications Bachelor's Degree AND 2+ years technical engineering experience.";
+  const fields = "Range of Year Experience-Max Year 5 Range of Year Experience-Min Year 0";
+  const conditional = "Ability to obtain and maintain a U.S. citizen security clearance, if required for client or federal program support.";
+  const jobs = [substitution, coding, fields + " " + conditional].map((description, i) => ({
+    ...job(i), role:["Generative AI Engineer","Software Engineer","Associate Application Developer"][i],description,fitReasons:[]
+  }));
+  assert.equal(shortlist(jobs,prefs).length,3);
+  assert.ok(bachelorRoute(substitution, education));
+  assert.ok(bachelorRoute(coding, education));
+  assert.equal(bachelorRoute(coding, []), false);
+  for (const text of [coding, substitution]) {
+    const minimum = text + " Required qualifications: Must have three years of industry experience.";
+    assert.equal(bachelorRoute(minimum, education), false);
+    assert.equal(shortlist([job(4,{description:minimum})],prefs).length,0);
+  }
+  assert.equal(verifiedEntry(job(8,{description:fields.replace("Year 0","Year 10")}),"unknown"),false);
+  for (const description of [conditional+" Active TS/SCI clearance required.", "Must hold an active security clearance.", "Must be able to obtain a Secret clearance if required."]) {
+    assert.ok(isDefenseJob({description}));
+  }
+  assert.ok(isDefenseJob({company:"Lockheed Martin",description:conditional}));
+  const profile = { education, experiences:[], projects:[{id:"code",tools:["Python"]}],skills:[],certifications:[] };
+  t.mock.method(globalThis,"fetch",async()=>{
+    const rows=jobs.map((_,index)=>({index,score:90,entryLevel:true,eligible:true,
+      graduation:"compatible",minimumYears:0,criticalTools:[],gap:"",missingMandatory:"",
+      practicalRequirementMissing:false,evidence:"Bachelor's degree",support:0}));
+    return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(rows)}]}}]});
+  });
+  const matches=await compareJobs(profile,jobs,"test",1000);
+  assert.equal(matches.length,3);
+  assert.ok(matches[2].fitReasons.some(reason=>reason.includes("clearance")));
+});
+
+test("structured experience fields do not override a firm minimum or fixed pay", () => {
+  const description = "Range of Year Experience-Max Year 5 Range of Year Experience-Min Year 0";
+  assert.equal(shortlist([job(6,{description:description.replace("Year 0","Year 3")})],prefs).length,0);
+  assert.equal(shortlist([job(7,{description:description+" Pay Rate (Salary Range) 75000"})],prefs).length,0);
+  assert.equal(shortlist([job(8,{description:description+" Pay Rate (Salary Range) 75000 to 165000"})],prefs).length,1);
+});

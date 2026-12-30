@@ -133,9 +133,15 @@ export function eligiblePay(
       hi = upper;
     }
   }
-  const salaryMax = j.salaryMax ?? (hi || null);
+  // A single fixed amount at the end of an ATS salary field can be unformatted.
+  const fixed = description.match(
+    /\bPay Rate\s*\(Salary Range\)\s*:?\s*\$?([1-9]\d{1,2},?\d{3})(?:\.00)?\s*$/i,
+  );
+  const fixedPay =
+    fixed && !hi && dollars(fixed[1]) >= 25000 ? dollars(fixed[1]) : null;
+  const salaryMax = j.salaryMax ?? (hi || fixedPay);
   const salaryMin =
-    j.salaryMin ?? (range ? dollars(range[1], range[2] || range[4]) : null);
+    j.salaryMin ?? (range ? dollars(range[1], range[2] || range[4]) : fixedPay);
   const minRequired = effectiveMinSalary(
     j.remoteType === "Remote" ? "Remote" : j.location,
     configuredMin,

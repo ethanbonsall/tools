@@ -9,6 +9,16 @@ const DEFENSE_ROLE =
 const NEGATED_CLEARANCE =
   /\b(?:no|without|not\s+requiring|(?:does|do)\s+not\s+require)\s+(?:(?:a|an|active|current|existing|security|secret|top[- ]secret|dod|ts\/sci)\s+)*clearance\b|\b(?:(?:top[- ]secret|secret|ts\/sci|security)\s+)*clearance[\s:,-]+(?:is\s+)?(?:not\s+(?:required|needed)|none|n\/a)\b/gi;
 
+// Only a conditional, generic future clearance gets a review flag. Named
+// clearance levels, active credentials and other clauses remain independent.
+const CONDITIONAL_CLEARANCE =
+  /\b(?:ability to|able to|may need to|may be required to) (?:obtain|acquire)(?: and maintain)? (?:a |an )?(?:U\.?S\.? (?:citizen )?)?security clearance\s*,?\s*(?:if required|if needed|when required)\b/i;
+
+/** @param {string} text */
+export function conditionalClearance(text) {
+  return CONDITIONAL_CLEARANCE.test(text);
+}
+
 const REQUIRED_CLEARANCE =
   /\b(?:active|current|existing|must\s+(?:hold|possess|have|obtain|be\s+able\s+to\s+obtain)|able\s+to\s+obtain|eligible\s+to\s+obtain|requires?|required)\b[^.?!\n]{0,35}\b(?:top[\s-]?secret|ts\/sci|secret\s+(?:security\s+)?clearance|security\s+clearance|dod\s+(?:secret|top[\s-]?secret|clearance)|sci\s+clearance|ci\s+poly(?:graph)?|fs\s+poly(?:graph)?)\b|\b(?:top[\s-]?secret|ts\/sci|secret\s+(?:security\s+)?clearance|security\s+clearance|dod\s+clearance|sci\s+clearance|ci\s+poly(?:graph)?|fs\s+poly(?:graph)?)\b[^.?!\n]{0,25}\b(?:is\s+)?(?:required|mandatory|needed)\b/i;
 
@@ -70,7 +80,9 @@ export function isDefenseJob(job) {
     .filter(Boolean)
     .join(". ");
   if (!text) return false;
-  const scrubbed = text.replace(NEGATED_CLEARANCE, " ");
+  const scrubbed = text
+    .replace(NEGATED_CLEARANCE, " ")
+    .replace(new RegExp(CONDITIONAL_CLEARANCE, "gi"), " ");
   return (
     REQUIRED_CLEARANCE.test(scrubbed) ||
     CLEARANCE_ELIGIBILITY.test(scrubbed) ||

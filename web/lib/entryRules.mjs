@@ -25,6 +25,25 @@ export function targetTitle(role, focus = "both") {
   );
 }
 
+// Preserve a later mandatory section even when the employer lists preferences first.
+/** @param {string} text */
+export function requiredText(text) {
+  return text.replace(
+    /\b(?:additional or preferred qualifications|preferred qualifications|preferred skills(?: and experience)?|nice to have)\b[\s\S]*?(?=\b(?:(?:additional |minimum )?required (?:qualifications|experience|skills?)|minimum (?:qualifications|requirements)|mandatory skills|must have|basic qualifications|clearance requirements|requirements(?=:)|you must|applicants must|candidates must|must possess|must hold)\b|$)/gi,
+    " ",
+  );
+}
+
+// Keep only the degree path for the numeric experience check. A separate
+// required minimum elsewhere still applies.
+/** @param {string} text */
+export function withoutEducationSubstitution(text) {
+  return text.replace(
+    /\b(?:\d+|one|two|three|four|five)\+?\s+years?\s+(?:of\s+)?(?:[\w-]+\s+){0,4}experience\b[^.!?;•\n]{0,70}?\b(?:in lieu of|for)\s+(?:each|every)\s+(?:missing\s+)?year of (?:formal )?education\b/gi,
+    "education substitution",
+  );
+}
+
 // Defer ambiguous alternatives, preferences and company history to the comparison.
 // Only screen out a clear mandatory minimum before that step.
 const years =
@@ -35,10 +54,17 @@ const doctorate =
 /** @param {string} role @param {string} description */
 export function exceedsEntryRequirements(role, description) {
   const multipleLevels = !!role.match(levels);
-  const text = description.replace(
+  const text = withoutEducationSubstitution(requiredText(description)).replace(
     /\b(?:[012]|zero|one|two)\s*(?:-|–|—|to)\s*\d+\b/gi,
     "2",
   );
+  if (
+    !multipleLevels &&
+    /\b(?:range of year experience[- ]min year|minimum years of experience)\s*[:=-]?\s*(?:[3-9]|\d{2,})\b/i.test(
+      text,
+    )
+  )
+    return true;
   for (const clause of text.split(/[!?•;\n]|\.(?=\s|$)/)) {
     if (
       /\b(?:preferred|nice to have|a plus|optional|not required|or equivalent|or alternatively)\b/i.test(
