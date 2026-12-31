@@ -166,7 +166,9 @@ export async function scan(
   await Promise.all(
     Array.from({ length: 3 }, async () => {
       while (work.length && Date.now() < deadline - 2000) {
-        const group = work.splice(0, 8);
+        // Each response must cover every listing within the 24s request
+        // window. Keep full descriptions and limit the group size instead.
+        const group = work.splice(0, 4);
         try {
           jobs.push(
             ...(
