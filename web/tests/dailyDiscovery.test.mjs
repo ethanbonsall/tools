@@ -728,13 +728,13 @@ test("printed USD salary ranges are evaluated against the same local floor", asy
 });
 
 test("validate level I independently and keep optional relocation separate from technical fit", async () => {
-  const { neutralLocation } = await import("../lib/jobFit.ts");
+  const { allowsRelocation } = await import("../lib/jobFit.ts");
   assert.equal(verifiedEntry(job(1,{role:"Data Scientist 1, 2, Or 3",description:"Data Scientist I: Bachelor's degree required."}),"Level 1 data scientist"),true);
   assert.equal(verifiedEntry(job(1,{role:"AI Forward Deployed Engineer",description:"Bachelor's degree or minimum 3 years' experience."}),"Bachelor's degree"),false);
   const relocate = "Candidates must live in the Greater Cincinnati area or be willing to relocate.";
-  assert.match(neutralLocation(relocate), /Relocation accepted/);
+  assert.equal(allowsRelocation(relocate), true);
   const strict = "Candidates must live in the Greater Cincinnati area.";
-  assert.equal(neutralLocation(strict),strict);
+  assert.equal(allowsRelocation(strict),false);
 });
 
 test("infer basic web skills from demonstrated work only, never unrelated frameworks", async () => {
@@ -849,4 +849,43 @@ test("structured experience fields do not override a firm minimum or fixed pay",
   assert.equal(shortlist([job(6,{description:description.replace("Year 0","Year 3")})],prefs).length,0);
   assert.equal(shortlist([job(7,{description:description+" Pay Rate (Salary Range) 75000"})],prefs).length,0);
   assert.equal(shortlist([job(8,{description:description+" Pay Rate (Salary Range) 75000 to 165000"})],prefs).length,1);
+});
+
+test("explicit entry titles verify independently of the model quote", () => {
+  for (const role of ["AI Software Engineer New Grad", "Software Engineer — New‑Grad 2027",
+    "New College Graduate, Software Engineer", "Data Scientist (Entry Level)", "Junior Developer - Software"]) {
+    assert.ok(verifiedEntry({role,description:"Build APIs."}, ""), role);
+  }
+  for (const role of ["Software Engineer", "Senior Software Engineer - New Grad",
+    "Software Engineer - No New Grads", "Software Engineer - Graduate School"]) {
+    assert.equal(verifiedEntry({role,description:"Build APIs."}, "New Grad"), false, role);
+  }
+});
+
+test("Loop-style posting retains late qualifications, title and examples without weakening hard gates", async t => {
+  const { jobText } = await import("../lib/postingText.ts");
+  const role = "AI Software Engineer New Grad";
+  const description = "Build AI products. ".repeat(325) +
+    "Graduating with a BS or higher in a STEM field; available to start full-time in 2027. Languages such as Python or Java.";
+  assert.equal(await jobText({description,url:""},12000),description);
+  const profile = {experiences:[],projects:[{id:"project",tools:["Python"]}],
+    education:[{degree:"BS",field:"Computer Science",gradDate:"May 9, 2027"}],skills:[],certifications:[]};
+  const variants = [{},{entryLevel:false},{minimumYears:3},{missingMandatory:"Required certification"},
+    {graduation:"incompatible"},{eligible:false},{score:69},{practicalRequirementMissing:true}];
+  const jobs = variants.map((_,i)=>({...job(i),role,description,fitReasons:[]}));
+  t.mock.method(globalThis,"fetch",async (_,options)=>{
+    const text=JSON.parse(options.body).contents[0].parts[0].text;
+    const payload=JSON.parse(text.slice(text.lastIndexOf("\n")+1));
+    assert.equal(payload.jobs[0].role,role);
+    assert.equal(payload.jobs[0].description,description);
+    assert.equal(payload.jobs[0].entryTitle,"New Grad");
+    assert.deepEqual(payload.jobs[0].examples,["Python or Java"]);
+    const rows=variants.map((patch,index)=>({index,entryLevel:true,minimumYears:0,eligible:true,
+      score:92,graduation:"compatible",support:0,missingMandatory:"",criticalTools:[],gap:"",
+      practicalRequirementMissing:false,evidence:"Graduating with a BS or higher in a STEM field",...patch}));
+    return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(rows)}]}}]});
+  });
+  const matches=await compareJobs(profile,jobs,"test",1000);
+  assert.deepEqual(matches.map(j=>j.externalId),["0","1"]);
+  assert.equal(shortlist([job(1,{role,description:"Minimum 4 years of professional experience required."})],prefs).length,0);
 });

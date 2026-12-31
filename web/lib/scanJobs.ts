@@ -49,7 +49,8 @@ const defaults: BoardSource[] = [
 
 async function resolvePosting(job: DiscoveredJob) {
   if (job.description.trim().length >= 180) return { job, recovered: false };
-  const direct = await jobText(job).catch(() => "");
+  // Match the 12k limit on board feeds and Simplify so late qualifications survive.
+  const direct = await jobText(job, 12000).catch(() => "");
   if (direct.length >= 180)
     return { job: { ...job, description: direct }, recovered: false };
   // Only use a public Simplify copy with the feed's original ID and matching identity.

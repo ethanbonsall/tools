@@ -1,7 +1,7 @@
 import { allowedEmploymentType } from "./entryRules.mjs";
 import type { DiscoveredJob } from "./career";
 
-export function postingText(html: string) {
+export function postingText(html: string, limit = 6000) {
   return html
     .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
@@ -13,7 +13,7 @@ export function postingText(html: string) {
     .replace(/https?:\/\/\S+|[\w.+-]+@[\w.-]+|\+?(?:\d[ .()-]*){10,}/gi, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 6000);
+    .slice(0, limit);
 }
 async function read(url: string) {
   const r = await fetch(url, {
@@ -143,9 +143,12 @@ async function retrieve(url: string) {
     ).jobPostingInfo.jobDescription;
   return "";
 }
-export async function jobText(job: Pick<DiscoveredJob, "url" | "description">) {
-  const existing = postingText(job.description);
+export async function jobText(
+  job: Pick<DiscoveredJob, "url" | "description">,
+  limit = 6000,
+) {
+  const existing = postingText(job.description, limit);
   if (existing.length >= 180) return existing;
-  const text = postingText((await retrieve(job.url)) ?? "");
+  const text = postingText((await retrieve(job.url)) ?? "", limit);
   return text.length >= 180 ? text : "";
 }
