@@ -389,6 +389,29 @@ test("COL salary floor never drops below $85k in Raleigh or lower-COL cities and
 
 import { mergeOpenings } from "../lib/dailyDiscovery.ts";
 import { isDefenseJob } from "../lib/defenseFilter.mjs";
+test("contractor identities stay out of discovery and saved queues even for civilian titles", () => {
+  const blocked = [
+    "SpaceX", "Space X", "Space Exploration Technologies Corp.", "Starlink",
+    "Starshield", "MITRE", "The MITRE Corporation", "MITRE Engenuity",
+  ].map((company, i) => job(i, { company }));
+  for (const url of [
+    "https://boards.greenhouse.io/spacex/jobs/9001001002",
+    "https://boards-api.greenhouse.io/v1/boards/spacex/jobs/123",
+    "https://careers.mitre.org/us/en/job/R117606",
+    "https://mitre.wd5.myworkdayjobs.com/careers/job/123",
+    "https://job-boards.greenhouse.io/embed/job_app?for=spacex&token=123",
+  ]) blocked.push(job(blocked.length, { url }));
+  assert.deepEqual(shortlist(blocked, prefs), []);
+  const saved = blocked.map(j => ({ ...j, fitScore: 99, excluded: false }));
+  const allowed = job(100, {
+    company: "Acme Networks",
+    description: "Use MITRE ATT&CK to monitor Starlink devices supplied by SpaceX.",
+    url: "https://boards.greenhouse.io/acme/jobs/123?ref=mitre",
+    fitScore: 90, excluded: false,
+  });
+  assert.deepEqual(mergeOpenings([...saved, allowed], [], now), [allowed]);
+  assert.equal(isDefenseJob({ company: "SpaceXpress" }), false);
+});
 test("defense contractors, cleared roles, and military programs are excluded without blocking normal tech roles", () => {
   const blocked = [
     job(1, { company: "SEACORP", role: "Software Engineer - Data Platforms" }),

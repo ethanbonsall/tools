@@ -1,6 +1,10 @@
 const DEFENSE_COMPANIES =
   /\b(?:rocket\s*lab(?:corp)?|fairwinds\s*technologies|mit\s*lincoln\s*laboratory|lockheed\s*martin|northrop\s*grumman|general\s*dynamics|gdit|gdms|gd\s+electric\s+boat|bath\s+iron\s+works|ingalls\s+shipbuilding|newport\s+news\s+shipbuilding|raytheon|rtx|booz\s*allen|leidos|saic|l3\s*harris|bae\s*systems|huntington\s*ingalls|\bhii\b|seacorp|anduril|shield\s*ai|palantir|caci|mantech|peraton|amentum|boeing\s+defen[cs]e|textron|aerovironment|elbit|leonardo\s+drs|thales|kratos|v2x|vectrus|dynetics|general\s+atomics|ga[\s-]asi|oddball|rebellion\s+defen[cs]e|epirus|helsing|saronic|havocai|castelion|mach\s+industries)\b/i;
 
+// Match these only on employer identities. MITRE ATT&CK and Starlink
+// frequently appear as tools or services in unrelated job descriptions.
+const CONTRACTOR_BRANDS =
+  /\b(?:space\s*x|space\s*exploration\s*technologies|starlink|starshield|mitre(?:\s*(?:corp(?:oration)?|engenuity))?|themitrecorporation)\b/i;
 const DEFENSE_NAME_WORD = /\b(?:munitions|ordnance|armaments?)\b/i;
 
 const DEFENSE_ROLE =
@@ -34,7 +38,9 @@ function urlIdentity(raw) {
     const u = new URL(raw || "");
     const host = u.hostname.toLowerCase();
     // Job titles and tracking parameters are not employer identifiers.
-    const [first] = u.pathname.split("/").filter(Boolean);
+    const [first, second] = u.pathname.split("/").filter(Boolean);
+    if (host === "boards-api.greenhouse.io" && first === "v1" && second === "boards")
+      return u.pathname.split("/")[3] || "";
     if (
       /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|smartrecruiters\.com)$/.test(
         host,
@@ -60,7 +66,7 @@ export function isDefenseCompany(value) {
     .replace(/[_-]+/g, " ")
     .trim();
   if (!text) return false;
-  return DEFENSE_COMPANIES.test(text) || DEFENSE_NAME_WORD.test(text);
+  return CONTRACTOR_BRANDS.test(text) || DEFENSE_COMPANIES.test(text) || DEFENSE_NAME_WORD.test(text);
 }
 
 /**
