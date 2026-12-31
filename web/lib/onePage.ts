@@ -198,7 +198,7 @@ export async function onePage(profile: CareerProfile, source: ResumeSnapshot) {
     }
     if (draft.education.length) section("EDUCATION");
     for (const e of draft.education) {
-      row([{ text: e.school, bold: true }], e.gradDate);
+      row([{ text: e.school, bold: true }]);
       const degree = [e.degree, e.field]
         .filter(Boolean)
         .join(e.degree && e.field ? " in " : "");

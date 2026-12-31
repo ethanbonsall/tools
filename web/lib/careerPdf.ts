@@ -95,7 +95,6 @@ export function renderResumeHtml(
       <div class="item">
         <div class="row">
           <strong>${escapeHtml(edu.school)}</strong>
-          <span>${escapeHtml(edu.gradDate)}</span>
         </div>
         <div class="sub">
           <span>${escapeHtml([edu.degree, edu.field].filter(Boolean).join(" in "))}${edu.gpa ? ` · GPA ${escapeHtml(edu.gpa)}` : ""}</span>

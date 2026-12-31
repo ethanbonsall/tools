@@ -77,6 +77,21 @@ import {
   buildTailoredResume,
   refreshResume,
 } from "../lib/career.ts";
+test("resume dates follow employment changes and keep graduation in the bank only", () => {
+  const p = emptyProfile();
+  p.education = [{ id: "school", gradDate: "May 2027" }];
+  p.experiences = [{ id: "lab", role: "Assistant", company: "Lab", startDate: "August 2026", current: true, tools: [], bullets: [] }];
+  const draft = buildTailoredResume({company: "Example", role: "Engineer"}, p);
+  assert.equal(draft.education[0].gradDate, "");
+  const legacy = {...draft, education: p.education};
+  p.experiences[0].current = false;
+  p.experiences[0].endDate = "December 2026";
+  const updated = refreshResume(legacy, p);
+  assert.equal(updated.experiences[0].dates, "August 2026 – December 2026");
+  assert.equal(updated.education[0].gradDate, "");
+  assert.equal(p.education[0].gradDate, "May 2027");
+  assert.equal(refreshResume(updated, p), updated);
+});
 test("refresh prepared resumes using only the owner's selected bank overrides", () => {
   const p = emptyProfile();
   p.experiences = [

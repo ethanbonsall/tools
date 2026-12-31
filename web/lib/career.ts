@@ -397,17 +397,20 @@ export function refreshResume(snapshot: ResumeSnapshot, profile: CareerProfile):
   let changed = false;
   const experiences = snapshot.experiences.map(item => {
     const src = profile.experiences.find(e => e.id === item.sourceId);
-    if (!src || (!src.dataScienceTitle && item.role !== "Data Science Intern")) return item;
-    const role = resumeRole(src, snapshot.targetRole);
-    if (role === item.role) return item;
+    if (!src) return item;
+    const role = src.dataScienceTitle || item.role === "Data Science Intern"
+      ? resumeRole(src, snapshot.targetRole) : item.role;
+    const dates = formatDates(src.startDate, src.endDate, src.current) || item.dates;
+    if (role === item.role && dates === item.dates) return item;
     changed = true;
-    return {...item, role};
+    return {...item, role, dates};
   });
   const education = snapshot.education.map(item => {
     const src = profile.education.find(e => e.id === item.id);
-    if (!src || src.gpa === item.gpa) return item;
+    const gpa = src ? src.gpa : item.gpa;
+    if (!item.gradDate && gpa === item.gpa) return item;
     changed = true;
-    return {...item, gpa: src.gpa};
+    return {...item, gpa, gradDate: ""};
   });
   const projects = snapshot.projects.map(item => {
     const src = profile.projects.find(p => p.id === item.sourceId);
@@ -531,7 +534,7 @@ export function buildTailoredResume(
     experiences,
     projects,
     skills,
-    education: profile.education,
+    education: profile.education.map(item => ({ ...item, gradDate: "" })),
     certifications: profile.certifications,
     matchedKeywords: matchedKeywords.slice(0, 14),
     omittedExperiences,
