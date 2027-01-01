@@ -947,11 +947,24 @@ test("short links to Hirebridge and PrismHR read only the requested posting", as
     assert.equal(opts.redirect,"error");
     if(url===hire) return new Response('<span id="post_jobtitle">'+title+'</span><section id="post_html_jobdesc">'+description+'</section><section id="post_html_skilldesc">Qualifications: Git</section>Footer');
     assert.equal(url,prism);
-    return new Response('<script type="application/ld+json">'+JSON.stringify({"@type":"JobPosting",title,description,url:prism+"/developer"})+'</script>');
+    return new Response('<script type="application/ld+json">'+JSON.stringify({"@type":"JobPosting",title,description,datePosted:"2026-12-29T13:34:42-06:00",url:prism+"/developer"})+'</script>');
   });
   const read = (url,role=title) => jobText({url,role,description:""});
   assert.equal(await read("https://go.vansh.nyc/test"),description+"Qualifications: Git");
   assert.equal(await read(prism+"/developer"),description.trim());
+  const dates = [];
+  await jobText({url:prism,description:"",role:title},12000,date=>dates.push(date));
+  assert.deepEqual(dates,["2026-12-29T13:34:42-06:00"]);
   for(const url of [hire,prism]) assert.equal(await read(url,"Other role"),"");
   assert.equal(await read(prism.replace(".com/",".com.example.net/")),"");
+});
+
+test("responsibility stacks do not become prerequisite skills", async () => {
+  const { toolRequirements, inferredFoundations, verifiedEntry } = await import("../lib/jobFit.ts");
+  const skills = toolRequirements("Build APIs using Azure SQL. Requirements: Python and SQL. Nice to have: Docker.");
+  assert.match(skills,/Python and SQL/);
+  assert.doesNotMatch(skills,/Azure|Docker/);
+  assert.match(toolRequirements("Must know Azure SQL. Requirements: Python."),/Azure SQL/);
+  assert.ok(inferredFoundations({projects:[],experiences:[{tools:["GitLab CI/CD"]}]}).some(f=>f.skill==="Git"));
+  assert.equal(verifiedEntry(job(1,{role:"Software Developer",description:"Not seeking new graduates."}),""),false);
 });

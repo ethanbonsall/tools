@@ -43,7 +43,7 @@ function titleMatches(title: string, role?: string) {
     .replace(/^new grad \d{4}:\s*/, "").replace(/[^a-z0-9]+/g, " ").trim();
   return !!title && (!role || normalize(title) === normalize(role));
 }
-async function retrieve(url: string, role?: string) {
+async function retrieve(url: string, role?: string, published?: (date: string) => void) {
   let u = new URL(url);
   if (u.origin === "https://go.vansh.nyc" && /^\/[\w-]+$/.test(u.pathname)) {
     const res = await fetch(u.origin + u.pathname, {
@@ -74,8 +74,11 @@ async function retrieve(url: string, role?: string) {
       try { item = JSON.parse(tag[1]); } catch { continue; }
       if (item?.["@type"] === "JobPosting" && typeof item.description === "string" &&
           typeof item.title === "string" && titleMatches(item.title, role) &&
-          (!item.url || new URL(item.url).pathname.split("/")[2] === m[1]))
+          (!item.url || new URL(item.url).pathname.split("/")[2] === m[1])) {
+        if (typeof item.datePosted === "string" && /^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(item.datePosted))
+          published?.(item.datePosted);
         return item.description;
+      }
     }
   }
   if (
@@ -174,9 +177,10 @@ async function retrieve(url: string, role?: string) {
 export async function jobText(
   job: Pick<DiscoveredJob, "url" | "description"> & { role?: string },
   limit = 6000,
+  published?: (date: string) => void,
 ) {
   const existing = postingText(job.description, limit);
   if (existing.length >= 180) return existing;
-  const text = postingText((await retrieve(job.url, job.role)) ?? "", limit);
+  const text = postingText((await retrieve(job.url, job.role, published)) ?? "", limit);
   return text.length >= 180 ? text : "";
 }
