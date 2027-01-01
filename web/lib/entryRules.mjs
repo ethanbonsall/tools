@@ -9,8 +9,13 @@ const senior =
 const levels =
   /\b(?:1|I)(?:\s*(?:,\s*(?:or\s+)?|\/|[-–—]|or\s+|to\s+)(?:[2-9]|II|III|IV|V)\b)+/gi;
 
-/** @param {string} role @param {string} [focus] */
-export function targetTitle(role, focus = "both") {
+// A missing description defers the analyst decision until after retrieval.
+// Once text is available require both a technical tool and actual data work.
+const analyst = /\b(?:business(?: systems)?|insights?|product|operations|reporting|research|decision support|systems?) analysts?\b/i;
+const analyticsTool = /\b(?:sql|python|snowflake|power\s*bi|tableau|pandas|dbt|bigquery|sas|r programming)\b/i;
+const analyticsWork = /\b(?:dashboards?|quer(?:y|ies)|etl|data (?:models?|modeling|analysis|visualization|pipelines?|warehouse|validation)|statistical analysis|predictive modeling|a\/b testing|bi reports?)\b/i;
+/** @param {string} role @param {string} [focus] @param {string} [description] */
+export function targetTitle(role, focus = "both", description = "") {
   const rank = role
     .replace(/\bmembers? of (?:the )?technical staff\b/gi, "")
     .replace(levels, "I");
@@ -20,7 +25,9 @@ export function targetTitle(role, focus = "both") {
     !/\b(?:tutor|trainer|annotator|annotation|sales|marketing|recruiter|technician|resident)\b/i.test(
       role,
     ) &&
-    ((focus !== "software" && data.test(role)) ||
+    ((focus !== "software" && (data.test(role) ||
+      (analyst.test(role) && (!description.trim() ||
+        (analyticsTool.test(description) && analyticsWork.test(description)))))) ||
       (focus !== "data" && software.test(role)))
   );
 }

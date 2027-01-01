@@ -158,6 +158,7 @@ export function eligiblePay(
 export function shortlist(
   listings: Listing[],
   input: DiscoveryInput,
+  reject?: (job: Listing, reason: string) => void,
 ): DiscoveredJob[] {
   const end = Date.parse(input.started);
   const prefs = input.targeting;
@@ -184,17 +185,19 @@ export function shortlist(
       j.externalId.length > 240 ||
       role.length > 180 ||
       company.length > 180
-    )
+    ) {
+      reject?.(j, "invalid_or_expired");
       continue;
+    }
     const url = link(j.url);
-    if (
-      !url ||
-      url.length > 2048 ||
-      !targetTitle(role, input.focus) ||
-      explicitlyPartTime(role, description) ||
-      exceedsEntryRequirements(role, description)
-    )
+    const reason = !url || url.length > 2048 ? "url"
+      : !targetTitle(role, input.focus, description) ? "title_or_scope"
+      : explicitlyPartTime(role, description) ? "part_time"
+      : exceedsEntryRequirements(role, description) ? "requirements" : "";
+    if (!url || reason) {
+      reject?.(j, reason);
       continue;
+    }
     if (
       (prefs.excludedCompanies ?? []).some(
         (c) =>
@@ -207,8 +210,10 @@ export function shortlist(
             .toLowerCase()
             .includes(k.trim().toLowerCase()),
       )
-    )
+    ) {
+      reject?.(j, "excluded_preference");
       continue;
+    }
     const places = location
       .split(/ · |;|\s+\/\s+/)
       .filter(
@@ -217,7 +222,7 @@ export function shortlist(
           states.test(p) ||
           (j.url.startsWith("https://simplify.jobs/p/") && /^remote$/i.test(p)),
       );
-    if (!places.length) continue;
+    if (!places.length) { reject?.(j, "location"); continue; }
     const local = (prefs.locations ?? []).some(
       (l) =>
         l.trim() &&
@@ -229,11 +234,14 @@ export function shortlist(
       input.region !== "us" &&
       !local &&
       !(input.region === "local_remote" && remote)
-    )
+    ) {
+      reject?.(j, "region");
       continue;
-    if (blocked(j) || isDefenseJob(j)) continue;
+    }
+    if (blocked(j)) { reject?.(j, "employer"); continue; }
+    if (isDefenseJob(j)) { reject?.(j, "defense"); continue; }
     const pay = eligiblePay(j, prefs.salaryMin);
-    if (!pay) continue;
+    if (!pay) { reject?.(j, "salary"); continue; }
     candidates.push({
       ...j,
       url,
@@ -263,7 +271,11 @@ export function shortlist(
           Number(a.url.startsWith("https://simplify.jobs/p/")) ||
         Date.parse(b.postedAt) - Date.parse(a.postedAt),
     )
-    .filter((j) => !duplicate(j));
+    .filter((j) => {
+      if (!duplicate(j)) return true;
+      reject?.(j, "duplicate_or_tracked");
+      return false;
+    });
 }
 
 // Keep restricted employer names in the owner's database, never in the public bundle.

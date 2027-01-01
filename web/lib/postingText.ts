@@ -8,18 +8,19 @@ export function postingText(html: string, limit = 6000) {
     .replace(/&gt;/gi, ">")
     .replace(/<[^>]*>/g, " ")
     .replace(/&(?:nbsp|#160);/gi, " ")
-    .replace(/&#(?:39|x27);/gi, "'")
+    .replace(/&(?:#39|#x27|rsquo|lsquo|apos);/gi, "'")
+    .replace(/&(?:ndash|mdash);/gi, "-")
     .replace(/&quot;/gi, '"')
     .replace(/https?:\/\/\S+|[\w.+-]+@[\w.-]+|\+?(?:\d[ .()-]*){10,}/gi, " ")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, limit);
 }
-async function read(url: string) {
+async function read(url: string, html = false) {
   const r = await fetch(url, {
     redirect: "error",
     signal: AbortSignal.timeout(6500),
-    headers: { Accept: "application/json" },
+    headers: { Accept: html ? "text/html" : "application/json" },
   });
   if (!r.ok || !r.body) throw Error("Posting unavailable");
   const reader = r.body.getReader(),
@@ -34,9 +35,15 @@ async function read(url: string) {
       throw Error("Oversized posting");
     }
   }
-  return JSON.parse(raw + decoder.decode());
+  raw += decoder.decode();
+  return html ? raw : JSON.parse(raw);
 }
-async function retrieve(url: string) {
+function titleMatches(title: string, role?: string) {
+  const normalize = (s: string) => postingText(s).toLowerCase()
+    .replace(/^new grad \d{4}:\s*/, "").replace(/[^a-z0-9]+/g, " ").trim();
+  return !!title && (!role || normalize(title) === normalize(role));
+}
+async function retrieve(url: string, role?: string) {
   let u = new URL(url);
   if (u.origin === "https://go.vansh.nyc" && /^\/[\w-]+$/.test(u.pathname)) {
     const res = await fetch(u.origin + u.pathname, {
@@ -50,6 +57,27 @@ async function retrieve(url: string) {
   const path = u.pathname,
     host = u.hostname;
   let m;
+  if (host === "recruit.hirebridge.com" && /^\/v3\/jobs\/jobdetails\.aspx$/i.test(path)) {
+    const cid = u.searchParams.get("cid"), jid = u.searchParams.get("jid");
+    if (!cid || !jid || !/^\d+$/.test(cid) || !/^\d+$/.test(jid)) return "";
+    const html: string = await read(u.origin + path + "?cid=" + cid + "&jid=" + jid, true);
+    const title = html.match(/id="[^"]*_jobtitle"[^>]*>([\s\S]*?)<\/span>/i)?.[1];
+    if (!titleMatches(title || "", role)) return "";
+    return Array.from(html.matchAll(/<section\b[^>]*id="[^"]*_html_(?:job|skill)desc"[^>]*>([\s\S]*?)<\/section>/gi),
+      section => section[1]).join(" ");
+  }
+  if (/^[a-z0-9-]+\.prismhr-hire\.com$/.test(host) &&
+      (m = path.match(/^\/job\/(\d+)(?:\/[\w-]+)?\/?$/))) {
+    const html: string = await read(u.origin + "/job/" + m[1], true);
+    for (const tag of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+      let item;
+      try { item = JSON.parse(tag[1]); } catch { continue; }
+      if (item?.["@type"] === "JobPosting" && typeof item.description === "string" &&
+          typeof item.title === "string" && titleMatches(item.title, role) &&
+          (!item.url || new URL(item.url).pathname.split("/")[2] === m[1]))
+        return item.description;
+    }
+  }
   if (
     host === "jobs.ashbyhq.com" &&
     (m = path.match(/^\/([\w-]+)\/([a-f0-9-]{36})(?:\/application)?\/?$/i))
@@ -144,11 +172,11 @@ async function retrieve(url: string) {
   return "";
 }
 export async function jobText(
-  job: Pick<DiscoveredJob, "url" | "description">,
+  job: Pick<DiscoveredJob, "url" | "description"> & { role?: string },
   limit = 6000,
 ) {
   const existing = postingText(job.description, limit);
   if (existing.length >= 180) return existing;
-  const text = postingText((await retrieve(job.url)) ?? "", limit);
+  const text = postingText((await retrieve(job.url, job.role)) ?? "", limit);
   return text.length >= 180 ? text : "";
 }

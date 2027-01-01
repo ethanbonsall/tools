@@ -473,7 +473,13 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
       set role anon`);
     assert.equal((await exchange()).recent.length,0);
     const rerun={jobs:[{externalId:"0",fitMethod:"gemini",fitScore:81}],assessed:["0","1"],sources:3,errors:[],stats:{matched:1,evaluated:2}};
-    assert.equal(await exchange("'"+JSON.stringify(rerun)+"'"),true);
+    const decisions=[{externalId:"1",stage:"gemini",reason:"skills",review:{modelScore:82,score:0,note:"Missing required tool"}}];
+    assert.equal(await exchange("'"+JSON.stringify({...rerun,decisions})+"'"),true);
+    await assert.rejects(rows("select * from career_private.discovery_reviews"),{code:"42501"});
+    await db.exec("set role authenticated");
+    await assert.rejects(rows("select * from career_private.discovery_reviews"),{code:"42501"});
+    await db.exec("reset role");
+    assert.deepEqual(await rows("select user_id,decisions from career_private.discovery_reviews"),[{user_id:first,decisions}]);
     await db.exec("set role authenticated");
     const refreshed=(await rows("select jobs from career_shortlists"))[0].jobs;
     assert.equal(refreshed.length,30);

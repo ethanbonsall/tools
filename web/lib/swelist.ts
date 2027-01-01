@@ -107,7 +107,7 @@ export function assess(
     !location ||
     !company ||
     !role ||
-    !targetTitle(role) ||
+    !targetTitle(role, "both", [job.description, requirements].join(" ")) ||
     exceedsEntryRequirements(role, requirements) ||
     (job.max !== null && job.max < effectiveMinSalary(location, minimum)) ||
     excluded.some(

@@ -265,6 +265,8 @@ test("Gemini sees all qualifications but no screening, links or contact fields a
   assert.equal(reviews.get("0").reason, "pass");
   assert.equal(reviews.get("4").score, 69);
   assert.equal(reviews.get("4").reason, "score");
+  assert.equal(reviews.get("4").modelScore, 69);
+  assert.equal(typeof reviews.get("4").explanation, "string");
   assert.equal(reviews.get("12").reason, "required");
   assert.equal(reviews.get("13").reason, "papers");
   for (const i of [3, 6, 7, 12, 13, 15, 16])
@@ -911,4 +913,45 @@ test("Loop-style posting retains late qualifications, title and examples without
   const matches=await compareJobs(profile,jobs,"test",1000);
   assert.deepEqual(matches.map(j=>j.externalId),["0","1"]);
   assert.equal(shortlist([job(1,{role,description:"Minimum 4 years of professional experience required."})],prefs).length,0);
+});
+
+test("ambiguous analyst roles need both technical work and tools after retrieval", () => {
+  const description = "Use SQL on Snowflake to build dashboards and data models.";
+  for (const role of ["Business Analyst", "Insights Analyst", "Product Analyst"]) {
+    assert.equal(shortlist([job(1, { role })], prefs).length, 1);
+    assert.equal(shortlist([job(1, { role, description })], prefs).length, 1);
+    assert.equal(shortlist([job(1, { role, description })], {...prefs,focus:"software"}).length, 0);
+    for (const text of ["Write reports", "Attend SQL workshops", "Review dashboards"]) {
+      const reasons = [];
+      shortlist([job(1, {role,description:text})],prefs,(_,reason)=>reasons.push(reason));
+      assert.deepEqual(reasons, ["title_or_scope"]);
+    }
+  }
+  assert.equal(shortlist([job(2, {role:"Senior Business Analyst",description})], prefs).length, 0);
+  assert.equal(shortlist([job(3, {role:"Business Analyst",description,company:"MITRE"})], prefs).length, 0);
+});
+test("employer descriptions verify entry routes even with a paraphrased quote", async () => {
+  const { verifiedEntry } = await import("../lib/jobFit.ts");
+  assert.ok(verifiedEntry(job(1,{role:"Software Developer 1",description:"Seeking new graduates for Summer 2027."}),""));
+  assert.ok(verifiedEntry(job(2,{role:"Business Analyst",description:"Demonstrated early-career experience through internships, SQL and dashboards."}),""));
+  assert.equal(verifiedEntry(job(3,{role:"Senior Software Developer",description:"Seeking new graduates."}),""),false);
+});
+test("short links to Hirebridge and PrismHR read only the requested posting", async t => {
+  const {jobText} = await import("../lib/postingText.ts");
+  const title = "Junior Developer";
+  const description = "Build APIs using Python and SQL. ".repeat(10);
+  const hire = "https://recruit.hirebridge.com/v3/jobs/jobdetails.aspx?cid=12&jid=34";
+  const prism = "https://example.prismhr-hire.com/job/123";
+  t.mock.method(globalThis,"fetch",async (url, opts) => {
+    if(url==="https://go.vansh.nyc/test") return Response.redirect(hire);
+    assert.equal(opts.redirect,"error");
+    if(url===hire) return new Response('<span id="post_jobtitle">'+title+'</span><section id="post_html_jobdesc">'+description+'</section><section id="post_html_skilldesc">Qualifications: Git</section>Footer');
+    assert.equal(url,prism);
+    return new Response('<script type="application/ld+json">'+JSON.stringify({"@type":"JobPosting",title,description,url:prism+"/developer"})+'</script>');
+  });
+  const read = (url,role=title) => jobText({url,role,description:""});
+  assert.equal(await read("https://go.vansh.nyc/test"),description+"Qualifications: Git");
+  assert.equal(await read(prism+"/developer"),description.trim());
+  for(const url of [hire,prism]) assert.equal(await read(url,"Other role"),"");
+  assert.equal(await read(prism.replace(".com/",".com.example.net/")),"");
 });

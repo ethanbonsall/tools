@@ -116,7 +116,17 @@ export async function scan(
   const discovered =
     listings.length +
     newsletterJobs(input.newsletter ?? [], Date.parse(input.started)).length;
-  const candidates = shortlist(listings, input);
+  const decisions: {
+    externalId: string; company: string; role: string; stage: string;
+    reason: string; review?: FitReview;
+  }[] = [];
+  function record(j: Listing, stage: string, reason: string, review?: FitReview) {
+    decisions.push({
+      externalId: j.externalId.slice(0, 240), company: j.company.slice(0, 180),
+      role: j.role.slice(0, 180), stage, reason, review,
+    });
+  }
+  const candidates = shortlist(listings, input, (j, reason) => record(j, "initial", reason));
   let recovered = 0;
   const assessed: string[] = [];
   // Repeat the hard filters after resolving links, including employer blocks in the description.
@@ -130,10 +140,11 @@ export async function scan(
         if (result) {
           ready.push(result.job);
           if (result.recovered) recovered++;
-        }
+        } else record(job, "retrieval", "description_unavailable");
       }
     }),
   );
+  for (const j of waiting) record(j, "retrieval", "time_limit");
   const fresh = ready.filter((job) => {
     const date = job.description.match(
       /\bPosting Start Date:\s*(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b/i,
@@ -146,9 +157,11 @@ export async function scan(
     );
     if (posted < Date.parse(job.postedAt))
       job.postedAt = new Date(posted).toISOString();
+    if (posted <= since) record(job, "description", "expired");
     return posted > since;
   });
-  const eligible = shortlist(fresh, { ...input, newsletter: [] });
+  const eligible = shortlist(fresh, { ...input, newsletter: [] },
+    (j, reason) => record(j, "description", reason));
   const retained = new Set(eligible.map((j) => j.externalId));
   const excluded = ready
     .filter((j) => !retained.has(j.externalId))
@@ -157,10 +170,11 @@ export async function scan(
   // A replay may include expired listings. Only live feed records can enter
   // the queue or replace previous results, even if a replay scores 100.
   const reviews = new Map<string, FitReview>();
-  const work = [
+  const comparisons = [
     ...replay.filter((j) => !retained.has(j.externalId)),
     ...eligible,
   ];
+  const work = comparisons.slice();
   const jobs: DiscoveredJob[] = [];
   let incomplete = waiting.length > 0;
   await Promise.all(
@@ -192,6 +206,11 @@ export async function scan(
     }),
   );
   if (incomplete || work.length) errors.push("Gemini comparison incomplete");
+  for (const job of comparisons) {
+    const review = reviews.get(job.externalId);
+    record(job, retained.has(job.externalId) ? "gemini" : "replay",
+      review?.reason ?? (work.includes(job) ? "time_limit" : "comparison_failed"), review);
+  }
   jobs.sort(
     (a, b) =>
       b.fitScore - a.fitScore ||
@@ -199,6 +218,7 @@ export async function scan(
         Number(a.fitReasons.includes("Preferred location")),
   );
   return {
+    decisions,
     jobs,
     assessed: [...assessed, ...excluded],
     stats: {

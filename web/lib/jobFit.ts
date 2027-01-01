@@ -166,7 +166,16 @@ const properties = {
   criticalTools: { type: "array", items: { type: "string" } },
   explanation: { type: "string" },
 };
-export type FitReview = { score: number | null; reason: string; note: string };
+export type FitReview = {
+  score: number | null;
+  reason: string;
+  note: string;
+  modelScore?: number | null;
+  explanation?: string;
+  evidence?: string;
+  gap?: string;
+  missing?: string;
+};
 export async function compareJobs(
   profile: CareerProfile,
   jobs: DiscoveredJob[],
@@ -235,6 +244,7 @@ Score technical fit 0–100. 90+ requires demonstrated direct experience in near
                       ),
                       description,
                       entryTitle: entryTitle(role),
+                      entryPhrase: entryPhrase(description),
                       relocationAllowed: allowsRelocation(description),
                       examples: splitToolExamples(description).examples,
                     })),
@@ -292,6 +302,7 @@ Score technical fit 0–100. 90+ requires demonstrated direct experience in near
         ? r.score
         : null;
     const titleEvidence = entryTitle(job.role);
+    const descriptionEvidence = entryPhrase(job.description);
     const degreeRoute =
       bachelorRoute(job.description, bank.education) && r.minimumYears === 0;
     const qualification = qualificationGap(job.description, bank);
@@ -308,6 +319,11 @@ Score technical fit 0–100. 90+ requires demonstrated direct experience in near
       : null;
     function record(reason: string) {
       reviews?.set(job.externalId, {
+        modelScore: score,
+        explanation: String(r.explanation ?? "").slice(0, 240),
+        evidence: String(r.evidence ?? "").slice(0, 280),
+        gap: String(r.gap ?? "").slice(0, 180),
+        missing: String(r.missingMandatory ?? "").slice(0, 280),
         score: [
           "required",
           "skills",
@@ -327,11 +343,12 @@ Score technical fit 0–100. 90+ requires demonstrated direct experience in near
               "Unverified entry quote: " +
                 String(r.evidence ?? "").slice(0, 75),
             qualification,
+            reason === "skills" && unsupported && "Required hands-on skill lacks supporting experience",
             missingTool && "No demonstrated experience with " + missingTool,
             r.missingMandatory,
             r.explanation,
             r.gap,
-          ].find((v) => typeof v === "string" && v.trim()) || "",
+          ].find((v): v is string => typeof v === "string" && !!v.trim())?.slice(0, 300) || "",
       });
     }
     const { listed, unsupported } = skillCheck(
@@ -352,7 +369,7 @@ Score technical fit 0–100. 90+ requires demonstrated direct experience in near
     else if (
       r.entryLevel !== true &&
       !(
-        titleEvidence &&
+        (titleEvidence || descriptionEvidence) &&
         r.entryLevel === false &&
         r.minimumYears === 0 &&
         !exceedsEntryRequirements(job.role, job.description)
@@ -389,6 +406,7 @@ Score technical fit 0–100. 90+ requires demonstrated direct experience in near
     if (reason) return [];
     const reasons: string[] = [];
     if (titleEvidence) reasons.push("Entry level confirmed by title");
+    else if (descriptionEvidence) reasons.push("Entry level · " + descriptionEvidence);
     else if (degreeRoute)
       reasons.push("Bachelor’s route · no minimum years required");
     if (conditionalClearance(job.description))
@@ -454,6 +472,12 @@ function entryTitle(role: string) {
   );
 }
 
+function entryPhrase(description: string) {
+  return description.match(
+    /\b(?:seeking|hiring|looking for|recruiting)\s+(?:a\s+)?(?:new|recent)\s+graduates?\b|\bearly[- ]career experience through (?:internships?|co-ops?|academic projects?)\b/i,
+  )?.[0] ?? "";
+}
+
 export function verifiedEntry(
   job: Pick<DiscoveredJob, "role" | "description">,
   quote: string,
@@ -463,7 +487,7 @@ export function verifiedEntry(
     exceedsEntryRequirements(job.role, job.description)
   )
     return false;
-  if (entryTitle(job.role)) return true;
+  if (entryTitle(job.role) || entryPhrase(job.description)) return true;
   const norm = (s: string) =>
     s
       .toLowerCase()
