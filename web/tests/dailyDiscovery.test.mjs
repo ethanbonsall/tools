@@ -965,6 +965,9 @@ test("responsibility stacks do not become prerequisite skills", async () => {
   assert.match(skills,/Python and SQL/);
   assert.doesNotMatch(skills,/Azure|Docker/);
   assert.match(toolRequirements("Must know Azure SQL. Requirements: Python."),/Azure SQL/);
+  const alternative = "Hands-on experience with Claude Code or another AI coding tool.";
+  assert.doesNotMatch(toolRequirements(alternative),/Claude Code/);
+  assert.match(toolRequirements(alternative + " Claude Code is mandatory."),/Claude Code/);
   assert.ok(inferredFoundations({projects:[],experiences:[{tools:["GitLab CI/CD"]}]}).some(f=>f.skill==="Git"));
   assert.equal(verifiedEntry(job(1,{role:"Software Developer",description:"Not seeking new graduates."}),""),false);
 });

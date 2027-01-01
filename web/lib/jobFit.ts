@@ -539,7 +539,12 @@ export function verifiedEntry(
 
 // Distinguish the team's current stack from mandatory prior skills.
 export function toolRequirements(description: string) {
-  const { requirements } = splitToolExamples(description);
+  // "X or another ... tool" requires the capability, not the named product.
+  // Only remove the local example, preserving independent requirements.
+  const requirements = splitToolExamples(description).requirements.replace(
+    /\b(?:experience (?:with|using)|knowledge of|proficiency (?:in|with)|familiarity with|using)\s+[\w.+#-]+(?:\s+[\w.+#-]+){0,3}\s+or\s+(?:another|an? (?:similar|equivalent|comparable)|any other)\s+(?:[\w-]+\s+){0,4}(?:tools?|platforms?|libraries|library|frameworks?|languages?|systems?|services?|providers?)\b/gi,
+    " ",
+  );
   const sections = requirements.split(/\b((?:minimum|basic) qualifications|requirements|what you.ll need|nice to have|preferred qualifications|preferred skills)\b\s*:?/gi);
   if (sections.length === 1) return requirements;
   return sections.map((part, i) => {
