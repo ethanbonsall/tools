@@ -1,4 +1,4 @@
-import { defaultModel, priorityOwner, priorityModel } from "./geminiPolicy.mjs";
+import { defaultModel } from "./geminiPolicy.mjs";
 import type { CareerProfile } from "./career";
 
 // Never return the key to a browser. Access is scoped to authenticated Supabase IDs.
@@ -53,8 +53,8 @@ export function resolveResumeAi(
   model: string;
   source: "user" | "server" | "none";
 } {
-  const standardModel = priorityOwner(owner) ? priorityModel : defaultModel();
-  if (!priorityOwner(owner) && userCreds?.api_key?.trim()) {
+  const standardModel = defaultModel();
+  if (userCreds?.api_key?.trim()) {
     return {
       apiKey: userCreds.api_key.trim(),
       mode: userCreds.mode === "profile" ? "profile" : "posting",

@@ -59,7 +59,6 @@ Deploy from `web/` (requires Node.js `>= 22.13.0`) over **HTTPS** with the follo
 | `GEMINI_MODEL` | Optional | Default model (e.g., `gemini-3.5-flash-lite`) |
 | `GEMINI_RESUME_MODE` | Optional | `posting` (public job text only) or `profile` (full tailoring) |
 | `GEMINI_ALLOWED_USER_IDS` | Optional | Comma-separated user UUIDs allowed to use server-managed Gemini |
-| `GEMINI_PRIORITY_USER_ID` | Optional | One existing allowlisted Auth UUID. Enables the priority model with a single same-key Lite retry on HTTP 429. Both can incur charges. Leave unset for default routing. |
 
 ### Required Supabase Auth settings
 

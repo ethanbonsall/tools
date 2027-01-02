@@ -1,4 +1,3 @@
-import {priorityModel,priorityOwner} from "@/lib/geminiPolicy.mjs";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { requireApiSession } from "@/lib/serverAuth";
 import {
@@ -84,7 +83,7 @@ async function buildStatus(owner: string, jwt: string): Promise<IntegrationStatu
             source: "server",
             mode: srvGeminiMode,
             hint: null,
-            model: priorityOwner(owner)?priorityModel:process.env.GEMINI_MODEL || null,
+            model: process.env.GEMINI_MODEL || null,
           }
         : {
             configured: false,

@@ -1,4 +1,4 @@
-import {liteModel,retiredFlash,geminiRequest,priorityOwner} from "./geminiPolicy.mjs";
+import {liteModel,retiredFlash,geminiRequest} from "./geminiPolicy.mjs";
 import { normalizeProfile } from "@/lib/career";
 import {
   buildCoverLetterPrompt,
@@ -137,12 +137,12 @@ export async function generateCoverLetter(
   // of three attempts without treating the alias as an independent model.
   const backup = liteModel;
   const primary = ai.model === retiredFlash ? backup : ai.model;
-  const models = priorityOwner(user.id) || primary === backup ? [primary] : [primary, backup];
+  const models = primary === backup ? [primary] : [primary, backup];
   const callGemini = async (text: string) => {
     let lastStatus = 0;
     for (let i = 0; i < models.length; i++) {
       const model = models[i];
-      const maxTries = priorityOwner(user.id) ? 1 : models.length === 1 ? 3 : i === 0 ? 2 : 1;
+      const maxTries = models.length === 1 ? 3 : i === 0 ? 2 : 1;
       for (let t = 0; t < maxTries; t++) {
         const remaining = deadline - Date.now();
         if (remaining <= 500) break;
