@@ -146,17 +146,19 @@ export function ExperienceBankPanel({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setSection(id)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-medium transition-colors ${
                   active
-                    ? "bg-mint text-paper shadow-sm"
+                    ? "bg-mint text-[var(--accent-fg)]"
                     : "border border-line bg-paper/50 text-muted hover:border-mint/40 hover:text-ink"
                 }`}
               >
                 <span>{label}</span>
                 {typeof count === "number" && count > 0 && (
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums leading-none ${
-                      active ? "bg-paper/20 text-paper" : "bg-surface text-muted"
+                    className={`rounded-[var(--radius-xs)] px-1.5 py-0.5 text-[10px] tabular-nums leading-none ${
+                      active
+                        ? "bg-black/15 text-[var(--accent-fg)]"
+                        : "bg-surface text-muted"
                     }`}
                   >
                     {count}

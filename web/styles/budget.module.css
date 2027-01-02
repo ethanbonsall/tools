@@ -118,7 +118,7 @@
 .track {
   display: flex;
   height: 7px;
-  border-radius: 20px;
+  border-radius: var(--radius-xs, 4px);
   background: hsl(var(--ink) / 0.08);
   overflow: hidden;
 }

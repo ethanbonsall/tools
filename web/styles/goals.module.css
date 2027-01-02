@@ -336,8 +336,9 @@
   inset: 0;
   z-index: -1;
   border-radius: inherit;
+  border: 1px solid var(--border);
   background: hsl(var(--surface));
-  box-shadow: 0 1px 4px #0002;
+  box-shadow: none;
 }
 .switcher button[aria-pressed="true"] {
   color: hsl(var(--ink));
@@ -404,7 +405,7 @@
   height: 16px;
   border-radius: 50%;
   background: currentColor;
-  box-shadow: 0 1px 4px #0002;
+  box-shadow: none;
 }
 .tracker[data-done="true"] .slider {
   color: var(--green);
@@ -531,7 +532,7 @@
   z-index: 5;
 }
 .slot[data-dragging="true"] .card {
-  box-shadow: 0 12px 32px #0003;
+  box-shadow: var(--shadow-overlay, 0 16px 40px rgba(0, 0, 0, 0.34));
 }
 .goalName {
   display: flex;

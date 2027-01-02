@@ -14,20 +14,18 @@ export default function PrivacyPage() {
           content="How Homebase collects, stores, protects, and deletes your personal data."
         />
       </Head>
-      <header className="mx-auto flex w-full max-w-3xl items-center justify-between px-6 py-5">
+      <header className="mx-auto flex w-full max-w-3xl items-center justify-between border-b border-line px-6 py-4">
         <Link href="/" className="font-display text-sm font-semibold text-ink">
           <Brand />
         </Link>
-        <Link href="/login" className="text-sm text-mint hover:underline">
+        <Link href="/login" className="hb-ghost">
           Log in
         </Link>
       </header>
-      <main className="mx-auto max-w-3xl space-y-8 px-6 pb-20 pt-4 text-sm leading-relaxed text-ink/90">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-mint">
-            Legal · Draft
-          </p>
-          <h1 className="mt-2 font-display text-3xl font-bold text-ink">
+      <main className="mx-auto max-w-3xl space-y-8 px-6 pb-20 pt-8 text-sm leading-relaxed text-ink/90">
+        <div className="border-b border-line pb-5">
+          <p className="hb-badge">Legal · Draft</p>
+          <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight text-ink">
             Privacy Policy
           </h1>
           <p className="mt-2 text-xs text-muted">

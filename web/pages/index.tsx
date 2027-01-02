@@ -42,7 +42,7 @@ export default function HomePage() {
         </Link>
         <div className="hb-landscape" aria-hidden="true" />
       </main>
-      <footer className="mt-3 flex items-center justify-center gap-4 text-xs text-muted">
+      <footer className="mt-3 flex items-center justify-center gap-4 border-t border-line pt-3 text-xs text-muted">
         <Link href="/privacy" className="hover:text-ink hover:underline">
           Privacy
         </Link>

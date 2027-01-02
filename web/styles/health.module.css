@@ -558,10 +558,10 @@ button.row:hover {
   left: 0;
   right: 0;
   z-index: 40;
-  border: 1px solid hsl(var(--ink) / 0.22);
-  border-radius: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel, 10px);
   background: hsl(var(--surface));
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--shadow-overlay, 0 16px 40px rgba(0, 0, 0, 0.34));
   overflow: hidden;
   display: flex;
   flex-direction: column;

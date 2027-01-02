@@ -136,15 +136,15 @@ export default function CalendarPanel({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-full border border-line p-0.5 text-sm">
+          <div className="flex rounded-[var(--radius-control)] border border-line p-0.5 text-sm">
             {(["week", "month"] as const).map((v) => (
               <button
                 key={v}
                 type="button"
                 onClick={() => onViewChange(v)}
-                className={`rounded-full px-3 py-1.5 capitalize ${
+                className={`rounded-[var(--radius-sm)] px-3 py-1.5 capitalize transition-colors ${
                   calView === v
-                    ? "bg-ink text-paper"
+                    ? "bg-mint text-[var(--accent-fg)]"
                     : "text-muted hover:text-ink"
                 }`}
               >
@@ -156,7 +156,7 @@ export default function CalendarPanel({
             <button
               type="button"
               onClick={() => onShift(-1)}
-              className="rounded-full border border-line p-2 text-muted hover:text-ink"
+              className="rounded-[var(--radius-control)] border border-line p-2 text-muted transition-colors hover:bg-ink/5 hover:text-ink"
               aria-label="Previous"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -167,7 +167,7 @@ export default function CalendarPanel({
             <button
               type="button"
               onClick={() => onShift(1)}
-              className="rounded-full border border-line p-2 text-muted hover:text-ink"
+              className="rounded-[var(--radius-control)] border border-line p-2 text-muted transition-colors hover:bg-ink/5 hover:text-ink"
               aria-label="Next"
             >
               <ChevronRight className="h-4 w-4" />

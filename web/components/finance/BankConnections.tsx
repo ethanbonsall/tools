@@ -174,14 +174,10 @@ export default function BankConnections({
             <Landmark size={17} />
             Plaid Bank Connections
             {data?.mode === "sandbox" && (
-              <span className="rounded-full border border-line px-2 py-0.5 text-[11px] font-medium text-muted">
-                Sandbox
-              </span>
+              <span className="hb-badge">Sandbox</span>
             )}
             {data?.source === "user" && (
-              <span className="rounded-full border border-line px-2 py-0.5 text-[11px] font-medium text-muted">
-                Your Plaid key
-              </span>
+              <span className="hb-badge">Your Plaid key</span>
             )}
           </h2>
           {data?.mode === "disabled" && (
@@ -228,31 +224,31 @@ export default function BankConnections({
           aria-label="Loading banks"
         />
       ) : snapshot.isError ? (
-        <p role="alert" className="text-xs text-red-400">
+        <p role="alert" className="hb-alert" data-status="danger">
           Couldn’t refresh linked accounts. Try refreshing again.
         </p>
       ) : data?.mode === "disabled" ? null : data && data.banks.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-xs text-muted">
+        <div className="rounded-[var(--radius-panel)] border border-dashed border-line px-4 py-6 text-center text-xs text-muted">
           No institutions connected yet. Click Connect bank to link checking,
           savings, or credit accounts via Plaid.
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="divide-y divide-line border-t border-line">
           {data?.banks.map((bank) => (
             <article
               key={bank.id}
-              className="rounded-xl border border-line bg-paper/55 p-4"
+              className="py-3 first:pt-3 last:pb-0"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <h3 className="font-semibold">{bank.name}</h3>
                   {bank.status === "preparing" && (
-                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-300">
+                    <span className="hb-badge" data-status="warning">
                       Syncing history
                     </span>
                   )}
                   {bank.status === "offline" && (
-                    <span className="flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] text-red-300">
+                    <span className="hb-badge" data-status="danger">
                       <AlertCircle size={12} /> Offline
                     </span>
                   )}

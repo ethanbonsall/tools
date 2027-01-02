@@ -133,7 +133,7 @@ function CashflowChart({
       {hovered && (
         <div className={s.chartTooltip}>
           <span className="font-medium text-ink">{hovered.label}</span>
-          <span className="text-emerald-400">
+          <span className="text-[var(--status-success)]">
             +{formatMoney(hovered.income)}
           </span>
           <span className="text-ink/90">{formatMoney(-hovered.spending)}</span>
@@ -1010,7 +1010,7 @@ export default function FinancesPage() {
                     <h2 className={s.panelTitle}>Income vs. spending</h2>
                     <div className="mt-1 flex items-center gap-4 text-xs text-muted">
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                        <span className="h-2 w-2 rounded-full bg-[var(--status-success)]" />
                         Income ({formatMoney(cashflow.totalIncome)})
                       </span>
                       <span className="inline-flex items-center gap-1.5">
@@ -1236,7 +1236,7 @@ export default function FinancesPage() {
                         <div className="flex shrink-0 items-center gap-3">
                           <span
                             className={`font-semibold tabular-nums ${
-                              ev.is_income ? "text-emerald-400" : "text-ink"
+                              ev.is_income ? "text-[var(--status-success)]" : "text-ink"
                             }`}
                           >
                             {ev.is_income ? "+" : "-"}
@@ -1246,7 +1246,7 @@ export default function FinancesPage() {
                             <button
                               type="button"
                               aria-label={`Skip ${ev.name} on ${ev.date}`}
-                              className="text-muted transition hover:text-red-400"
+                              className="text-muted transition hover:text-[var(--status-danger)]"
                               onClick={() => void skipOccurrence(ev)}
                             >
                               <Trash2 size={14} />
@@ -1290,7 +1290,7 @@ export default function FinancesPage() {
                           <button
                             type="button"
                             aria-label={`Delete ${r.name}`}
-                            className="text-muted hover:text-red-400"
+                            className="text-muted hover:text-[var(--status-danger)]"
                             onClick={() => void deleteRule(r.id)}
                           >
                             <Trash2 size={13} />
@@ -1373,8 +1373,8 @@ export default function FinancesPage() {
                       <div key={item.id} className={s.ledgerRow}>
                         <div className="flex min-w-0 flex-1 items-center gap-3">
                           <span
-                            className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border border-line ${
-                              item.isIncome ? "text-emerald-400" : "text-ink/80"
+                            className={`grid h-7 w-7 shrink-0 place-items-center rounded-[var(--radius-sm)] border border-line ${
+                              item.isIncome ? "text-[var(--status-success)]" : "text-ink/80"
                             }`}
                           >
                             {item.isIncome ? (
@@ -1404,7 +1404,7 @@ export default function FinancesPage() {
                         <div className="flex shrink-0 items-center gap-2">
                           <span
                             className={`font-semibold tabular-nums ${
-                              item.isIncome ? "text-emerald-400" : "text-ink"
+                              item.isIncome ? "text-[var(--status-success)]" : "text-ink"
                             }`}
                           >
                             {item.isIncome ? "+" : "-"}
@@ -1434,7 +1434,7 @@ export default function FinancesPage() {
                             <button
                               type="button"
                               aria-label={`Delete ${item.name}`}
-                              className="text-muted transition hover:text-red-400"
+                              className="text-muted transition hover:text-[var(--status-danger)]"
                               onClick={() => void deleteAppleTx(item.dbId!)}
                             >
                               <Trash2 size={14} />
@@ -1512,9 +1512,7 @@ export default function FinancesPage() {
                   <h2 className="flex items-center gap-2 text-base font-semibold">
                     <CreditCard size={17} />
                     Apple Card
-                    <span className="rounded-full border border-line px-2 py-0.5 text-[11px] font-medium text-muted">
-                      Optional
-                    </span>
+                    <span className="hb-badge">Optional</span>
                   </h2>
                   <p className="mt-0.5 text-xs text-muted">
                     Only needed if you use Apple Card—skip this if you track

@@ -440,27 +440,21 @@ export default function ProfilePage() {
           </div>
 
           <div
-            className="rounded-xl border p-4"
+            className="rounded-[var(--radius-panel)] border p-4"
             style={{
               background: appearance.background,
               borderColor: appearance.accent,
               color: appearance.text,
             }}
           >
-            <div className="text-xs opacity-60">Preview</div>
-            <div
-              className="mt-3 rounded-lg border p-3"
-              style={{
-                background: appearance.boxes,
-                borderColor: appearance.accent + "66",
-              }}
-            >
-              <div className="font-display text-lg font-semibold">Homebase</div>
-              <div
-                className="mt-3 h-1.5 w-2/3 rounded-full"
-                style={{ background: appearance.accent }}
-              />
+            <div className="flex items-center justify-between">
+              <span className="text-xs opacity-65">Preview</span>
+              <span className="font-display text-sm font-semibold">Homebase</span>
             </div>
+            <div
+              className="mt-3 h-1.5 w-2/3 rounded-[var(--radius-xs)]"
+              style={{ background: appearance.accent }}
+            />
           </div>
 
           <button

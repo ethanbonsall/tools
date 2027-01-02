@@ -1,38 +1,19 @@
-.page {
-  --accent-color: hsl(var(--ink));
-}
-
 .page :global(:focus-visible) {
-  outline: 2px solid hsl(var(--ink));
+  outline: 2px solid var(--accent-color);
   outline-offset: 2px;
 }
 
 .page :global(.hb-form :is(input, textarea, select):focus),
 .page :global(input:focus),
 .page :global(select:focus) {
-  border-color: hsl(var(--ink));
+  border-color: var(--accent-color);
   outline: none;
 }
 
-.page :global(input[type="date"]) {
-  color-scheme: dark;
-}
-
-.page :global(.hb-primary) {
-  background: hsl(var(--ink));
-  color: hsl(var(--paper));
-  box-shadow: none;
-}
-
-.page :global(.hb-primary:enabled:hover) {
-  background: hsl(var(--ink));
-  opacity: 0.88;
-}
-
 .page :global(.hb-choice [aria-pressed="true"]) {
-  background: hsl(var(--ink));
-  border-color: hsl(var(--ink));
-  color: hsl(var(--paper));
+  background: hsl(var(--mint) / 0.14);
+  border-color: hsl(var(--mint) / 0.42);
+  color: var(--accent-color);
 }
 
 .header {
@@ -60,15 +41,15 @@
   align-items: center;
   gap: 4px;
   padding: 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-control, 8px);
   border: 1px solid var(--border);
   background: hsl(var(--surface) / 0.85);
 }
 
 .tabBtn {
   position: relative;
-  padding: 7px 15px;
-  border-radius: 999px;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm, 6px);
   font-size: 13px;
   font-weight: 560;
   color: var(--quiet);
@@ -84,14 +65,14 @@
 }
 
 .tabBtn[data-active="true"] {
-  color: hsl(var(--paper));
+  color: var(--accent-fg, #fff);
 }
 
 .tabPill {
   position: absolute;
   inset: 0;
-  border-radius: 999px;
-  background: hsl(var(--ink));
+  border-radius: var(--radius-sm, 6px);
+  background: var(--accent-color);
   z-index: -1;
 }
 
@@ -163,14 +144,14 @@
   display: inline-flex;
   gap: 4px;
   padding: 3px;
-  border-radius: 999px;
+  border-radius: var(--radius-control, 8px);
   border: 1px solid var(--border);
   background: hsl(var(--paper) / 0.6);
 }
 
 .rangeBtn {
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm, 6px);
   font-size: 11.5px;
   font-weight: 560;
   color: var(--quiet);
@@ -178,8 +159,8 @@
 }
 
 .rangeBtn[data-active="true"] {
-  background: hsl(var(--ink));
-  color: hsl(var(--paper));
+  background: hsl(var(--mint) / 0.16);
+  color: var(--accent-color);
 }
 
 .chartStage {
@@ -227,10 +208,10 @@
 .accBadge {
   font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  padding: 2px 8px;
-  border-radius: 999px;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm, 6px);
   border: 1px solid var(--border);
   color: var(--quiet);
 }
@@ -302,8 +283,8 @@
 }
 
 .filterPill {
-  padding: 5px 12px;
-  border-radius: 999px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm, 6px);
   font-size: 12px;
   font-weight: 560;
   border: 1px solid var(--border);
@@ -312,9 +293,9 @@
 }
 
 .filterPill[data-active="true"] {
-  background: hsl(var(--ink));
-  border-color: hsl(var(--ink));
-  color: hsl(var(--paper));
+  background: hsl(var(--mint) / 0.14);
+  border-color: hsl(var(--mint) / 0.42);
+  color: var(--accent-color);
 }
 
 .ledgerList {
@@ -337,15 +318,15 @@
 
 .sourceChip {
   font-size: 11px;
-  padding: 1px 7px;
-  border-radius: 999px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm, 6px);
   border: 1px solid var(--border);
   color: var(--quiet);
 }
 
 .dropZone {
-  border: 1.5px dashed hsl(var(--ink) / 0.24);
-  border-radius: 14px;
+  border: 1px dashed hsl(var(--ink) / 0.22);
+  border-radius: var(--radius-card, 12px);
   padding: 20px;
   text-align: center;
   cursor: pointer;
@@ -354,8 +335,8 @@
 
 .dropZone:hover,
 .dropZone[data-drag="true"] {
-  border-color: hsl(var(--ink));
-  background: hsl(var(--ink) / 0.04);
+  border-color: var(--accent-color);
+  background: hsl(var(--mint) / 0.05);
 }
 
 @media (max-width: 1120px) {
