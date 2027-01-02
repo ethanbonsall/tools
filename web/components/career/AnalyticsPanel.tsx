@@ -78,6 +78,7 @@ export function AnalyticsPanel({
                   tickLine={false}
                 />
                 <Tooltip
+                  cursor={{ fill: "hsl(var(--ink) / 0.065)" }}
                   contentStyle={{
                     background: "hsl(var(--surface))",
                     border: "1px solid var(--border)",

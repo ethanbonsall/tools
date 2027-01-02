@@ -675,10 +675,25 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
       [{ fn: null }],
     );
     await db.exec(`insert into public.todos(id,user_id,priority,task_date,title) overriding system value values (100,'${first}',1,'2026-01-02','bye'), (101,'${second}',1,'2026-01-02','keep')`);
+    await db.exec(`insert into public.plaid_connections values(gen_random_uuid(),'${first}','sandbox',repeat('x',64),now())`);
+    await assert.rejects(rows(`delete from auth.users where id='${first}'`), /Bank cleanup pending/);
+    await db.exec(`delete from public.plaid_connections where user_id='${first}';
+      insert into storage.objects(bucket_id,name) values ('career-documents','${first}/nested/test.pdf')`);
+    await assert.rejects(rows(`delete from auth.users where id='${first}'`), /File cleanup pending/);
+    await db.exec(`delete from storage.objects where name='${first}/nested/test.pdf';
+      alter table public.expenses add column id bigint;
+      insert into public.expenses values ('${first}',1),('${second}',2);
+      set role authenticated;set request.jwt.claim.sub='${first}'`);
+    await assert.rejects(rows('select public.delete_my_account()'),{code:'42883'});
+    await assert.rejects(rows(`select public.account_cleanup_files('${second}')`),{code:'42501'});
+    assert.deepEqual(await rows("select public.export_restricted_records('expenses',0) as r"),[{r:[{user_id:first,id:1}]}]);
+    await assert.rejects(rows("select public.export_restricted_records('user_credentials',0)"));
+    await db.exec("reset role");
     // Admin deletion of User A cascades only User A's rows; User B stays intact.
     await db.exec(`delete from auth.users where id = '${first}'`);
     assert.deepEqual(await rows(`select id from auth.users where id='${first}'`), []);
     assert.deepEqual(await rows(`select id from auth.users where id='${second}'`), [{ id: second }]);
+    assert.deepEqual(await rows(`select id from expenses order by id`), [{id:2}]);
     assert.deepEqual(await rows(`select title from public.todos where user_id='${first}'`), []);
     assert.ok((await rows(`select title from public.todos where user_id='${second}'`)).length >= 1);
   });

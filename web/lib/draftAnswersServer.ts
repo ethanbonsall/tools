@@ -1,3 +1,4 @@
+import {geminiRequest} from "@/lib/geminiPolicy.mjs";
 import { normalizeProfile, type QaItem } from "@/lib/career";
 import { buildAnswerPrompt, validateAiAnswers } from "@/lib/answerQuestions";
 import {
@@ -39,8 +40,7 @@ export async function draftAnswers(
       return { answers: [], aiUsed: false };
     }
 
-    const aiResp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ai.model)}:generateContent`,
+    const aiResp = await geminiRequest(user.id, ai.model, fetch)(
       {
         method: "POST",
         headers: {

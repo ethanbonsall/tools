@@ -13,7 +13,7 @@ export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse,
 ) {
-  const user = await requireApiSession(req, res);
+  const user = await requireApiSession(req, res, "plaid");
   if (!user) return;
   const { action, owner, id, publicToken } = req.body ?? {};
   const expires = Number(req.cookies["__Host-hb-window"]);

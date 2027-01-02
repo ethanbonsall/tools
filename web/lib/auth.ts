@@ -23,7 +23,7 @@ export function useRequireAuth() {
 export async function authenticate(payload: object) {
   try {
     const response = await request(payload);
-    if (!response.ok) return { error: true };
+    if (!response.ok) return { error: true, status: response.status };
     const data = await response.json();
     if (data.user) window.dispatchEvent(new Event("hb-login"));
     return { confirmation: data.confirmation };

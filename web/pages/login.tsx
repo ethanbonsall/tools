@@ -1,3 +1,4 @@
+import { useTurnstile } from "@/components/homebase/Turnstile";
 import { Brand } from "@/components/homebase/Brand";
 import Head from "next/head";
 import Link from "next/link";
@@ -16,6 +17,7 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const challenge = useTurnstile(mode === "reset" ? "recover" : "login");
 
   useEffect(() => {
     if (!authLoading && user) router.replace("/app");
@@ -23,17 +25,17 @@ export default function LoginPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (saving || !challenge.token) return;
     setSaving(true);
     setError(null);
     setNotice(null);
 
     if (mode === "reset") {
       try {
-        const res = await request({ action: "recover", email: identifier.trim() });
-        setSaving(false);
+        const res = await request({ action: "recover", "cf-turnstile-response": challenge.token, email: identifier.trim() });
         if (!res.ok) {
           setError(
-            res.status === 429
+            res.status === 403 ? "Security check failed. Please try again." : res.status === 429
               ? "Too many reset requests. Wait a moment and try again."
               : "Could not send a reset email. Check your email address and try again.",
           );
@@ -41,16 +43,19 @@ export default function LoginPage() {
         }
         setNotice("If an account exists for that email, a reset link is on the way.");
       } catch {
-        setSaving(false);
         setError("Could not send a reset email. Please try again.");
+      } finally {
+        challenge.reset();
+        setSaving(false);
       }
       return;
     }
 
-    const { error: err } = await authenticate({ action: "login", email: identifier.trim(), password });
+    const { error: err, status } = await authenticate({ action: "login", "cf-turnstile-response": challenge.token, email: identifier.trim(), password });
+    challenge.reset();
     setSaving(false);
     if (err) {
-      setError("Unable to sign in. Check your email and password and try again.");
+      setError(status === 403 ? "Security check failed. Please try again." : "Unable to sign in. Check your email and password and try again.");
       return;
     }
   }
@@ -98,6 +103,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => {
+                    challenge.reset();
                     setMode("reset");
                     setError(null);
                     setNotice(null);
@@ -127,9 +133,10 @@ export default function LoginPage() {
               {notice}
             </p>
           ) : null}
+          {challenge.widget}
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || !challenge.token}
             className="w-full rounded-full bg-ink py-3 text-sm font-semibold text-paper transition hover:bg-ink/90 disabled:opacity-60"
           >
             {saving
@@ -145,6 +152,7 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => {
+                  challenge.reset();
                   setMode("login");
                   setError(null);
                   setNotice(null);

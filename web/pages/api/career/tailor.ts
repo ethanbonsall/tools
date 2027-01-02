@@ -1,3 +1,4 @@
+import {geminiRequest} from "@/lib/geminiPolicy.mjs";
 import {
   prioritiesFor,
   publicJobPrompt,
@@ -23,7 +24,7 @@ export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse,
 ) {
-  const user = await requireApiSession(req, res);
+  const user = await requireApiSession(req, res, "resumeGenerate");
   if (!user) return;
 
   const userCreds = await getUserCredential<GeminiUserCreds>(
@@ -79,8 +80,7 @@ export default async function handler(
     if (prompt.length > 45000)
       return res.json({ snapshot: baseline, aiUsed: false });
     const model = ai.model;
-    const aiResp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    const aiResp = await geminiRequest(user.id, model, fetch)(
       {
         method: "POST",
         headers: {

@@ -59,6 +59,7 @@ Deploy from `web/` (requires Node.js `>= 22.13.0`) over **HTTPS** with the follo
 | `GEMINI_MODEL` | Optional | Default model (e.g., `gemini-3.5-flash-lite`) |
 | `GEMINI_RESUME_MODE` | Optional | `posting` (public job text only) or `profile` (full tailoring) |
 | `GEMINI_ALLOWED_USER_IDS` | Optional | Comma-separated user UUIDs allowed to use server-managed Gemini |
+| `GEMINI_PRIORITY_USER_ID` | Optional | One existing allowlisted Auth UUID. Enables the priority model with a single same-key Lite retry on HTTP 429. Both can incur charges. Leave unset for default routing. |
 
 ### Required Supabase Auth settings
 
@@ -110,3 +111,11 @@ Deploy from `web/` (requires Node.js `>= 22.13.0`) over **HTTPS** with the follo
 ## License & legal
 
 Private repository (`"private": true` in `web/package.json`). No `LICENSE`, privacy policy, terms of service, or self-service account-deletion workflow is currently published.
+
+### API rate limits
+
+Set both server-only variables `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in each deployment environment. Redeploy after changes. Without both settings present (both unset), counters are local to each process. A partial configuration is treated as an outage. Keep preview and production secrets separate.
+
+`web/lib/rateLimit.mjs` defines per-minute client and subject limits. Client addresses come from the Vercel-managed header on Vercel and the socket elsewhere. The server checks signed-in IDs after identity verification. Login requests also use normalized email. Redis receives only scoped, keyed digests. Requests over quota return 429 with Retry-After. A Redis error or timeout returns 503 for sensitive or expensive operations. Data, food, session checks and logout use bounded local counters during outages. Health checks are exempt. Direct Supabase calls and Edge Functions require independent controls. These limits count Homebase requests, not AI tokens or charges.
+
+Extension budgets per verified user per minute are independent. Routine autofill and saved answers allow 120 requests, AI answer batches 40, résumé retrieval or local PDF rendering 60, AI résumé tailoring 15, cover letters 15 and marking applied 60. Draft requests count toward routine traffic and only consume the AI budget when answers are missing. Manual discovery stays at two.

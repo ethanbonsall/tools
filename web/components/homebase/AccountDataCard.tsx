@@ -54,8 +54,8 @@ export function AccountDataCard() {
         headers: { "Content-Type": "application/json", "x-homebase": "1" },
         body: JSON.stringify({ password, confirm: "DELETE" }),
       });
-      const body = (await resp.json().catch(() => ({}))) as { error?: string };
-      if (!resp.ok) {
+      const body = (await resp.json().catch(() => ({}))) as { error?: string; deleted?: boolean };
+      if (!resp.ok || body?.deleted !== true) {
         setDeleteError(body.error || "Could not delete account.");
         setDeleting(false);
         return;
@@ -123,7 +123,8 @@ export function AccountDataCard() {
             <p className="text-xs leading-relaxed text-muted">
               This permanently removes your login, tasks, calendar, finances,
               health logs, goals, ideas, career records, uploaded transcripts,
-              and saved API keys. This cannot be undone.
+              and saved API keys. This cannot be undone. Bank links and files
+              may be removed before deletion finishes. If interrupted, retry here.
             </p>
             <label className="block space-y-1 text-xs">
               <span className="font-medium uppercase tracking-wider text-muted">

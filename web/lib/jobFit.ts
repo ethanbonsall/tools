@@ -1,3 +1,4 @@
+import {geminiRequest,defaultModel} from "./geminiPolicy.mjs";
 import {
   targetTitle,
   requiredText,
@@ -215,10 +216,7 @@ Set practicalRequirementMissing=true when required hands-on experience is suppor
 Eligibility comes first. If no supported path meets a mandatory qualification, return eligible=false, score=0 and missingMandatory quoting that requirement. Do not bury an unmet requirement in gap. A related internship does not establish doctoral equivalence. criticalTools: exact names of specific mandatory hands-on technologies, copied verbatim from the posting. Exclude examples, alternatives, trainable and preferred tools. Use [] when none. For jobs with relocation as an option, do not reject or deduct points for current location. Flag relocation for confirmation instead. Unknown willingness to work onsite is not a skills gap. Never mistake a preferred number of years for a minimum.
 explanation: in 100 characters or fewer state the main concrete reason for the score, emphasizing missing evidence. No personal identifiers.
 Score technical fit 0–100. 90+ requires demonstrated direct experience in nearly all core tasks, 70 means credible transferable experience covering most responsibilities, below 70 for significant gaps. Never boost by location, pay or prestige. Use empty strings for unsupported evidence.`;
-  const response = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/" +
-      encodeURIComponent(process.env.GEMINI_MODEL || "gemini-3.5-flash-lite") +
-      ":generateContent",
+  const response = await geminiRequest(profile.user_id, defaultModel())(
     {
       method: "POST",
       redirect: "error",

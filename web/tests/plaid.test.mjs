@@ -128,8 +128,9 @@ test("Link exchange, encrypted storage, duplicate cleanup, delayed transactions,
               ],
             });
       case "/item/remove":
+        if(issue==="fail") return Response.json({error_code:"INVALID_ACCESS_TOKEN"},{status:400});
         removed.push(body.access_token);
-        return Response.json({});
+        return Response.json({request_id:"test"});
       default:
         throw Error("unexpected request");
     }
@@ -165,7 +166,12 @@ test("Link exchange, encrypted storage, duplicate cleanup, delayed transactions,
   assert.equal((await service.snapshot()).banks[0].status, "login");
   await service.finish((await service.start(row.id)).cookie, "");
   assert.equal(serial, 2);
-  await service.disconnect(row.id);
+  issue="fail";
+  await assert.rejects(service.disconnectAll(),/INVALID_ACCESS_TOKEN/);
+  assert.ok(row);
+  issue=undefined;
+  await service.disconnectAll();
+  await service.disconnectAll();
   assert.equal(row, undefined);
   assert.deepEqual(removed, ["sensitive-2", "sensitive-1"]);
 });

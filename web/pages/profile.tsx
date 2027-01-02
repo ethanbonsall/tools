@@ -1,3 +1,4 @@
+import { useTurnstile } from "@/components/homebase/Turnstile";
 import {
   SectionControls,
   StyleControls,
@@ -40,6 +41,7 @@ export default function ProfilePage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [changingPassword, setChangingPassword] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
+  const challenge = useTurnstile("recover");
   const [suggestionText, setSuggestionText] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const isAdmin = userId === ADMIN_USER_ID;
@@ -144,9 +146,10 @@ export default function ProfilePage() {
   }
 
   async function sendPasswordReset() {
+    if (!challenge.token || sendingReset) return;
     setSendingReset(true);
     try {
-      const res = await request({ action: "recover", email: user?.email });
+      const res = await request({ action: "recover", "cf-turnstile-response": challenge.token, email: user?.email });
       if (!res.ok) {
         toast.error(
           res.status === 429
@@ -159,6 +162,7 @@ export default function ProfilePage() {
     } catch {
       toast.error("Could not send password reset email.");
     } finally {
+      challenge.reset();
       setSendingReset(false);
     }
   }
@@ -247,7 +251,7 @@ export default function ProfilePage() {
             {user?.email && (
               <button
                 type="button"
-                disabled={sendingReset}
+                disabled={sendingReset || !challenge.token}
                 onClick={sendPasswordReset}
                 className="text-xs text-muted hover:text-ink hover:underline disabled:opacity-50"
               >
@@ -255,6 +259,7 @@ export default function ProfilePage() {
               </button>
             )}
           </div>
+          {user?.email && challenge.widget}
           <div>
             <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
               Current password

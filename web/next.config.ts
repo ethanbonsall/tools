@@ -18,12 +18,12 @@ const nextConfig: NextConfig = {
     // Roll out full CSP in Report-Only mode first to verify no breakage.
     const reportOnlyCsp = [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' https://cdn.plaid.com https://va.vercel-scripts.com",
+      "script-src 'self' https://challenges.cloudflare.com 'unsafe-inline' https://cdn.plaid.com https://va.vercel-scripts.com",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
       "font-src 'self' data:",
       "connect-src 'self' https://*.supabase.co https://cdn.plaid.com https://*.plaid.com https://vitals.vercel-insights.com https://va.vercel-scripts.com",
-      "frame-src https://cdn.plaid.com https://*.plaid.com",
+      "frame-src https://challenges.cloudflare.com https://cdn.plaid.com https://*.plaid.com",
       "form-action 'self'",
       "base-uri 'self'",
       "object-src 'none'",

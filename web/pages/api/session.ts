@@ -1,3 +1,5 @@
+import { verifyChallenge } from "../../lib/turnstile.mjs";
+import { allowRequest } from "../../lib/rateLimit.mjs";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { serialize } from "cookie";
 
@@ -60,6 +62,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     action, email, password, username, code,
     currentPassword, newPassword, accessToken, refreshToken, expiresIn, tokenHash,
   } = req.body ?? {};
+  const group = ["login", "signup", "verify"].includes(action) ? "auth"
+    : ["recover", "reset_password"].includes(action) ? "recovery"
+    : action === "change_password" ? "password"
+    : action === "data" ? "data" : "session";
+  if (action === "logout") cookies(res);
+  if (!(await allowRequest(req, res, action === "logout" ? "logout" : group))) return;
+  if ((group === "auth" || (action === "recover" && email)) &&
+      typeof email === "string" && email.length <= 320 &&
+      !(await allowRequest(req, res, group, email.trim().toLowerCase()))) return;
+  if (!(await verifyChallenge(action, req.body?.["cf-turnstile-response"], origin))) {
+    return res.status(403).json({ error: "Security check failed. Please try again." });
+  }
   let token = req.cookies[access];
   const rotation = req.cookies[refresh];
   const expired = () => {
@@ -94,6 +108,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.json({ sent: true });
     }
     if (action === "reset_password") {
+      const proof = tokenHash || accessToken;
+      if (typeof proof === "string" && proof && !(await allowRequest(req, res, group, proof))) return;
       if (typeof password !== "string" || password.length < 10 || password.length > 1024) {
         return res.status(400).json({ error: "Choose a password with at least 10 characters." });
       }
@@ -133,7 +149,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         },
       });
     }
-    if (action === "logout") cookies(res);
     if (!rotation) return expired();
     const remaining = Math.min(lifetime, Number(req.cookies[windowCookie] ?? 0) - Math.floor(Date.now()/1000));
     const ended = !Number.isSafeInteger(remaining) || remaining <= 0;
@@ -157,6 +172,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (ended) return expired();
       return res.status(result.ok ? 204 : 503).end();
     }
+    if (!(await allowRequest(req, res, group, user.id))) return;
     if (action === "session") return res.json({ user: { id: user.id, email: user.email,
       username: typeof user.user_metadata?.username === "string" ? user.user_metadata.username : null } });
     if (action === "recover") {

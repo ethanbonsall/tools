@@ -1,3 +1,4 @@
+import { defaultModel, priorityOwner, priorityModel } from "./geminiPolicy.mjs";
 import type { CareerProfile } from "./career";
 
 // Never return the key to a browser. Access is scoped to authenticated Supabase IDs.
@@ -52,23 +53,23 @@ export function resolveResumeAi(
   model: string;
   source: "user" | "server" | "none";
 } {
-  const defaultModel = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-  if (userCreds?.api_key?.trim()) {
+  const standardModel = priorityOwner(owner) ? priorityModel : defaultModel();
+  if (!priorityOwner(owner) && userCreds?.api_key?.trim()) {
     return {
       apiKey: userCreds.api_key.trim(),
       mode: userCreds.mode === "profile" ? "profile" : "posting",
-      model: userCreds.model?.trim() || defaultModel,
+      model: userCreds.model?.trim() || standardModel,
       source: "user",
     };
   }
   const srvKey = resumeKey(owner);
   if (!srvKey) {
-    return { mode: "off", model: defaultModel, source: "none" };
+    return { mode: "off", model: standardModel, source: "none" };
   }
   return {
     apiKey: srvKey,
     mode: resumeMode(owner),
-    model: defaultModel,
+    model: standardModel,
     source: "server",
   };
 }

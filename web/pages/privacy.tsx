@@ -61,8 +61,9 @@ export default function PrivacyPage() {
               and transactions via Plaid.
             </li>
             <li>
-              <strong className="text-ink">Health data:</strong> meals, workouts,
-              mood, energy, sleep, weight entries, and personal targets.
+              <strong className="text-ink">Health data:</strong> meals,
+              workouts, mood, energy, sleep, weight entries, and personal
+              targets.
             </li>
             <li>
               <strong className="text-ink">Career data:</strong> job
@@ -101,6 +102,18 @@ export default function PrivacyPage() {
               bucket, owner-only access).
             </li>
             <li>
+              <strong className="text-ink">Cloudflare Turnstile</strong> checks
+              browser and network signals to help prevent automated sign-ins,
+              registrations and password resets. Homebase sends a verification
+              token to Cloudflare, never your password or email code.
+            </li>
+            <li>
+              <strong className="text-ink">Upstash Redis</strong> — short-lived
+              request counts help prevent abuse. Counter keys use keyed hashes
+              of network addresses, account identifiers or credentials. We do
+              not send raw identifiers or application content to Redis.
+            </li>
+            <li>
               <strong className="text-ink">Vercel</strong> — web hosting,
               serverless API execution, and privacy-focused page-view analytics.
             </li>
@@ -110,12 +123,30 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong className="text-ink">Google Gemini (optional)</strong> —
-              only called when you request AI résumé tailoring, cover letters,
-              screening drafts, or résumé import.
+              can receive job descriptions, résumé text, experience, saved
+              answers and application details for imports, matching, tailored
+              documents, follow-ups and answer drafts. Scheduled discovery and
+              preparation can run without a manual request.
             </li>
             <li>
-              <strong className="text-ink">Google Apps Script (optional)</strong>{" "}
-              — runs inside your own Google account if you install Gmail sync.
+              <strong className="text-ink">
+                Google Apps Script (optional)
+              </strong>{" "}
+              — can read mail, label job messages and create drafts in your
+              Google account if enabled. Homebase stores job details, subjects,
+              message identifiers, dates and status updates. Removing Homebase
+              does not remove Google scripts, labels or drafts. Disable triggers
+              and revoke access separately in Google.
+            </li>
+            <li>
+              Job boards and employer sites receive requests for listings and
+              application forms. The optional Chrome extension reads form fields
+              and keeps listing context in browser session storage. Employers
+              may retain entries and uploads before submission.
+            </li>
+            <li>
+              Scheduled jobs can run through GitHub Actions and Supabase.
+              Hosting and automation providers may retain operational logs.
             </li>
           </ul>
         </section>
@@ -129,8 +160,8 @@ export default function PrivacyPage() {
             PostgreSQL Row Level Security isolates every account&apos;s rows and
             private files. Low-risk slices (tasks, appearance, ideas, goals,
             daily games) are cached locally in IndexedDB and cleared on logout.
-            Financial, health, profile, calendar, and career records are not
-            persisted to browser storage.
+            Downloaded files, browser autofill and extension session data are
+            separate from this cache.
           </p>
         </section>
 
@@ -145,7 +176,12 @@ export default function PrivacyPage() {
             <Link href="/profile" className="text-mint hover:underline">
               Settings → Data &amp; Account
             </Link>
-            . Backups expire on their normal retention schedule.
+            . Exports include integration metadata and transcript details.
+            Download the transcript separately in Career. Passwords, tokens and
+            encrypted credentials are excluded. Deletion can disconnect banks
+            and remove files before it finishes. Retry if interrupted. Private
+            backup copies may remain until rotated or deleted. Copies already
+            held by other services are outside this process.
           </p>
         </section>
 

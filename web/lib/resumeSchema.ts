@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./validation.mjs";
 import type { CareerProfile } from "./career";
 
 const source = z.strictObject({

@@ -29,7 +29,7 @@ export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse,
 ) {
-  const user = await requireApiSession(req, res);
+  const user = await requireApiSession(req, res, "deletion");
   if (!user) return;
   const jwt = req.cookies["__Host-hb-access"];
   if (!jwt) return res.status(401).json({ error: "Sign in required" });
@@ -70,7 +70,9 @@ export default async function handler(
         .json({ error: "Password is incorrect." });
     }
 
-    // 2. Best-effort disconnect of any linked Plaid items (encryption keys live here, not in Edge Functions).
+    if ((await authResp.json()).user?.id !== user.id) {
+      return res.status(403).json({ error: "Password verification failed." });
+    }
     try {
       const userCreds = await getUserCredential<PlaidUserCreds>(
         user.id,
@@ -78,19 +80,19 @@ export default async function handler(
         jwt,
       );
       const plaidConfig = resolvePlaidConfig(user.id, userCreds);
-      if (plaidConfig) {
-        const service = bankService(plaidConfig, user.id, jwt);
-        const snap = await service.snapshot();
-        await Promise.allSettled(
-          snap.banks.map((bank) => service.disconnect(bank.id)),
-        );
-      }
+      if (plaidConfig)
+        await bankService(plaidConfig, user.id, jwt).disconnectAll();
+      // Missing configuration or links in another environment are checked
+      // independently by the Edge Function before deleting any files.
     } catch {
-      // Continue deletion even if an external Plaid item fails to revoke.
+      return res
+        .status(503)
+        .json({
+          error:
+            "Bank disconnection incomplete. Retry from Settings. If this persists, contact support.",
+        });
     }
 
-    // 3. Call the delete-account Edge Function (verifies JWT + password again,
-    // deletes auth.users via service_role cascading all DB rows, and cleans up Storage).
     const fnResp = await fetch(base + "/functions/v1/delete-account", {
       method: "POST",
       headers: {
@@ -101,20 +103,30 @@ export default async function handler(
       body: JSON.stringify({ password, confirm: "DELETE" }),
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(50000),
     });
     if (!fnResp.ok) {
       const errBody = (await fnResp.json().catch(() => ({}))) as {
         error?: string;
       };
       return res
-        .status(fnResp.status >= 400 && fnResp.status < 600 ? fnResp.status : 502)
+        .status(
+          fnResp.status >= 400 && fnResp.status < 600 ? fnResp.status : 502,
+        )
         .json({
-          error:
-            errBody.error || "Could not delete account. Please try again.",
+          error: errBody.error || "Could not delete account. Please try again.",
         });
     }
 
+    const result = await fnResp.json();
+    if (
+      result?.deleted !== true ||
+      result.storageCleaned !== true ||
+      result.plaidCleaned !== true
+    )
+      return res
+        .status(502)
+        .json({ error: "Account deletion could not be confirmed." });
     clearCookies(res);
     return res.status(200).json({ deleted: true });
   } catch {

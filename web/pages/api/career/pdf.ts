@@ -6,7 +6,7 @@ import { normalizeProfile } from "@/lib/career";
 export const config = { api: { bodyParser: { sizeLimit: "256kb" } } };
 
 export default async function pdf(req: NextApiRequest, res: NextApiResponse) {
-  const user = await requireApiSession(req, res);
+  const user = await requireApiSession(req, res, "resumeRead");
   if (!user) return;
   try {
     const { pdf } = await onePage(

@@ -1,3 +1,4 @@
+import { allowRequest, widgetGroup } from "@/lib/rateLimit.mjs";
 import { postingAddress, recordPlan } from "@/lib/recordApplication";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { requireApiSession } from "@/lib/serverAuth";
@@ -25,7 +26,7 @@ export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse,
 ) {
-  const user = await requireApiSession(req, res);
+  const user = await requireApiSession(req, res, widgetGroup(req.body?.action));
   if (!user) return;
   const read = async (
     table: string,
@@ -249,6 +250,12 @@ export default async function handler(
         const missing = eligible.filter(
           (q) => !ready.some((a) => a.id === q.id),
         );
+        // Reusing saved drafts never consumes the model request budget.
+        if (
+          missing.length &&
+          (!(await allowRequest(req, res, "answers")) ||
+            !(await allowRequest(req, res, "answers", user.id)))
+        ) return;
         const more = missing.length
           ? await draftAnswers(
               user,

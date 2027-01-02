@@ -1,6 +1,7 @@
+import { allowRequest } from "@/lib/rateLimit.mjs";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { statusFromSubject } from "@/lib/mailMatch";
-import { z } from "zod";
+import { z } from "@/lib/validation.mjs";
 
 const id = z.string().regex(/^[a-f0-9]{1,32}$/);
 const event = z.strictObject({
@@ -28,8 +29,10 @@ export default async function jobs(req: NextApiRequest, res: NextApiResponse) {
     !req.headers["content-type"]?.startsWith("application/json")
   )
     return res.status(405).end();
+  if (!(await allowRequest(req, res, "mail"))) return;
   const parsed = batch.safeParse(req.body);
   if (!parsed.success) return res.status(400).end();
+  if (!(await allowRequest(req, res, "mail", parsed.data.key))) return;
   try {
     const result = await fetch(
       process.env.NEXT_PUBLIC_SUPABASE_URL + "/rest/v1/rpc/ingest_career_mail",

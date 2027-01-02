@@ -1,3 +1,4 @@
+import {geminiRequest,defaultModel} from "./geminiPolicy.mjs";
 import { qualificationGap } from "./entryRules.mjs";
 import { postingAddress } from "./recordApplication";
 import { boardEndpoint, readForm } from "./employerQuestions";
@@ -27,7 +28,7 @@ export type ResumeRequest = {
 
 // The model receives only public posting text indexed by position. Its output
 // is used as a ranking signal and never inserted into the résumé.
-async function analyze(descriptions: string[], key: string) {
+async function analyze(descriptions: string[], key: string, owner:string) {
   const postings = descriptions.flatMap((text, index) => {
     try {
       publicJobPrompt(text);
@@ -38,11 +39,7 @@ async function analyze(descriptions: string[], key: string) {
   });
   const matches = new Map<number, string[]>();
   if (!postings.length) return matches;
-  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-  const response = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/" +
-      encodeURIComponent(model) +
-      ":generateContent",
+  const response = await geminiRequest(owner, defaultModel())(
     {
       method: "POST",
       redirect: "error",
@@ -142,7 +139,7 @@ export async function dailyResumes(input: ResumeRequest) {
   // Run alongside posting analysis so an unavailable form never costs a PDF.
   const [matches, screening] = await Promise.all([
     key
-      ? analyze(descriptions, key).catch(() => new Map<number, string[]>())
+      ? analyze(descriptions, key, profile.user_id).catch(() => new Map<number, string[]>())
       : new Map<number, string[]>(),
     Promise.all(
       jobs.map(async (job, index) => {

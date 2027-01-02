@@ -1,7 +1,7 @@
 import type { LedgerEntry } from "./financeView";
 import type { UpcomingEvent } from "./finance";
 
-import { z } from "zod";
+import { z } from "./validation.mjs";
 const amount = z.number().min(0).max(999999999.99);
 const name = z.string().trim().min(1).max(100);
 const optionalDate = z.union([z.iso.date(), z.literal("")]);

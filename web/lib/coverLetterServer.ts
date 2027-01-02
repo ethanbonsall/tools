@@ -1,3 +1,4 @@
+import {liteModel,retiredFlash,geminiRequest,priorityOwner} from "./geminiPolicy.mjs";
 import { normalizeProfile } from "@/lib/career";
 import {
   buildCoverLetterPrompt,
@@ -134,19 +135,18 @@ export async function generateCoverLetter(
   const deadline = Date.now() + timeout;
   // The retired 2.5 Flash endpoint aliases Flash-Lite. Keep the same budget
   // of three attempts without treating the alias as an independent model.
-  const backup = "gemini-3.5-flash-lite";
-  const primary = ai.model === "gemini-2.5-flash" ? backup : ai.model;
-  const models = primary === backup ? [primary] : [primary, backup];
+  const backup = liteModel;
+  const primary = ai.model === retiredFlash ? backup : ai.model;
+  const models = priorityOwner(user.id) || primary === backup ? [primary] : [primary, backup];
   const callGemini = async (text: string) => {
     let lastStatus = 0;
     for (let i = 0; i < models.length; i++) {
       const model = models[i];
-      const maxTries = models.length === 1 ? 3 : i === 0 ? 2 : 1;
+      const maxTries = priorityOwner(user.id) ? 1 : models.length === 1 ? 3 : i === 0 ? 2 : 1;
       for (let t = 0; t < maxTries; t++) {
         const remaining = deadline - Date.now();
         if (remaining <= 500) break;
-        const resp = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        const resp = await geminiRequest(user.id, model, fetch)(
           {
             method: "POST",
             headers: {

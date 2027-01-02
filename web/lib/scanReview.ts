@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./validation.mjs";
 import type { DiscoveredJob } from "./career";
 import type { FitReview } from "./jobFit";
 

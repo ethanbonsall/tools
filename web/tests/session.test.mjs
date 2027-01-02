@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+process.env.TURNSTILE_SECRET_KEY = "test";
 process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.invalid";
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "public-test";
 const { default: handler } = await import("../pages/api/session.ts");
 
 const headers = {
-  host: "app.example.test", origin: "https://app.example.test",
+  host: "tools.ethanbonsall.com", origin: "https://tools.ethanbonsall.com",
   "content-type": "application/json", "x-homebase": "1",
 };
 const user = { id: "alice", email: "alice@example.test" };
@@ -33,8 +34,8 @@ test("reject cross-site requests before contacting Auth", async () => {
 });
 
 test("login issues only secure cookies and returns no tokens", async t => {
-  t.mock.method(globalThis, "fetch", async () => Response.json(session));
-  const res = await run({ action: "login", email: user.email, password: "fixture" });
+  t.mock.method(globalThis, "fetch", async (url) => Response.json(String(url).includes("siteverify") ? {success:true, hostname:headers.host, action:"login"} : session));
+  const res = await run({ action: "login", "cf-turnstile-response":"login", email: user.email, password: "fixture" });
   assert.deepEqual(res.value, { user });
   const values = res.headers["Set-Cookie"];
   assert.match(values[0], /Max-Age=900/);
@@ -105,6 +106,7 @@ test("the browser query builder sends only same-origin requests with no tokens",
 test("username update, password change, recovery, and reset never expose tokens", async t => {
   const seenCalls = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (String(url).includes("siteverify")) return Response.json({success:true, hostname:headers.host,action:options.body.get("response")});
     seenCalls.push({ url: String(url), method: options.method, body: options.body ? JSON.parse(options.body) : null });
     if (String(url).endsWith("/user") && options.method === "GET") return Response.json(user);
     if (String(url).endsWith("/user") && options.method === "PUT") {
@@ -132,11 +134,11 @@ test("username update, password change, recovery, and reset never expose tokens"
   assert.equal(okPw.code, 200);
   assert.deepEqual(okPw.value, { ok: true });
 
-  const rec = await run({ action: "recover", email: user.email });
+  const rec = await run({ action: "recover", "cf-turnstile-response":"recover", email: user.email });
   assert.equal(rec.code, 200);
   assert.deepEqual(rec.value, { sent: true });
 
-  const reset = await run({ action: "reset_password", tokenHash: "hash-123", password: "reset-password-2" });
+  const reset = await run({ action: "reset_password", "cf-turnstile-response":"reset_password", tokenHash: "hash-123", password: "reset-password-2" });
   assert.equal(reset.code, 200);
   assert.equal(reset.value.user.id, user.id);
   assert.equal(reset.value.access_token, undefined);

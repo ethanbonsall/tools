@@ -8,7 +8,7 @@ export default async function questions(
   req: NextApiRequest,
   res: NextApiResponse,
 ) {
-  if (!(await requireApiSession(req, res))) return;
+  if (!(await requireApiSession(req, res, "widget"))) return;
   const endpoint = boardEndpoint(req.body?.url);
   if (!endpoint) return res.status(400).end();
   try {

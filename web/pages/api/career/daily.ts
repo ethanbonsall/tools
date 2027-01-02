@@ -1,3 +1,4 @@
+import { allowRequest } from "@/lib/rateLimit.mjs";
 import { dailyResumes, type ResumeRequest } from "@/lib/dailyResumes";
 import type { NextApiRequest, NextApiResponse } from "next";
 import type { DiscoveryInput } from "@/lib/dailyDiscovery";
@@ -27,6 +28,7 @@ async function exchange(ticket: string, result: unknown) {
 }
 export default async function daily(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader("Cache-Control", "private, no-store");
+  if (!(await allowRequest(req, res, "daily"))) return;
   const ticket = req.body?.ticket;
   if (
     req.method !== "POST" ||
@@ -34,6 +36,7 @@ export default async function daily(req: NextApiRequest, res: NextApiResponse) {
     !/^[a-f0-9-]{72}$/.test(ticket)
   )
     return res.status(403).end();
+  if (!(await allowRequest(req, res, "daily", ticket))) return;
   try {
     const input: DiscoveryInput | ResumeRequest | null = await exchange(
       ticket,

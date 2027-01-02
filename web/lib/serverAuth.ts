@@ -1,3 +1,4 @@
+import { allowRequest, type budgets } from "./rateLimit.mjs";
 import type { NextApiRequest, NextApiResponse } from "next";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -27,6 +28,7 @@ export function isAllowedOrigin(
 export async function requireApiSession(
   req: NextApiRequest,
   res: NextApiResponse,
+  group: keyof typeof budgets,
 ): Promise<{ id: string; email?: string } | null> {
   res.setHeader("Cache-Control", "private, no-store");
   const allowed = isAllowedOrigin(req.headers.origin, req.headers.host);
@@ -40,6 +42,7 @@ export async function requireApiSession(
     return null;
   }
 
+  if (!(await allowRequest(req, res, group))) return null;
   const token = req.cookies[access];
   if (!token) {
     res.status(401).json({ error: "Sign in required" });
@@ -58,6 +61,11 @@ export async function requireApiSession(
       return null;
     }
     const user = (await identity.json()) as { id: string; email?: string };
+    if (!user.id) {
+      res.status(401).json({error:"Sign in required"});
+      return null;
+    }
+    if (!(await allowRequest(req, res, group, user.id))) return null;
     return user;
   } catch {
     res.status(503).json({ error: "Auth unavailable" });

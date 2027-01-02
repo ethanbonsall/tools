@@ -414,5 +414,17 @@ export function bankService(config: Credentials, owner: string, jwt: string) {
     await remove(token);
     await db("DELETE", row);
   }
-  return { start, resume, finish, snapshot, disconnect };
+  async function disconnectAll() {
+    // Avoid fetching balances/transactions. Only forget a token after a
+    // confirmed revocation. An invalid token alone is ambiguous.
+    for (const { row, token } of await items()) {
+      const result = await call<{ request_id: string }>("item/remove", {
+        access_token: token,
+      });
+      if (!result?.request_id) throw Error("Unconfirmed removal");
+      await db("DELETE", row);
+    }
+    if ((await db("GET")).length) throw Error("Pending bank links");
+  }
+  return { start, resume, finish, snapshot, disconnect, disconnectAll };
 }

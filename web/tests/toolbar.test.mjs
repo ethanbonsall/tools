@@ -102,6 +102,8 @@ test("assist saves only selected edits for the signed-in owner, guarded by the p
   const exports = {},
     writes = [];
   const api = {
+    widgetGroup: (await import("../lib/rateLimit.mjs")).widgetGroup,
+    allowRequest: (await import("../lib/rateLimit.mjs")).makeGuard(() => null),
     requireApiSession: async () => ({ id: "me" }),
     ...(await import("../lib/career.ts")),
     ...(await import("../lib/screening.ts")),
@@ -183,6 +185,7 @@ test("assist saves only selected edits for the signed-in owner, guarded by the p
     exports.default(
       {
         cookies: {},
+        headers: {},
         body: { company: "Amazon", role: "Engineer", owner: "me", ...body },
       },
       { json: (o) => o, status: (n) => ({ end: () => n }) },
@@ -1001,6 +1004,7 @@ test("generate real single-page PDF with model output and with a quota fallback"
     ...(await import("../lib/career.ts")),
     ...(await import("../lib/coverLetter.ts")),
     getUserCredential: async () => null,
+    ...(await import("../lib/geminiPolicy.mjs")),
     resolveResumeAi: () => ({ model: "test", apiKey: "test" }),
   };
   const exports = {};
@@ -1079,6 +1083,7 @@ test("cover letter retries transient 503 responses and falls back to backup mode
     ...(await import("../lib/career.ts")),
     ...(await import("../lib/coverLetter.ts")),
     getUserCredential: async () => null,
+    ...(await import("../lib/geminiPolicy.mjs")),
     resolveResumeAi: () => ({ model: "primary-model", apiKey: "test" }),
   };
   const exports = {};

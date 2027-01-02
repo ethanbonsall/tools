@@ -72,7 +72,7 @@ export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse,
 ) {
-  const user = await requireApiSession(req, res);
+  const user = await requireApiSession(req, res, "documents");
   if (!user) return;
   const jwt = req.cookies["__Host-hb-access"];
   if (!jwt) return res.status(401).json({ error: "Sign in required" });

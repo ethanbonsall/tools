@@ -1,3 +1,4 @@
+import { useTurnstile } from "@/components/homebase/Turnstile";
 import { Brand } from "@/components/homebase/Brand";
 import Head from "next/head";
 import Link from "next/link";
@@ -22,6 +23,7 @@ export default function ResetPasswordPage() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [saving, setSaving] = useState(false);
+  const challenge = useTurnstile("reset_password");
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -46,6 +48,7 @@ export default function ResetPasswordPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (saving || !challenge.token) return;
     setError(null);
     if (password.length < 10) {
       setError("Password must be at least 10 characters.");
@@ -69,9 +72,8 @@ export default function ResetPasswordPage() {
           ? { action: "reset_password", password, tokenHash }
           : { action: "reset_password", password, email: email.trim(), code: code.trim() };
 
-      const res = await request(payload);
+      const res = await request({ ...payload, "cf-turnstile-response": challenge.token });
       const body = await res.json().catch(() => ({}));
-      setSaving(false);
       if (!res.ok) {
         setError(body.error || "Could not reset password. Request a new reset link.");
         return;
@@ -82,8 +84,10 @@ export default function ResetPasswordPage() {
         window.setTimeout(() => void router.replace("/app"), 900);
       }
     } catch {
-      setSaving(false);
       setError("Could not reset password. Please try again.");
+    } finally {
+      challenge.reset();
+      setSaving(false);
     }
   }
 
@@ -179,9 +183,10 @@ export default function ResetPasswordPage() {
                 {error}
               </p>
             )}
+            {challenge.widget}
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || !challenge.token}
               className="w-full rounded-full bg-ink py-3 text-sm font-semibold text-paper transition hover:bg-ink/90 disabled:opacity-60"
             >
               {saving ? "Updating…" : "Update password"}

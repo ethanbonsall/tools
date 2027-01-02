@@ -22,7 +22,8 @@ function json(status: number, body: Record<string, unknown>) {
 }
 
 deno.serve(async (request) => {
-  if (request.method !== "POST") return json(405, { error: "Method not allowed." });
+  if (request.method !== "POST")
+    return json(405, { error: "Method not allowed." });
 
   const supabaseUrl = deno.env.get("SUPABASE_URL");
   const serviceKey = deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -31,7 +32,9 @@ deno.serve(async (request) => {
     return json(503, { error: "Account deletion unavailable." });
   }
 
-  const jwt = request.headers.get("Authorization")?.match(/^Bearer (\S+)$/)?.[1];
+  const jwt = request.headers
+    .get("Authorization")
+    ?.match(/^Bearer (\S+)$/)?.[1];
   if (!jwt) return json(401, { error: "Sign in required." });
 
   let payload: { password?: unknown; confirm?: unknown };
@@ -43,7 +46,7 @@ deno.serve(async (request) => {
     return json(400, { error: "Invalid request body." });
   }
 
-  if (payload.confirm !== "DELETE") {
+  if (payload?.confirm !== "DELETE") {
     return json(400, { error: "Type DELETE to confirm account deletion." });
   }
   if (
@@ -85,8 +88,55 @@ deno.serve(async (request) => {
       });
     }
 
-    // 3. Delete Auth user first so a failed delete never wipes Storage while keeping the account.
-    // Deleting auth.users cascades across all user_id foreign keys in Postgres.
+    if ((await checkResp.json()).user?.id !== user.id) {
+      return json(403, { error: "Password verification failed." });
+    }
+
+    const headers = {
+      apikey: serviceKey,
+      Authorization: "Bearer " + serviceKey,
+      "Content-Type": "application/json",
+    };
+    const files = async (): Promise<string[]> => {
+      const response = await fetch(
+        supabaseUrl + "/rest/v1/rpc/account_cleanup_files",
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ owner_id: user.id }),
+          redirect: "error",
+          signal: AbortSignal.timeout(8000),
+        },
+      );
+      if (!response.ok) throw Error("Cleanup pending");
+      const names = await response.json();
+      if (
+        !Array.isArray(names) ||
+        names.some(
+          (name) => typeof name !== "string" || !name.startsWith(user.id + "/"),
+        )
+      )
+        throw Error("Invalid inventory");
+      return names;
+    };
+    // Fail closed even for a direct function call. Only the web server
+    // can decrypt and revoke bank links. Keep Auth available for retries.
+    const pending = await files();
+    if (pending.length) {
+      const removal = await fetch(
+        supabaseUrl + "/storage/v1/object/career-documents",
+        {
+          method: "DELETE",
+          headers,
+          body: JSON.stringify({ prefixes: pending }),
+          redirect: "error",
+          signal: AbortSignal.timeout(10000),
+        },
+      );
+      if (!removal.ok || (await files()).length)
+        throw Error("File cleanup pending");
+    }
+    // The database trigger repeats both checks inside the Auth deletion.
     const deleteResp = await fetch(
       `${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(user.id)}`,
       {
@@ -100,30 +150,20 @@ deno.serve(async (request) => {
       },
     );
     if (!deleteResp.ok) {
-      return json(502, { error: "Could not delete account. Please try again." });
+      return json(502, {
+        error: "Could not delete account. Please try again.",
+      });
     }
-
-    // 4. Clean up private transcript Storage file using service role (best-effort after auth deletion).
-    const storageCleanup = await fetch(
-      `${supabaseUrl}/storage/v1/object/career-documents/${encodeURIComponent(user.id)}/transcript.pdf`,
-      {
-        method: "DELETE",
-        headers: {
-          apikey: serviceKey,
-          Authorization: `Bearer ${serviceKey}`,
-        },
-        redirect: "error",
-        signal: AbortSignal.timeout(10000),
-      },
-    ).catch(() => null);
 
     return json(200, {
       deleted: true,
-      storageCleaned: Boolean(
-        storageCleanup && (storageCleanup.ok || storageCleanup.status === 404),
-      ),
+      storageCleaned: true,
+      plaidCleaned: true,
     });
   } catch {
-    return json(503, { error: "Service unavailable." });
+    return json(503, {
+      error:
+        "Deletion could not be confirmed. Some links or files may already be removed. Retry from Settings.",
+    });
   }
 });

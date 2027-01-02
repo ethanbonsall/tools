@@ -1,3 +1,4 @@
+import { useTurnstile } from "@/components/homebase/Turnstile";
 import { Brand } from "@/components/homebase/Brand";
 import {
   CheckCircle2,
@@ -30,6 +31,7 @@ export default function SignupPage() {
   const [confirmation, setConfirmation] = useState(false);
   const [code, setCode] = useState("");
   const [saving, setSaving] = useState(false);
+  const challenge = useTurnstile(confirmation ? "verify" : "signup");
 
   useEffect(() => {
     if (!authLoading && user) router.replace("/app");
@@ -37,6 +39,7 @@ export default function SignupPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (saving || !challenge.token) return;
     setSaving(true);
     setError(null);
 
@@ -45,13 +48,14 @@ export default function SignupPage() {
 
     const result = await authenticate(
       confirmation
-        ? { action: "verify", email: em, code: code.trim() }
-        : { action: "signup", email: em, password, username: uname },
+        ? { action: "verify", "cf-turnstile-response": challenge.token, email: em, code: code.trim() }
+        : { action: "signup", "cf-turnstile-response": challenge.token, email: em, password, username: uname },
     );
+    challenge.reset();
     setSaving(false);
     if (result.error) {
       setError(
-        confirmation
+        result.status === 403 ? "Security check failed. Please try again." : confirmation
           ? "That code did not work. Double-check the email and try again."
           : "Could not create your account. Check your details and try again.",
       );
@@ -207,9 +211,10 @@ export default function SignupPage() {
                   {error}
                 </p>
               )}
+              {challenge.widget}
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || !challenge.token}
                 className="w-full rounded-full bg-mint py-3 text-sm font-semibold text-paper transition hover:brightness-105 disabled:opacity-60"
               >
                 {saving ? "Confirming…" : "Confirm email"}
@@ -217,6 +222,7 @@ export default function SignupPage() {
               <button
                 type="button"
                 onClick={() => {
+                  challenge.reset();
                   setConfirmation(false);
                   setCode("");
                   setError(null);
@@ -279,9 +285,10 @@ export default function SignupPage() {
                   {error}
                 </p>
               ) : null}
+              {challenge.widget}
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || !challenge.token}
                 className="w-full rounded-full bg-mint py-3 text-sm font-semibold text-paper transition hover:brightness-105 disabled:opacity-60"
               >
                 {saving ? "Creating…" : "Create account"}

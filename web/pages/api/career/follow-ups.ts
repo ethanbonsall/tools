@@ -1,7 +1,9 @@
+import { allowRequest } from "@/lib/rateLimit.mjs";
+import {defaultModel,geminiRequest} from "@/lib/geminiPolicy.mjs";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { followUpDraft, linkedinOutreachLinks } from "@/lib/followUp";
 import { resumeKey } from "@/lib/resumeAi";
-import { z } from "zod";
+import { z } from "@/lib/validation.mjs";
 
 const candidate = z.object({
   company: z.string(),
@@ -22,7 +24,7 @@ async function personalizeFollowUps(
   const out = new Map<string, string>();
   const apiKey = resumeKey(ownerId);
   if (!apiKey || !items.length || items.length > 10) return out;
-  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  const model = defaultModel();
   const prompt = [
     "Write concise, warm, professional follow-up emails (70-100 words each) for a job applicant checking in after no response for 7+ days.",
     "STRICT RULES: Never invent skills, metrics, projects, or facts not given below. Never claim to have completed an assessment or interview unless status says so. End with 'Thank you for your time,' and the candidate's name if provided. Return ONLY a JSON array of { message, body }.",
@@ -39,8 +41,7 @@ async function personalizeFollowUps(
     ),
   ].join("\n\n");
   try {
-    const resp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    const resp = await geminiRequest(ownerId, model, fetch)(
       {
         method: "POST",
         headers: {
@@ -97,6 +98,7 @@ export default async function handler(
   res: NextApiResponse,
 ) {
   res.setHeader("Cache-Control", "private, no-store");
+  if (!(await allowRequest(req, res, "mail"))) return;
   const key = req.body?.key;
   if (
     req.method !== "POST" ||
@@ -105,6 +107,7 @@ export default async function handler(
     !/^[a-f0-9-]{36}:[a-f0-9-]{72}$/.test(key)
   )
     return res.status(403).end();
+  if (!(await allowRequest(req, res, "mail", key))) return;
   try {
     const response = await fetch(
       process.env.NEXT_PUBLIC_SUPABASE_URL +

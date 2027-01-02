@@ -349,7 +349,7 @@ export function GeminiKeyCard({ owner }: { owner: string }) {
             </span>
             <input
               autoComplete="off"
-              placeholder="gemini-3.5-flash-lite"
+              placeholder="Default Gemini model"
               value={model}
               onChange={(e) => setModel(e.target.value)}
               className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-mint"

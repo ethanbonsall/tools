@@ -1,3 +1,4 @@
+import {geminiRequest} from "@/lib/geminiPolicy.mjs";
 import { resolveResumeAi } from "@/lib/resumeAi";
 import {
   getUserCredential,
@@ -103,7 +104,7 @@ export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse,
 ) {
-  const user = await requireApiSession(req, res);
+  const user = await requireApiSession(req, res, "ai");
   if (!user) return;
 
   const { text, pdfBase64 } = req.body ?? {};
@@ -148,8 +149,7 @@ export default async function handler(
       }
 
       const model = ai.model;
-      const aiResp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      const aiResp = await geminiRequest(user.id, model, fetch)(
         {
           method: "POST",
           headers: {

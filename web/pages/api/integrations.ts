@@ -1,3 +1,4 @@
+import {priorityModel,priorityOwner} from "@/lib/geminiPolicy.mjs";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { requireApiSession } from "@/lib/serverAuth";
 import {
@@ -83,7 +84,7 @@ async function buildStatus(owner: string, jwt: string): Promise<IntegrationStatu
             source: "server",
             mode: srvGeminiMode,
             hint: null,
-            model: process.env.GEMINI_MODEL || null,
+            model: priorityOwner(owner)?priorityModel:process.env.GEMINI_MODEL || null,
           }
         : {
             configured: false,
@@ -99,7 +100,7 @@ export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse,
 ) {
-  const user = await requireApiSession(req, res);
+  const user = await requireApiSession(req, res, "integrations");
   if (!user) return;
   const jwt = req.cookies["__Host-hb-access"];
   if (!jwt) return res.status(401).json({ error: "Sign in required" });
