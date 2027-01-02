@@ -5,7 +5,7 @@ import { z } from "zod";
 const candidate = z.object({
   company: z.string(),
   role: z.string(),
-  name: z.string(),
+  name: z.string().nullable().default(""),
   status: z.enum(["Applied", "Assessment", "Interview"]),
   applied_at: z.string().nullable(),
   message: z.string().regex(/^[a-f0-9]{1,32}$/),
@@ -40,7 +40,14 @@ export default async function handler(
         body: JSON.stringify({ p_key: key }),
       },
     );
-    if (!response.ok) throw Error();
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      console.error("follow-ups rpc failed", {
+        status: response.status,
+        detail: detail.slice(0, 300),
+      });
+      return res.status(503).end();
+    }
     const data = await response.json();
     if (data === null) return res.status(403).end();
     const drafts = z
@@ -51,10 +58,14 @@ export default async function handler(
         role: app.role,
         message: app.message,
         thread: app.thread,
-        body: followUpDraft(app, app.name).body,
+        body: followUpDraft(app, app.name ?? "").body,
       }));
     return res.json(drafts);
-  } catch {
+  } catch (err) {
+    console.error("follow-ups error", {
+      name: err instanceof Error ? err.name : typeof err,
+      message: err instanceof Error ? err.message.slice(0, 300) : String(err),
+    });
     return res.status(503).end();
   }
 }

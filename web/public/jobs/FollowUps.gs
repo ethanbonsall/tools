@@ -141,19 +141,32 @@ function runFollowUps_(preview) {
     const props = PropertiesService.getUserProperties();
     const key = props.getProperty("key");
     if (!key) return null;
-    const response = UrlFetchApp.fetch(
-      "https://tools.ethanbonsall.com/api/career/follow-ups",
-      {
-        method: "post",
-        contentType: "application/json",
-        payload: JSON.stringify({ key }),
-        followRedirects: false,
-        muteHttpExceptions: true,
-      },
-    );
-    if (response.getResponseCode() === 403) return null;
-    if (response.getResponseCode() !== 200)
-      throw Error("Homebase follow-up check unavailable.");
+    const url = "https://tools.ethanbonsall.com/api/career/follow-ups";
+    const options = {
+      method: "post",
+      contentType: "application/json",
+      payload: JSON.stringify({ key }),
+      followRedirects: false,
+      muteHttpExceptions: true,
+    };
+    let response;
+    let lastError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        response = UrlFetchApp.fetch(url, options);
+        const code = response.getResponseCode();
+        if (code < 500 || attempt === 2) break;
+      } catch (err) {
+        lastError = err;
+        if (attempt === 2) throw err;
+      }
+      Utilities.sleep(1500 * Math.pow(2, attempt));
+    }
+    if (!response) throw lastError || Error("Homebase follow-up check unavailable.");
+    const statusCode = response.getResponseCode();
+    if (statusCode === 403) return null;
+    if (statusCode !== 200)
+      throw Error("Homebase follow-up check unavailable (HTTP " + statusCode + ").");
     const label = jobsLabel();
     const me = Gmail.Users.getProfile("me").emailAddress;
     let created = 0;

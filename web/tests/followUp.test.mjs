@@ -382,3 +382,51 @@ test("no-reply lookup selects a single matching recruiter or public careers cont
   );
   assert.equal(ctx.employerDomain_("Acme", "acme.com.evil.com"), "");
 });
+
+test("runFollowUps_ retries transient 5xx responses with exponential backoff", () => {
+  const sleeps = [];
+  let calls = 0;
+  const ctx = vm.createContext({
+    LockService: {
+      getUserLock: () => ({ tryLock: () => true, releaseLock() {} }),
+    },
+    PropertiesService: {
+      getUserProperties: () => ({
+        getProperty: (k) => (k === "key" ? "test" : undefined),
+        setProperty() {},
+      }),
+    },
+    UrlFetchApp: {
+      fetch: () => {
+        calls++;
+        const code = calls < 3 ? 503 : 200;
+        return {
+          getResponseCode: () => code,
+          getContentText: () => "[]",
+        };
+      },
+    },
+    jobsLabel: () => "jobs",
+    Gmail: {
+      Users: {
+        getProfile: () => ({ emailAddress: "me@example.com" }),
+      },
+    },
+    Utilities: {
+      sleep: (ms) => sleeps.push(ms),
+    },
+    console: { log() {} },
+  });
+  vm.runInContext(readFileSync("public/jobs/FollowUps.gs", "utf8"), ctx);
+  assert.equal(ctx.syncFollowUps(), 0);
+  assert.equal(calls, 3);
+  assert.deepEqual(sleeps, [1500, 3000]);
+  calls = 0;
+  sleeps.length = 0;
+  ctx.UrlFetchApp.fetch = () => {
+    calls++;
+    return { getResponseCode: () => 503, getContentText: () => "" };
+  };
+  assert.throws(() => ctx.syncFollowUps(), /HTTP 503/);
+  assert.equal(calls, 3);
+});
