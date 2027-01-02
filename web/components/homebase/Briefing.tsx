@@ -36,7 +36,7 @@ export function Briefing({
         <Sparkles />
         {ai && choice ? "AI briefing" : "Daily briefing"}
       </h2>
-      <p className="hb-reveal">
+      <p className={ranked.length || !pending ? "hb-reveal" : undefined}>
         {ranked.length
           ? ranked.map((h) => h.text).join(" ")
           : pending

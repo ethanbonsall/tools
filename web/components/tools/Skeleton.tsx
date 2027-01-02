@@ -711,20 +711,17 @@ export function IdeasCardSkeletons() {
           <span className={ideasStyles.cardTitle}>
             <span className={ideasStyles.ideaName + " flex-1"}>
               <span className={ideasStyles.grip} />
-              <strong className="relative flex-1">
+              <span className="relative flex-1 font-[610]">
                 <span className="invisible">Idea title</span>
-                <Skeleton className="absolute inset-y-[2px] left-0 w-3/4" />
-              </strong>
+                <Skeleton className="absolute inset-y-[3px] left-0 w-3/4" />
+              </span>
             </span>
             <ChevronRight aria-hidden="true" />
           </span>
-          <span className={ideasStyles.preview + " relative"}>
-            <span className="invisible">
-              {"Short description line one\nShort description line two"}
-            </span>
-            <Skeleton className="absolute left-0 top-[3px] h-[14px] w-full" />
-            <Skeleton className="absolute left-0 top-[24px] h-[14px] w-2/3" />
-          </span>
+          <div className="mt-[10px] space-y-[9px]">
+            <Skeleton className="h-[13px] w-full" />
+            <Skeleton className="h-[13px] w-2/3" />
+          </div>
           <span className={ideasStyles.meta}>
             <span className={ideasStyles.badge + " relative"}>
               <span className="invisible">In progress</span>
@@ -732,17 +729,8 @@ export function IdeasCardSkeletons() {
             </span>
             <span className="relative">
               <span className="invisible">2 of 4 steps</span>
-              <Skeleton className="absolute inset-y-[1px] left-0 w-16" />
+              <Skeleton className="absolute inset-y-[2px] left-0 w-16" />
             </span>
-          </span>
-          <span className={ideasStyles.meter}>
-            <Skeleton className="h-full w-1/2 rounded-[5px]" />
-          </span>
-          <span className={ideasStyles.next + " relative"}>
-            <span className="invisible">
-              <b>Next:</b> Next step
-            </span>
-            <Skeleton className="absolute inset-y-[2px] left-0 w-1/2" />
           </span>
         </div>
       ))}
