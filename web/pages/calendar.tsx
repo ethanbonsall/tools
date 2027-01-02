@@ -1115,19 +1115,27 @@ export default function CalendarPage() {
             </motion.h2>
           </div>
         </div>
-        <button
-          type="button"
-          className="hb-primary"
-          onClick={() => {
-            setEditingSeries(null);
-            setMoreOptions(false);
-            setConfirmAction(null);
-            setDraft(emptyEvent(today));
-          }}
-        >
-          <Plus size={16} />
-          New event
-        </button>
+        <div className="flex items-center gap-2">
+          <GuideButton
+            userId={userId}
+            pageId="calendar"
+            label="Smart Calendar guide"
+            iconOnly
+          />
+          <button
+            type="button"
+            className="hb-primary"
+            onClick={() => {
+              setEditingSeries(null);
+              setMoreOptions(false);
+              setConfirmAction(null);
+              setDraft(emptyEvent(today));
+            }}
+          >
+            <Plus size={16} />
+            New event
+          </button>
+        </div>
       </header>
 
       {days.includes(today) && query.isSuccess && !query.isError && (
@@ -2090,9 +2098,6 @@ export default function CalendarPage() {
           </div>
         </Modal>
       )}
-      <div className="mt-6 flex justify-end">
-        <GuideButton userId={userId} pageId="calendar" label="Guide" />
-      </div>
     </main>
   );
 }

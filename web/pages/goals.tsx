@@ -1067,7 +1067,7 @@ export default function GoalsPage() {
           </Modal>
         )}
       </AnimatePresence>
-      <div className="mt-6 flex justify-end">
+      <div className="mt-auto flex justify-end pt-4">
         <GuideButton userId={userId} pageId="goals" label="Guide" />
       </div>
     </main>

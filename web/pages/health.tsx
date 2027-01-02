@@ -698,7 +698,7 @@ export default function HealthPage() {
           onClose={() => setShowSettings(false)}
         />
       )}
-      <div className="mt-6 flex justify-end">
+      <div className="mt-auto flex justify-end pt-4">
         <GuideButton userId={userId} pageId="health" label="Guide" />
       </div>
     </main>

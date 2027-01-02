@@ -116,7 +116,7 @@ export function PipelineView({
             return (
               <section
                 key={group.title}
-                className={`panel ${s.column} ${wide ? s.wideColumn : ""}`}
+                className={`panel ${s.column} ${wide ? s.wideColumn : s.columnScroll}`}
               >
                 <header className={s.columnHead}>
                   <span>{group.title}</span>

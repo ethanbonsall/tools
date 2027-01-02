@@ -181,7 +181,7 @@ export default function ProfilePage() {
       <Head>
         <title>Settings · Homebase</title>
       </Head>
-      <main className="mx-auto max-w-2xl px-4 py-6 sm:px-6">
+      <main className="mx-auto flex min-h-svh max-w-2xl flex-col px-4 py-6 sm:px-6">
         <div className="mb-8 flex items-center gap-3">
           <Link
             href="/app"
@@ -519,7 +519,7 @@ export default function ProfilePage() {
           <LogOut className="h-4 w-4" />
           Sign out
         </button>
-        <div className="mt-6 flex justify-end">
+        <div className="mt-auto flex justify-end pt-4">
           <GuideButton userId={userId} pageId="profile" label="Guide" />
         </div>
       </main>

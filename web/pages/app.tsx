@@ -609,11 +609,11 @@ export default function Dashboard() {
         )}
       </div>
       {enabled.length === 1 && (
-        <button className="hb-primary mt-5" onClick={() => open("customize")}>
+        <button className="hb-primary mt-5 self-start" onClick={() => open("customize")}>
           Choose sections
         </button>
       )}
-      <div className="mt-6 flex items-center justify-end gap-2">
+      <div className="mt-auto flex items-center justify-end gap-2 pt-4">
         <GuideButton
           userId={userId}
           pageId="setup-overview"

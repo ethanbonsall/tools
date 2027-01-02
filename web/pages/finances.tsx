@@ -1823,7 +1823,7 @@ export default function FinancesPage() {
           </form>
         </Modal>
       )}
-      <div className="mt-6 flex justify-end">
+      <div className="mt-auto flex justify-end pt-4">
         <GuideButton userId={userId} pageId="finances" label="Guide" />
       </div>
     </main>

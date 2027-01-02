@@ -1,12 +1,15 @@
 import {
   WholeWord,
   Blocks,
+  Route,
+  Hexagon,
   Grid3X3,
+  Globe,
+  Sparkles,
   History,
   Fish,
   Eye,
   Ruler,
-  KeyRound,
   Clapperboard,
   AudioLines,
   Compass,
@@ -24,9 +27,29 @@ export const games = [
     icon: Blocks,
   },
   {
+    title: "Strands",
+    url: "https://www.nytimes.com/games/strands",
+    icon: Route,
+  },
+  {
+    title: "Spelling Bee",
+    url: "https://www.nytimes.com/puzzles/spelling-bee",
+    icon: Hexagon,
+  },
+  {
     title: "Mini Crossword",
     url: "https://www.nytimes.com/crosswords/game/mini",
     icon: Grid3X3,
+  },
+  {
+    title: "Worldle",
+    url: "https://worldle.teuteuf.fr/",
+    icon: Globe,
+  },
+  {
+    title: "Contexto",
+    url: "https://contexto.me/",
+    icon: Sparkles,
   },
   {
     title: "TimeGuessr",
@@ -47,11 +70,6 @@ export const games = [
     title: "Size It Up",
     url: "https://magnitudle.com/size-it-up",
     icon: Ruler,
-  },
-  {
-    title: "Minute Cryptic",
-    url: "https://www.minutecryptic.com/",
-    icon: KeyRound,
   },
   {
     title: "Framed",

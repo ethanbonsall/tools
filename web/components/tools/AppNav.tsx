@@ -270,7 +270,7 @@ export default function AppNav({ children }: { children: ReactNode }) {
         <div className="hb-shell" data-style={appearance.style} data-rail={collapsed}>
           <a
             href="#main-content"
-            className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-full focus:bg-mint focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-paper focus:shadow-lg"
+            className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[999] focus:rounded-full focus:bg-mint focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-paper focus:shadow-lg focus:outline-none"
           >
             Skip to main content
           </a>

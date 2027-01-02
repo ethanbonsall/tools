@@ -551,7 +551,7 @@ export default function CareerPage() {
           />
         )}
       </AnimatePresence>
-      <div className="mt-6 flex justify-end">
+      <div className="mt-auto flex justify-end pt-4">
         <GuideButton userId={userId} pageId="career" label="Guide" />
       </div>
     </main>

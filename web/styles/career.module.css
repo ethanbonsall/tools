@@ -158,13 +158,24 @@
   min-height: 220px;
 }
 
+.columnScroll {
+  max-height: clamp(320px, 58svh, 620px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
 .columnHead {
+  position: sticky;
+  top: -14px;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-size: 13px;
   font-weight: 600;
-  padding-bottom: 6px;
+  padding: 4px 0 8px;
+  margin-top: -4px;
+  background: var(--tile);
   border-bottom: 1px solid var(--border);
 }
 
@@ -240,7 +251,9 @@
 }
 
 .tableWrap {
-  overflow-x: auto;
+  max-height: clamp(360px, 64svh, 680px);
+  overflow: auto;
+  scrollbar-width: thin;
 }
 
 .table {
@@ -250,6 +263,10 @@
 }
 
 .table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: hsl(var(--surface));
   text-align: left;
   padding: 12px 14px;
   font-size: 12px;

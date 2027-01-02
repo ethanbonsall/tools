@@ -602,7 +602,7 @@ export default function IdeasPage() {
           />
         )}
       </AnimatePresence>
-      <div className="mt-6 flex justify-end">
+      <div className="mt-auto flex justify-end pt-4">
         <GuideButton userId={userId} pageId="ideas" label="Guide" />
       </div>
     </main>
