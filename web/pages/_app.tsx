@@ -7,6 +7,7 @@ import { SessionUser, type Account } from "@/lib/auth";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { Toaster, toast } from "sonner";
 import { ThemeProvider } from "@/context/themecontext";
+import { ErrorBoundary } from "@/components/homebase/ErrorBoundary";
 import "@/styles/globals.css";
 import { QueryClient, useQuery, QueryCache } from "@tanstack/react-query";
 import type { AppProps } from "next/app";
@@ -120,17 +121,19 @@ function Session({ Component, pageProps }: AppProps) {
 
   if (isError && user === undefined) return <button onClick={() => refetch()}>Retry connection</button>;
   return (
-    <SessionUser.Provider value={user}>
-      <ScopedData key={user?.id ?? "guest"} id={user?.id ?? "guest"}>
-        <ThemeProvider userId={user?.id}>
-          <div className="font-body">
-            <Analytics />
-            <AppNav><Component {...pageProps} /></AppNav>
-          </div>
-        </ThemeProvider>
-      </ScopedData>
-      <Toaster duration={3500} />
-    </SessionUser.Provider>
+    <ErrorBoundary>
+      <SessionUser.Provider value={user}>
+        <ScopedData key={user?.id ?? "guest"} id={user?.id ?? "guest"}>
+          <ThemeProvider userId={user?.id}>
+            <div className="font-body">
+              <Analytics />
+              <AppNav><Component {...pageProps} /></AppNav>
+            </div>
+          </ThemeProvider>
+        </ScopedData>
+        <Toaster duration={3500} />
+      </SessionUser.Provider>
+    </ErrorBoundary>
   );
 }
 

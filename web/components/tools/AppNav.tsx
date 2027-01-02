@@ -268,6 +268,12 @@ export default function AppNav({ children }: { children: ReactNode }) {
     <MotionConfig reducedMotion="user">
       <Controls.Provider value={open}>
         <div className="hb-shell" data-style={appearance.style} data-rail={collapsed}>
+          <a
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-full focus:bg-mint focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-paper focus:shadow-lg"
+          >
+            Skip to main content
+          </a>
           <LayoutGroup id="homebase-nav">
             <aside className="hb-side">
               <div className="hb-brand-row">
@@ -413,7 +419,7 @@ export default function AppNav({ children }: { children: ReactNode }) {
               </button>
             </nav>
           </LayoutGroup>
-          <div className="hb-content">
+          <div id="main-content" tabIndex={-1} className="hb-content outline-none">
             {target ? (
               target === "todo" ? (
                 <TodoSkeleton />
