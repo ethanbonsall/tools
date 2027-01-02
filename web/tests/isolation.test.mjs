@@ -22,6 +22,24 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
       $$ select current_setting('request.jwt.claim.sub', true)::uuid $$;
     create table auth.users(id uuid primary key);
     insert into auth.users values ('${first}'), ('${second}');
+    create schema storage;
+    grant usage on schema storage to authenticated;
+    create table storage.buckets(
+      id text primary key,
+      name text not null,
+      public boolean not null default false,
+      file_size_limit bigint,
+      allowed_mime_types text[]
+    );
+    create table storage.objects(
+      id uuid primary key default gen_random_uuid(),
+      bucket_id text not null references storage.buckets(id),
+      name text not null
+    );
+    alter table storage.objects enable row level security;
+    grant select, insert, update, delete on storage.objects to authenticated;
+    create function storage.foldername(name text) returns text[] language sql immutable as
+      $$ select string_to_array(trim(both '/' from name), '/') $$;
   `);
   await db.exec(await readFile(new URL("../bootstrap.sql", migrations), "utf8"));
   await db.exec(`
@@ -572,6 +590,81 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     assert.deepEqual(all, [{ user_id: first, description: "Add keyboard shortcuts" }]);
     const removed = await rows("delete from suggestions returning description");
     assert.deepEqual(removed, [{ description: "Add keyboard shortcuts" }]);
+    await db.exec("reset role");
+  });
+
+  await t.test("users.dismissed_guides syncs per account and cannot be read or changed by another user", async () => {
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${first}'`);
+    await rows(`insert into users(user_id) values ('${first}') on conflict (user_id) do nothing`);
+    assert.deepEqual(
+      await rows(`select dismissed_guides from users where user_id='${first}'`),
+      [{ dismissed_guides: [] }],
+    );
+    await rows(`update users set dismissed_guides = array['home','career'] where user_id='${first}'`);
+    await db.exec(`set request.jwt.claim.sub = '${second}'`);
+    assert.deepEqual(
+      await rows(`select dismissed_guides from users where user_id='${first}'`),
+      [],
+    );
+    assert.deepEqual(
+      await rows(`update users set dismissed_guides = array[]::text[] where user_id='${first}' returning user_id`),
+      [],
+    );
+    await db.exec(`set role anon`);
+    await assert.rejects(rows("select dismissed_guides from users"), { code: "42501" });
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${first}'`);
+    assert.deepEqual(
+      await rows(`select dismissed_guides from users where user_id='${first}'`),
+      [{ dismissed_guides: ["home", "career"] }],
+    );
+    await db.exec("reset role");
+  });
+
+  await t.test("Storage career-documents bucket enforces owner-only RLS for files", async () => {
+    await db.exec("reset role");
+    const [bucket] = await rows(`select public, file_size_limit, allowed_mime_types from storage.buckets where id='career-documents'`);
+    assert.equal(bucket.public, false);
+    assert.equal(Number(bucket.file_size_limit), 5242880);
+    assert.deepEqual(bucket.allowed_mime_types, ["application/pdf"]);
+
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${first}'`);
+    await rows(`insert into storage.objects(bucket_id, name) values ('career-documents', '${first}/transcript.pdf')`);
+    // User A cannot upload into User B's folder.
+    await assert.rejects(
+      rows(`insert into storage.objects(bucket_id, name) values ('career-documents', '${second}/transcript.pdf')`),
+      { code: "42501" },
+    );
+
+    // User B cannot list, update, rename into own folder, or delete User A's file.
+    await db.exec(`set request.jwt.claim.sub = '${second}'`);
+    assert.deepEqual(await rows(`select name from storage.objects where bucket_id='career-documents'`), []);
+    assert.deepEqual(
+      await rows(`update storage.objects set name='${second}/stolen.pdf' where name='${first}/transcript.pdf' returning name`),
+      [],
+    );
+    assert.deepEqual(
+      await rows(`delete from storage.objects where name='${first}/transcript.pdf' returning name`),
+      [],
+    );
+    await assert.rejects(
+      rows(`insert into storage.objects(bucket_id, name) values ('career-documents', '${first}/spoof.pdf')`),
+      { code: "42501" },
+    );
+
+    // Anonymous role has no access to Storage objects.
+    await db.exec("set role anon");
+    await assert.rejects(rows(`select name from storage.objects`), { code: "42501" });
+
+    // Owner A can still read and delete their own file.
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${first}'`);
+    assert.deepEqual(
+      await rows(`select name from storage.objects where bucket_id='career-documents'`),
+      [{ name: `${first}/transcript.pdf` }],
+    );
+    assert.deepEqual(
+      await rows(`delete from storage.objects where name='${first}/transcript.pdf' returning name`),
+      [{ name: `${first}/transcript.pdf` }],
+    );
     await db.exec("reset role");
   });
 });
