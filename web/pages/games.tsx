@@ -1,7 +1,7 @@
 import Head from "next/head";
 import { ArrowUpRight, Check } from "lucide-react";
 import { Skeleton } from "@/components/tools/Skeleton";
-import { PageGuide } from "@/components/homebase/PageGuide";
+import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
 import { useRequireAuth } from "@/lib/auth";
 import { useEntries } from "@/lib/entries";
 import { games, playedGames, type Game } from "@/lib/games";
@@ -90,6 +90,7 @@ export default function GamesPage() {
       <PageGuide
         userId={userId}
         pageId="games"
+        hideTrigger
         title="Daily Games"
         summary="A lightweight checklist for your favorite daily puzzles. Launching a game opens it in a new tab and automatically checks it off for today."
         steps={[
@@ -120,6 +121,9 @@ export default function GamesPage() {
           )}
         </div>
       )}
+      <div className="mt-6 flex justify-end">
+        <GuideButton userId={userId} pageId="games" label="Guide" />
+      </div>
     </main>
   );
 }

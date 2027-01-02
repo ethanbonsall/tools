@@ -28,7 +28,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { QuickAdd } from "@/components/homebase/QuickAdd";
-import { PageGuide } from "@/components/homebase/PageGuide";
+import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
 import { useRequireAuth } from "@/lib/auth";
 import { Modal } from "@/components/homebase/Modal";
 import { Skeleton } from "@/components/tools/Skeleton";
@@ -488,6 +488,7 @@ export default function IdeasPage() {
       <PageGuide
         userId={userId}
         pageId="ideas"
+        hideTrigger
         title="Ideas scratchpad"
         summary="Capture rough thoughts, break them into step checklists, and drag cards to prioritize what you want to build or explore next."
         steps={[
@@ -601,6 +602,9 @@ export default function IdeasPage() {
           />
         )}
       </AnimatePresence>
+      <div className="mt-6 flex justify-end">
+        <GuideButton userId={userId} pageId="ideas" label="Guide" />
+      </div>
     </main>
   );
 }

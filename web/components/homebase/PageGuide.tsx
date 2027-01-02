@@ -29,6 +29,7 @@ type PageGuideProps = {
   steps?: string[];
   links?: GuideLink[];
   setupNote?: ReactNode;
+  hideTrigger?: boolean;
   className?: string;
 };
 
@@ -100,6 +101,49 @@ function useDismissedGuides(userId: string | null | undefined, pageId: string) {
   };
 }
 
+export function GuideButton({
+  userId,
+  pageId,
+  label = "Guide",
+  icon = "help",
+  iconOnly = false,
+  className = "",
+}: {
+  userId?: string | null;
+  pageId: string;
+  label?: string;
+  icon?: "help" | "info";
+  iconOnly?: boolean;
+  className?: string;
+}) {
+  const { ready, open, reopen } = useDismissedGuides(userId, pageId);
+  if (!userId || !ready || open) return null;
+  const Icon = icon === "info" ? Info : HelpCircle;
+  if (iconOnly) {
+    return (
+      <button
+        type="button"
+        onClick={reopen}
+        aria-label={label}
+        title={label}
+        className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line bg-surface/60 text-muted transition hover:border-mint/40 hover:text-ink ${className}`}
+      >
+        <Icon size={14} aria-hidden="true" />
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={reopen}
+      className={`inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/60 px-2.5 py-1 text-xs font-medium text-muted transition hover:border-mint/40 hover:text-ink ${className}`}
+    >
+      <Icon size={13} aria-hidden="true" />
+      {label}
+    </button>
+  );
+}
+
 export function PageGuide({
   userId,
   pageId,
@@ -108,6 +152,7 @@ export function PageGuide({
   steps,
   links,
   setupNote,
+  hideTrigger = false,
   className = "",
 }: PageGuideProps) {
   const { ready, open, dismiss, reopen } = useDismissedGuides(userId, pageId);
@@ -115,6 +160,7 @@ export function PageGuide({
   if (!userId || !ready) return null;
 
   if (!open) {
+    if (hideTrigger) return null;
     return (
       <div className={`mb-3 flex justify-end ${className}`}>
         <button
@@ -216,9 +262,11 @@ export function PageGuide({
 
 export function SetupBanner({
   userId,
+  hideTrigger = false,
   className = "",
 }: {
   userId?: string | null;
+  hideTrigger?: boolean;
   className?: string;
 }) {
   const { ready, open, dismiss, reopen } = useDismissedGuides(
@@ -229,6 +277,7 @@ export function SetupBanner({
   if (!userId || !ready) return null;
 
   if (!open) {
+    if (hideTrigger) return null;
     return (
       <div className={`mb-3 flex justify-end ${className}`}>
         <button

@@ -35,7 +35,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { Modal } from "@/components/homebase/Modal";
-import { PageGuide } from "@/components/homebase/PageGuide";
+import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
 import { TodoSkeleton } from "@/components/tools/Skeleton";
 import { useRequireAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabaseClient";
@@ -646,6 +646,7 @@ export default function WeekTodoCalendarPage() {
         <PageGuide
           userId={userId}
           pageId="todo"
+          hideTrigger
           title="ToDo board"
           summary="Organize tasks across the week or keep undated items in your backlog. Drag any task onto a day column to schedule it."
           steps={[
@@ -810,10 +811,19 @@ export default function WeekTodoCalendarPage() {
                 <h2>
                   Backlog <span>{visibleBacklog.length}</span>
                 </h2>
-                <button type="button" onClick={() => openCreate(null)}>
-                  <Plus aria-hidden="true" />
-                  Add task
-                </button>
+                <div className="flex items-center gap-1">
+                  <GuideButton
+                    userId={userId}
+                    pageId="todo"
+                    label="ToDo guide"
+                    iconOnly
+                    className="!h-[29px] !w-[29px] !rounded-[7px] !border-0 !bg-transparent !p-0 text-[var(--quiet)]"
+                  />
+                  <button type="button" onClick={() => openCreate(null)}>
+                    <Plus aria-hidden="true" />
+                    Add task
+                  </button>
+                </div>
               </header>
               <SortableContext
                 items={visibleBacklog.map((t) => "todo:" + t.id)}

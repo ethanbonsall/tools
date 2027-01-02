@@ -18,7 +18,7 @@ import { ApplicationDrawer } from "@/components/career/ApplicationDrawer";
 import { DiscoverPanel } from "@/components/career/DiscoverPanel";
 import { ExperienceBankPanel } from "@/components/career/ExperienceBankPanel";
 import { PipelineView } from "@/components/career/PipelineView";
-import { PageGuide } from "@/components/homebase/PageGuide";
+import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
 import { ResumeImportModal } from "@/components/career/ResumeImportModal";
 import { Skeleton } from "@/components/tools/Skeleton";
 import type {
@@ -295,6 +295,7 @@ export default function CareerPage() {
       <PageGuide
         userId={userId}
         pageId="career"
+        hideTrigger
         title="Career hub"
         summary="Track applications, manage your reusable Experience Bank, discover open roles, and tailor résumés and cover letters in one workflow."
         steps={[
@@ -550,6 +551,9 @@ export default function CareerPage() {
           />
         )}
       </AnimatePresence>
+      <div className="mt-6 flex justify-end">
+        <GuideButton userId={userId} pageId="career" label="Guide" />
+      </div>
     </main>
   );
 }

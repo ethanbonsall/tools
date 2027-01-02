@@ -46,7 +46,11 @@ import { progress as goalProgress } from "@/lib/goals";
 import { useEntries } from "@/lib/entries";
 import { useControls } from "@/components/tools/AppNav";
 import { Briefing, type Highlight } from "@/components/homebase/Briefing";
-import { PageGuide, SetupBanner } from "@/components/homebase/PageGuide";
+import {
+  GuideButton,
+  PageGuide,
+  SetupBanner,
+} from "@/components/homebase/PageGuide";
 import { Skeleton } from "@/components/tools/Skeleton";
 
 function Widget({
@@ -396,10 +400,11 @@ export default function Dashboard() {
           )}
         </div>
       </header>
-      <SetupBanner userId={userId} />
+      <SetupBanner userId={userId} hideTrigger />
       <PageGuide
         userId={userId}
         pageId="home"
+        hideTrigger
         title="Home dashboard"
         summary="Your daily overview pulls live signals from every section you enable. Dismiss anything you don’t need—none of these widgets change your saved data."
         steps={[
@@ -608,6 +613,15 @@ export default function Dashboard() {
           Choose sections
         </button>
       )}
+      <div className="mt-6 flex items-center justify-end gap-2">
+        <GuideButton
+          userId={userId}
+          pageId="setup-overview"
+          label="Setup info"
+          icon="info"
+        />
+        <GuideButton userId={userId} pageId="home" label="Guide" />
+      </div>
     </main>
   );
 }

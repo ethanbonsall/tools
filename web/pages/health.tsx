@@ -31,7 +31,7 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
-import { PageGuide } from "@/components/homebase/PageGuide";
+import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
 import { useRequireAuth } from "@/lib/auth";
 import { useToday } from "@/lib/useToday";
 import { useWorkspace } from "@/lib/workspace";
@@ -385,6 +385,7 @@ export default function HealthPage() {
       <PageGuide
         userId={userId}
         pageId="health"
+        hideTrigger
         title="Health tracker"
         summary="Log meals, workouts, sleep, mood, energy, and weight each day. Set your personal daily goals in Targets."
         steps={[
@@ -697,6 +698,9 @@ export default function HealthPage() {
           onClose={() => setShowSettings(false)}
         />
       )}
+      <div className="mt-6 flex justify-end">
+        <GuideButton userId={userId} pageId="health" label="Guide" />
+      </div>
     </main>
   );
 }

@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { DeleteConfirm } from "@/components/homebase/DeleteConfirm";
 import { Modal } from "@/components/homebase/Modal";
-import { PageGuide } from "@/components/homebase/PageGuide";
+import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
 import { Skeleton } from "@/components/tools/Skeleton";
 import { useRequireAuth } from "@/lib/auth";
 import {
@@ -1058,6 +1058,7 @@ export default function CalendarPage() {
       <PageGuide
         userId={userId}
         pageId="calendar"
+        hideTrigger
         title="Smart Calendar"
         summary="Plan your week with timed events, all-day items, and repeating schedules. Drag to create or move blocks directly on the grid."
         steps={[
@@ -2089,6 +2090,9 @@ export default function CalendarPage() {
           </div>
         </Modal>
       )}
+      <div className="mt-6 flex justify-end">
+        <GuideButton userId={userId} pageId="calendar" label="Guide" />
+      </div>
     </main>
   );
 }

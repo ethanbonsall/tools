@@ -4,7 +4,7 @@ import {
 } from "@/components/homebase/Preferences";
 import { IntegrationsSettings } from "@/components/homebase/IntegrationsSettings";
 import { DeleteConfirm } from "@/components/homebase/DeleteConfirm";
-import { PageGuide } from "@/components/homebase/PageGuide";
+import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
 import Head from "next/head";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
@@ -195,6 +195,7 @@ export default function ProfilePage() {
         <PageGuide
           userId={userId}
           pageId="profile"
+          hideTrigger
           title="Settings & API keys"
           summary="Customize your theme, choose which sections appear in your workspace, and optionally add your own encrypted API keys to unlock AI and bank syncing."
           steps={[
@@ -515,6 +516,9 @@ export default function ProfilePage() {
           <LogOut className="h-4 w-4" />
           Sign out
         </button>
+        <div className="mt-6 flex justify-end">
+          <GuideButton userId={userId} pageId="profile" label="Guide" />
+        </div>
       </main>
     </div>
   );

@@ -36,7 +36,7 @@ import {
   Target,
 } from "lucide-react";
 import { SavingsBank } from "@/components/homebase/SavingsBank";
-import { PageGuide } from "@/components/homebase/PageGuide";
+import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
 import { Modal } from "@/components/homebase/Modal";
 import { Skeleton } from "@/components/tools/Skeleton";
 import { useRequireAuth } from "@/lib/auth";
@@ -902,6 +902,7 @@ export default function GoalsPage() {
       <PageGuide
         userId={userId}
         pageId="goals"
+        hideTrigger
         title="Goals tracker"
         summary="Track Daily, Weekly, and One-time goals—either simple check-offs, numeric targets, or savings goals tied to your accounts."
         steps={[
@@ -1066,6 +1067,9 @@ export default function GoalsPage() {
           </Modal>
         )}
       </AnimatePresence>
+      <div className="mt-6 flex justify-end">
+        <GuideButton userId={userId} pageId="goals" label="Guide" />
+      </div>
     </main>
   );
 }

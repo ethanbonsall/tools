@@ -33,7 +33,7 @@ import { ManualAccount } from "@/components/finance/ManualAccount";
 import BankConnections from "@/components/finance/BankConnections";
 import { Modal } from "@/components/homebase/Modal";
 import { DeleteConfirm } from "@/components/homebase/DeleteConfirm";
-import { PageGuide } from "@/components/homebase/PageGuide";
+import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
 import { FinancesSkeleton } from "@/components/tools/Skeleton";
 import { useRequireAuth } from "@/lib/auth";
 import { appleStatement } from "@/lib/appleCard";
@@ -898,6 +898,7 @@ export default function FinancesPage() {
       <PageGuide
         userId={userId}
         pageId="finances"
+        hideTrigger
         title="Finances"
         summary="Track balances, recurring bills, monthly budgets, and spending. Manual accounts work immediately—Plaid bank syncing and Apple Card CSV imports are completely optional."
         steps={[
@@ -1822,6 +1823,9 @@ export default function FinancesPage() {
           </form>
         </Modal>
       )}
+      <div className="mt-6 flex justify-end">
+        <GuideButton userId={userId} pageId="finances" label="Guide" />
+      </div>
     </main>
   );
 }
