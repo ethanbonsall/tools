@@ -1232,31 +1232,40 @@ body {
 }
 .hb-landing {
   max-width: 1240px;
+  min-height: 100svh;
   margin: auto;
-  padding: 24px 5vw;
+  padding: 20px 5vw 24px;
+  display: flex;
+  flex-direction: column;
 }
 .hb-landing main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   text-align: center;
-  padding-top: 10vh;
+  padding-top: clamp(16px, 4vh, 48px);
 }
 .hb-landing h1 {
-  font-size: clamp(44px, 6vw, 84px);
+  font-size: clamp(40px, min(5.8vw, 9svh), 80px);
   letter-spacing: -0.065em;
 }
 .hb-landing p {
-  font-size: 18px;
+  font-size: clamp(16px, 1.35vw, 18px);
   max-width: 515px;
-  margin: 22px auto;
+  margin: clamp(14px, 2svh, 22px) auto;
   color: var(--quiet);
 }
 .hb-landing .hb-primary {
   width: fit-content;
-  margin: 28px auto 40px;
+  margin: clamp(16px, 2.5svh, 28px) auto clamp(20px, 3.5svh, 36px);
   height: 46px;
   padding-inline: 22px;
 }
 .hb-landscape {
+  width: 100%;
   aspect-ratio: 3.33;
+  max-height: clamp(180px, 34svh, 340px);
   background: url(/horizon.svg) center/cover;
   border-radius: 22px;
 }
