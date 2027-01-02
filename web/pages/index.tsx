@@ -42,6 +42,14 @@ export default function HomePage() {
         </Link>
         <div className="hb-landscape" aria-hidden="true" />
       </main>
+      <footer className="mt-3 flex items-center justify-center gap-4 text-xs text-muted">
+        <Link href="/privacy" className="hover:text-ink hover:underline">
+          Privacy
+        </Link>
+        <Link href="/terms" className="hover:text-ink hover:underline">
+          Terms
+        </Link>
+      </footer>
     </div>
   );
 }

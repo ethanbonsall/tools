@@ -261,14 +261,14 @@ export default function SignupPage() {
                 <input
                   type="password"
                   required
-                  minLength={6}
+                  minLength={10}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
                   autoComplete="new-password"
                 />
                 <p className="mt-1 text-[11px] text-muted">
-                  At least 6 characters.
+                  At least 10 characters.
                 </p>
               </div>
               {error ? (
@@ -291,6 +291,17 @@ export default function SignupPage() {
                 <Link href="/login" className="text-mint hover:underline">
                   Log in
                 </Link>
+              </p>
+              <p className="text-center text-[11px] text-muted">
+                By creating an account, you agree to our{" "}
+                <Link href="/terms" className="underline hover:text-ink">
+                  Terms
+                </Link>{" "}
+                and{" "}
+                <Link href="/privacy" className="underline hover:text-ink">
+                  Privacy Policy
+                </Link>
+                .
               </p>
             </form>
           )}
