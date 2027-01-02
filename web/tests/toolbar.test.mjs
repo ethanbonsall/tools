@@ -143,12 +143,26 @@ test("assist saves only selected edits for the signed-in owner, guarded by the p
                     { label: "Network", url: "https://linkedin.com/in/test" },
                   ],
                   skills: [{ category: "Coding", items: ["SQL", "Java"] }],
-                  education: [{ school: "Example", gradDate: "May 2027", field:"Computer Science and Data Science" }],
+                  education: [
+                    {
+                      school: "Example",
+                      gradDate: "May 2027",
+                      field: "Computer Science and Data Science",
+                    },
+                  ],
                   experiences: [
                     { company: "Early", endDate: "2026-01" },
-                    { company: "Later", endDate: "2026-12", supervisor:"Example" },
-                    { company: "Current", current:true, location:"Durham, NC" },
-                    { company: "Club", kind:"leadership", current:true },
+                    {
+                      company: "Later",
+                      endDate: "2026-12",
+                      supervisor: "Example",
+                    },
+                    {
+                      company: "Current",
+                      current: true,
+                      location: "Durham, NC",
+                    },
+                    { company: "Club", kind: "leadership", current: true },
                   ],
                   qa_defaults: [{ question: "Prior", answer: "Kept" }],
                 },
@@ -173,11 +187,17 @@ test("assist saves only selected edits for the signed-in owner, guarded by the p
       { json: (o) => o, status: (n) => ({ end: () => n }) },
     );
   const bank = await call({});
-  assert.equal(bank.work.map(e => e.company).join(","), "Current,Later,Early");
+  assert.equal(
+    bank.work.map((e) => e.company).join(","),
+    "Current,Later,Early",
+  );
   assert.equal(bank.work[1].supervisor, "Example");
   assert.equal(bank.work[0].end, "");
   assert.equal(bank.work[0].city, "Durham");
-  assert.equal(reviewRows([{label:"Major/Discipline",index:1}],bank.fields)[0].value, "Computer Science and Data Science");
+  assert.equal(
+    reviewRows([{ label: "Major/Discipline", index: 1 }], bank.fields)[0].value,
+    "Computer Science and Data Science",
+  );
   const mapped = reviewRows(
     [
       "Website link",
@@ -827,8 +847,11 @@ test("cover letter prompt omits headers/cliches and strips accidental salutation
       "Sincerely, Ethan Bonsall",
     ],
   });
-  const close = "Thank you for your time. I would welcome a conversation about your reporting tools.";
-  assert.deepEqual(validateCoverLetter({ paragraphs: [close] }).paragraphs, [close]);
+  const close =
+    "Thank you for your time. I would welcome a conversation about your reporting tools.";
+  assert.deepEqual(validateCoverLetter({ paragraphs: [close] }).paragraphs, [
+    close,
+  ]);
   assert.equal(validateCoverLetter({ paragraphs: ["x".repeat(2201)] }), null);
   assert.deepEqual(cleaned.paragraphs.length, 2);
   assert.ok(!cleaned.paragraphs.some((p) => /Dear |Sincerely/i.test(p)));
@@ -854,15 +877,23 @@ test("cover letter accepts a full tailored letter, validates location, and rende
     full_name: "Ethan Bonsall",
     email: "ethan@example.com",
     location: "Chapel Hill, NC",
-    links: [{ id: "1", label: "LinkedIn", url: "https://linkedin.com/in/ethanbonsall" }],
+    links: [
+      {
+        id: "1",
+        label: "LinkedIn",
+        url: "https://linkedin.com/in/ethanbonsall",
+      },
+    ],
     experiences: [{ company: "Marsh McLennan Agency" }],
     projects: [{ name: "Homebase" }],
   };
   assert.equal(draft.companyLocation, "Manassas, VA");
   assert.equal(letterNeedsRevision(draft, profile), false);
   assert.equal(
-    validateCoverLetter({ companyLocation: "Remote", paragraphs: ["Sample paragraph."] })
-      .companyLocation,
+    validateCoverLetter({
+      companyLocation: "Remote",
+      paragraphs: ["Sample paragraph."],
+    }).companyLocation,
     undefined,
   );
   const text = formatCoverLetterText(profile, draft, {
@@ -1098,7 +1129,9 @@ test("cover letter retries transient 503 responses and falls back to backup mode
     undefined,
     {
       full_name: "Example",
-      projects: [{ name: "Demo", bullets: ["Built a dashboard to track projects."] }],
+      projects: [
+        { name: "Demo", bullets: ["Built a dashboard to track projects."] },
+      ],
     },
     "Acme",
     "Engineer",
@@ -1278,7 +1311,7 @@ test("application navigation keeps the matched job and separates ADP listings", 
 });
 
 test("Workday only drops a reviewed PDF in an unambiguous résumé zone", async () => {
-  const {document} = amazon("My Experience");
+  const { document } = amazon("My Experience");
   const events = [];
   let label = "Résumé/CV";
   const zone = {
@@ -1286,42 +1319,73 @@ test("Workday only drops a reviewed PDF in an unambiguous résumé zone", async 
     querySelector: () => ({ disabled: false }),
     closest: () => ({
       getAttribute: () => "",
-      querySelector: s => s.startsWith("legend") ? { textContent: label } : null,
+      querySelector: (s) =>
+        s.startsWith("legend") ? { textContent: label } : null,
       querySelectorAll: () => [],
     }),
-    dispatchEvent: e => events.push(e),
+    dispatchEvent: (e) => events.push(e),
   };
   let zones = [zone];
-  document.querySelectorAll = s => s.includes("file-upload-drop-zone") ? zones : [];
+  document.querySelectorAll = (s) =>
+    s.includes("file-upload-drop-zone") ? zones : [];
   const run = runInNewContext("(" + applicationPage.toString() + ")", {
-    document, location: new URL("https://example.wd5.myworkdayjobs.com/careers/job/SWE/apply"),
-    File, atob, setTimeout: fn => fn(),
-    DataTransfer: class { files=[]; items={add:f=>this.files.push(f)}; },
-    DragEvent: class { constructor(type,init){ this.type=type;this.dataTransfer=init.dataTransfer; } },
+    document,
+    location: new URL(
+      "https://example.wd5.myworkdayjobs.com/careers/job/SWE/apply",
+    ),
+    File,
+    atob,
+    setTimeout: (fn) => fn(),
+    DataTransfer: class {
+      files = [];
+      items = { add: (f) => this.files.push(f) };
+    },
+    DragEvent: class {
+      constructor(type, init) {
+        this.type = type;
+        this.dataTransfer = init.dataTransfer;
+      }
+    },
   });
   const page = await run();
   assert.equal(page.hasResume, true);
   assert.equal(events.length, 0);
-  const file = {name:"Tailored.pdf",pdf:btoa("%PDF-test")};
-  label="Transcript";
-  await assert.rejects(run({...page,file}));
-  label="Résumé";
-  zones=[zone,zone];
-  assert.equal((await run()).hasResume,false);
-  zones=[zone];
-  document.body.innerText=file.name;
-  assert.ok((await run({...page,file})).shown);
-  assert.deepEqual(events.map(e=>e.type),["dragenter","dragover","drop"]);
-  assert.equal(events.at(-1).dataTransfer.files[0].name,file.name);
+  const file = { name: "Tailored.pdf", pdf: btoa("%PDF-test") };
+  label = "Transcript";
+  await assert.rejects(run({ ...page, file }));
+  label = "Résumé";
+  zones = [zone, zone];
+  assert.equal((await run()).hasResume, false);
+  zones = [zone];
+  document.body.innerText = file.name;
+  assert.ok((await run({ ...page, file })).shown);
+  assert.deepEqual(
+    events.map((e) => e.type),
+    ["dragenter", "dragover", "drop"],
+  );
+  assert.equal(events.at(-1).dataTransfer.files[0].name, file.name);
 });
 
 test("Workday multi-step pages keep the correct tenant and requisition", async () => {
   const { sameListing } = await import("../extension/listing.mjs");
-  const url = "https://example.wd5.myworkdayjobs.com/jobs/job/NC/Software-Engineer_R12345";
+  const url =
+    "https://example.wd5.myworkdayjobs.com/jobs/job/NC/Software-Engineer_R12345";
   const record = { url, owner: "me", expires: Date.now() + 60000 };
   assert.ok(sameListing(record, url + "/apply/autofillCV", "me"));
-  assert.ok(!sameListing(record, url.replace("12345","12346") + "/apply/manually", "me"));
-  assert.ok(!sameListing(record, url.replace("example","other") + "/apply/manually", "me"));
+  assert.ok(
+    !sameListing(
+      record,
+      url.replace("12345", "12346") + "/apply/manually",
+      "me",
+    ),
+  );
+  assert.ok(
+    !sameListing(
+      record,
+      url.replace("example", "other") + "/apply/manually",
+      "me",
+    ),
+  );
 });
 
 test("Workday button[aria-haspopup=listbox] dropdowns scan options, skip helper input, and fill saved EEO values", async () => {
@@ -1337,7 +1401,11 @@ test("Workday button[aria-haspopup=listbox] dropdowns scan options, skip helper 
       isConnected: true,
       labels: [{ innerText: labelText }],
       getAttribute: (k) =>
-        k === "aria-haspopup" ? "listbox" : k === "aria-label" ? ariaLabel : null,
+        k === "aria-haspopup"
+          ? "listbox"
+          : k === "aria-label"
+            ? ariaLabel
+            : null,
       getClientRects: () => [{}],
       closest: (s) =>
         s === '[data-automation-id^="formField-"]'
@@ -1378,14 +1446,30 @@ test("Workday button[aria-haspopup=listbox] dropdowns scan options, skip helper 
   };
 
   const fields = [
-    ...makeDropdown("Please Select Your Gender", "gender", "Please Select Your Gender Select One", ["Male", "Female", "Decline"]),
-    ...makeDropdown("Are you Hispanic/Latino?", "hispanicOrLatino", null, ["Yes", "No"]),
-    ...makeDropdown("Please Select Your Race/Ethnicity", "ethnicity", "Please Select Your Race/Ethnicity Select One", ["White (Not Hispanic or Latino)", "Black or African American"]),
+    ...makeDropdown(
+      "Please Select Your Gender",
+      "gender",
+      "Please Select Your Gender Select One",
+      ["Male", "Female", "Decline"],
+    ),
+    ...makeDropdown("Are you Hispanic/Latino?", "hispanicOrLatino", null, [
+      "Yes",
+      "No",
+    ]),
+    ...makeDropdown(
+      "Please Select Your Race/Ethnicity",
+      "ethnicity",
+      "Please Select Your Race/Ethnicity Select One",
+      ["White (Not Hispanic or Latino)", "Black or African American"],
+    ),
     ...makeDropdown(
       "If you believe you  belong to any of the protect Veteran Status below, please indicate by making the appropriate selection:",
       "veteranStatus",
       "If you believe you  belong to any of the protect Veteran Status below, please indicate by making the appropriate selection: Select One",
-      ["I am not a protected veteran", "I identify as one or more of the classifications of protected veteran"],
+      [
+        "I am not a protected veteran",
+        "I identify as one or more of the classifications of protected veteran",
+      ],
     ),
   ];
 
@@ -1405,9 +1489,16 @@ test("Workday button[aria-haspopup=listbox] dropdowns scan options, skip helper 
   };
   const run = runInNewContext("(" + applicationPage.toString() + ")", {
     document,
-    location: new URL("https://example.wd5.myworkdayjobs.com/jobs/job/NC/Engineer_R1/apply"),
+    location: new URL(
+      "https://example.wd5.myworkdayjobs.com/jobs/job/NC/Engineer_R1/apply",
+    ),
     getComputedStyle: () => ({ visibility: "visible" }),
-    KeyboardEvent: class { constructor(type, init = {}) { this.type = type; Object.assign(this, init); } },
+    KeyboardEvent: class {
+      constructor(type, init = {}) {
+        this.type = type;
+        Object.assign(this, init);
+      }
+    },
     setTimeout: (fn) => fn(),
   });
 
@@ -1434,4 +1525,476 @@ test("Workday button[aria-haspopup=listbox] dropdowns scan options, skip helper 
   const filled = await run({ ...page, matches: rows });
   assert.equal(filled.count, 4);
   assert.equal((await run()).filled, 4);
+});
+
+test("eligibility and sponsorship use saved answers across phrasing, never citizenship or unrelated facts", () => {
+  const fields = [
+    ["Are you authorized to work in the United States?", "Yes"],
+    ["Do you need employer sponsorship now?", "No"],
+    ["Will you need employer sponsorship in the future?", "No"],
+    ["Do you have the unrestricted right to work in the United States?", "Yes"],
+  ];
+  const rows = reviewRows(
+    [
+      "Are you eligible for employment in the U.S.? (required)",
+      "Are you legally authorized to work in the US without visa sponsorship?",
+      "Do you have unrestricted authorization to work in the USA?",
+      "Will you now or in the future need visa sponsorship?",
+      "Do you require sponsorship for work authorization?",
+      "Are you a US citizen?",
+      "Are you legally authorized to work in Canada?",
+      "Will you require relocation and visa sponsorship?",
+      "Have you ever been formally trained on how to use a forklift?",
+    ].map((label, index) => ({ index, label, choices: ["Yes", "No"] })),
+    fields,
+  );
+  assert.deepEqual(
+    rows.map((r) => r.value),
+    ["Yes", "Yes", "Yes", "No", "No", "", "", "", ""],
+  );
+  assert.equal(reviewRows([rows[0]], [])[0].value, "");
+});
+test("PrismHR nested options use their question and update in place without changing URL", async () => {
+  const question = {
+    innerText: "Are you eligible for employment in the U.S.? (required)",
+  };
+  const wrap = {
+    previousElementSibling: question,
+    closest: () => null,
+    getAttribute: () => null,
+    querySelector: () => null,
+    querySelectorAll: () => controls,
+  };
+  const controls = ["Yes", "No"].map((value) => ({
+    type: "radio",
+    name: "job_assessment.question_1",
+    tagName: "INPUT",
+    getAttribute: (k) => (k === "aria-label" ? value : null),
+    labels: [{ innerText: "" }],
+    getClientRects: () => [{}],
+    closest: (s) => (s.includes(".form-input-container") ? wrap : null),
+  }));
+  const run = runInNewContext("(" + applicationPage.toString() + ")", {
+    location: new URL("https://example.prismhr-hire.com/job/123"),
+    getComputedStyle: () => ({ visibility: "visible" }),
+    document: {
+      title: "Developer",
+      body: { innerText: "" },
+      querySelector: () => null,
+      querySelectorAll: () => controls,
+    },
+  });
+  const page = await run();
+  assert.equal(page.labels.length, 1);
+  assert.equal(
+    page.labels[0].label,
+    "Are you eligible for employment in the U.S.?",
+  );
+  assert.deepEqual([...page.labels[0].choices], ["Yes", "No"]);
+  assert.equal((await run("watch"))[2], page.structure);
+  question.innerText = "Have you held this position before?";
+  assert.notEqual((await run("watch"))[2], page.structure);
+});
+
+test("application popups keep the correct listing across Hirebridge and PrismHR paths", async () => {
+  const { sameListing } = await import("../extension/listing.mjs");
+  const saved = {
+    owner: "me",
+    expires: Date.now() + 60000,
+    url: "https://recruit.hirebridge.com/v3/Jobs/JobDetails.aspx?cid=8115&jid=355338",
+  };
+  const form =
+    "https://recruit.hirebridge.com/v3/applicationv2/JobApplylogin.aspx?cid=8115&jid=355338";
+  assert.ok(sameListing(saved, form, "me"));
+  assert.equal(
+    sameListing(saved, form.replace("355338", "355339"), "me"),
+    false,
+  );
+  saved.url = "https://example.prismhr-hire.com/job/1234";
+  assert.ok(sameListing(saved, saved.url + "/junior-developer", "me"));
+  assert.equal(
+    sameListing(saved, saved.url.replace("example", "other"), "me"),
+    false,
+  );
+});
+
+test("state codes, conditional UKG demographics, GPA and sponsorship use the saved bank", () => {
+  const fields = [
+    ["State", "NC"],
+    ["GPA", "3.7"],
+    ["Are you Hispanic/Latino?", "No"],
+    ["Do you need employer sponsorship now?", "No"],
+    ["Will you need employer sponsorship in the future?", "No"],
+  ];
+  const controls = [
+    ["State/Province:", ["Alabama", "North Carolina"]],
+    ["Ethnic Origin", ["Hispanic/Latino", "Not Hispanic/Latino"]],
+    ["Please indicate your cumulative GPA.", []],
+    [
+      "Do you now, or will you in the future, require sponsorship for employment visa status (e.g., H-1B visa status, etc.) to work legally for our Company in the United States (Required)?",
+      ["Yes", "No"],
+    ],
+    ["What is your visa status?", []],
+  ].map(([label, choices], index) => ({ index, label, choices }));
+  assert.deepEqual(
+    reviewRows(controls, fields).map((row) => row.value),
+    ["North Carolina", "Not Hispanic/Latino", "3.7", "No", ""],
+  );
+});
+test("invalidated Career bridge leaves the original link active", async () => {
+  const handlers = {};
+  const page = { addEventListener: (name, fn) => (handlers[name] = fn) };
+  runInNewContext(await readFile("extension/bridge.js", "utf8"), {
+    window: page,
+    document: page,
+    location: { pathname: "/career" },
+    chrome: {
+      runtime: {
+        sendMessage() {
+          throw Error("Extension context invalidated");
+        },
+      },
+    },
+  });
+  handlers.click({
+    isTrusted: true,
+    target: {
+      closest: () => ({
+        dataset: { homebaseListing: "{}" },
+        href: "https://example.org/job",
+      }),
+    },
+    preventDefault() {
+      assert.fail("navigation was cancelled");
+    },
+  });
+});
+
+test("Hirebridge confirmation and bilingual questions use the right profile fields", () => {
+  const rows = [
+    ["Verify Email Address", []],
+    ["Cell Phone", []],
+    [
+      "Do you currently have legal authorization to work in the Unites States?",
+      ["Yes", "No"],
+    ],
+    ["GENDER / GÉNERO", ["Female", "Male"]],
+    ["RACE/ETHNICITY / RAZA/ETNICIDAD", ["White (not Hispanic or Latino)"]],
+    ["Veteran status", ["YES I am a veteran", "NO I am not a veteran"]],
+  ].map(([label, choices], index) => ({ index, label, choices }));
+  const bank = [
+    ["Email", "name@example.com"],
+    ["Phone", "5550101"],
+    ["Gender", "Male"],
+    ["Race", "White"],
+    ["Are you Hispanic/Latino?", "No"],
+    ["Veteran status", "I am not a veteran"],
+    ["Are you authorized to work in the United States?", "Yes"],
+  ];
+  assert.deepEqual(
+    reviewRows(rows, bank).map((r) => r.value),
+    [
+      "name@example.com",
+      "5550101",
+      "Yes",
+      "Male",
+      "White (not Hispanic or Latino)",
+      "NO I am not a veteran",
+    ],
+  );
+});
+
+test("US employment visa petition uses explicit current and future sponsorship answers", () => {
+  const q = [
+    {
+      label:
+        "Will you now or in the future require Advantive to file a petition or application for employment-based visa status on your behalf to begin or continue employment with our company?",
+      index: 0,
+      choices: ["Yes", "No"],
+    },
+  ];
+  const fields = [
+    ["Do you need employer sponsorship now?", "No"],
+    ["Will you need employer sponsorship in the future?", "No"],
+  ];
+  assert.equal(reviewRows(q, fields)[0].value, "No");
+  assert.equal(reviewRows(q, fields.slice(0, 1))[0].value, "");
+});
+
+test("a confirmed non-veteran answer can be reused across portals", () => {
+  const q = [
+    { label: "Are you a protected veteran?", index: 0, choices: ["Yes", "No"] },
+  ];
+  assert.equal(
+    reviewRows(q, [["Veteran status", "NO I am not a veteran"]])[0].value,
+    "No",
+  );
+});
+
+test("title-first employers scope role, office location and segmented dates to one job", () => {
+  const work = [
+    {
+      role: "Analyst",
+      company: "Lab",
+      city: "Durham",
+      state: "NC",
+      start: "Aug 2026",
+      end: "2026-12",
+      description: "Research",
+    },
+  ];
+  const labels = [
+    "Job Title",
+    "Company / Organization",
+    "Location",
+    "From month",
+    "From year",
+    "To month",
+    "To year",
+    "Role Description",
+  ].map((label, index) => ({
+    label,
+    index,
+    employmentGroup: 1,
+    spin: true,
+    choices: [],
+  }));
+  assert.deepEqual(
+    reviewRows(labels, [["Current Location", "Raleigh"]], [], work).map(
+      (r) => r.value,
+    ),
+    ["Analyst", "Lab", "Durham, NC", "08", "2026", "12", "2026", "Research"],
+  );
+});
+test("posted-location eligibility requires a US location and inferred answers stay drafts", () => {
+  const fields = [
+    ["Are you authorized to work in the United States?", "Yes"],
+    ["Do you need employer sponsorship now?", "No"],
+    ["Will you need employer sponsorship in the future?", "No"],
+  ];
+  const labels = [
+    "Are you legally authorized to work in any of the posted location for this requisition?",
+    "Will you now or in the future require sponsorship for an employment visa for any of the posted locations (for example, if you are on a temporary visa)?",
+    "Are you a government official?",
+  ].map((label, index) => ({ index, label, choices: ["Yes", "No"] }));
+  const ai = [{ id: "2", question: labels[2].label, answer: "No" }];
+  assert.deepEqual(
+    reviewRows(labels, fields, ai).map((r) => r.source),
+    ["Needs answer", "Needs answer", "Gemini"],
+  );
+  assert.deepEqual(
+    reviewRows(
+      labels.map((r) => ({ ...r, usPosting: true })),
+      fields,
+      ai,
+    ).map((r) => r.value),
+    ["Yes", "No", "No"],
+  );
+});
+
+test("UKG fills one skill and keeps the link title paired to its own URL", () => {
+  const labels = [
+    { index: 0, label: "Skills", skillPicker: true, usedSkills: ["Python"] },
+    { index: 1, label: "Link Title", linkSlot: 1, linkKind: "title" },
+    { index: 2, label: "URL", linkSlot: 1, linkKind: "url" },
+  ];
+  assert.deepEqual(
+    reviewRows(labels, [
+      ["Skills", "Python, Java, C++"],
+      ["LinkedIn", "https://linkedin.com/in/person"],
+      ["Website", "https://example.org/"],
+    ]).map((r) => r.value),
+    ["Java", "Website", "https://example.org/"],
+  );
+});
+
+test("UKG education uses expected graduation and never borrows employment dates", () => {
+  const labels = [
+    "School Name",
+    "Level of Education / Degree",
+    "Major",
+    "From year",
+    "To month",
+    "To year",
+  ].map((label, index) => ({
+    label,
+    index,
+    choices:
+      label === "To month"
+        ? ["Apr", "May", "Jun"]
+        : label === "Major"
+          ? ["Computer Science", "Mathematics"]
+          : [],
+  }));
+  const fields = [
+    ["School", "Example University"],
+    ["Degree", "Bachelor's Degree"],
+    ["Discipline", "Computer Science"],
+    ["Graduation date", "May 9, 2027"],
+  ];
+  const rows = reviewRows(
+    labels,
+    fields,
+    [],
+    [{ start: "May 2025", end: "Dec 2026" }],
+  );
+  assert.deepEqual(
+    rows.map((r) => r.value),
+    [
+      "Example University",
+      "Bachelor's Degree",
+      "Computer Science",
+      "",
+      "May",
+      "2027",
+    ],
+  );
+});
+
+test("Workday month 12 is inserted as one input event and verified against the committed value", async () => {
+  const { document } = amazon("My Experience");
+  const received = [];
+  class Control {
+    constructor(id, label) {
+      this.id = id;
+      this.name = id;
+      this.labels = [{ innerText: label }];
+      this.tagName = "INPUT";
+      this.type = "text";
+      this.isConnected = true;
+      this.value = "";
+    }
+    get value() {
+      return this.text;
+    }
+    set value(value) {
+      this.text = value;
+    }
+    getAttribute(name) {
+      return name === "aria-valuetext" ? this.committed || "MM" : null;
+    }
+    getClientRects() {
+      return [{}];
+    }
+    closest() {
+      return null;
+    }
+    focus() {}
+    blur() {}
+    dispatchEvent(e) {
+      if (e.type === "input") {
+        received.push(e.data);
+        this.committed = e.data;
+      }
+    }
+  }
+  const controls = [
+    "Job Title",
+    "Company",
+    "Month",
+    "Year",
+    "Month",
+    "Year",
+  ].map((name, i) => new Control(String(i), name));
+  document.querySelectorAll = (s) =>
+    s.startsWith("input,textarea") ? controls : [];
+  document.querySelector = () => null;
+  const run = runInNewContext("(" + applicationPage.toString() + ")", {
+    document,
+    location: new URL("https://example.wd5.myworkdayjobs.com/job/RTP-US/apply"),
+    HTMLInputElement: Control,
+    Event,
+    InputEvent: class {
+      constructor(type, opts) {
+        this.type = type;
+        Object.assign(this, opts);
+      }
+    },
+    setTimeout: (fn) => fn(),
+    getComputedStyle: () => ({ visibility: "visible" }),
+  });
+  const page = await run();
+  const target = page.labels.find((f) => f.label === "To month");
+  assert.ok(target?.spin);
+  const result = await run({ ...page, matches: [{ ...target, value: "12" }] });
+  assert.deepEqual(received, ["12"]);
+  assert.equal(result.count, 1);
+});
+
+test("Workday listbox aria-label strips trailing Select One Required and safe relocation checkbox fills", async () => {
+  const { document } = amazon("My Information");
+  let relocChecked = false;
+  const listboxBtn = {
+    tagName: "BUTTON",
+    type: "button",
+    id: "phoneNumber--phoneType",
+    name: "phoneType",
+    innerText: "Select One",
+    value: "",
+    isConnected: true,
+    getAttribute: (k) =>
+      k === "aria-haspopup"
+        ? "listbox"
+        : k === "aria-label"
+          ? "Phone Device Type Select One Required"
+          : null,
+    getClientRects: () => [{}],
+    closest: () => null,
+    focus() {},
+    click() {},
+  };
+  const relocBox = {
+    tagName: "INPUT",
+    type: "checkbox",
+    id: "WillingToRelocate",
+    name: "WillingToRelocate",
+    labels: [{ innerText: "Willing to relocate" }],
+    isConnected: true,
+    get checked() {
+      return relocChecked;
+    },
+    getAttribute: () => null,
+    getClientRects: () => [{}],
+    closest: () => null,
+    click() {
+      relocChecked = true;
+    },
+  };
+  const consentBox = {
+    tagName: "INPUT",
+    type: "checkbox",
+    id: "disclosure_agree",
+    name: "disclosure_agree",
+    labels: [{ innerText: "I agree to the terms and disclosure" }],
+    isConnected: true,
+    checked: false,
+    getAttribute: () => null,
+    getClientRects: () => [{}],
+    closest: () => null,
+    click() {
+      throw Error("Must never check consent");
+    },
+  };
+  document.querySelectorAll = (s) =>
+    s.startsWith("input,textarea") ? [listboxBtn, relocBox, consentBox] : [];
+  document.querySelector = () => null;
+  const run = runInNewContext("(" + applicationPage.toString() + ")", {
+    document,
+    location: new URL("https://cisco.wd5.myworkdayjobs.com/en-US/Cisco_Careers/job/x/apply"),
+    Event,
+    setTimeout: (fn) => fn(),
+    getComputedStyle: () => ({ visibility: "visible" }),
+  });
+  const page = await run();
+  assert.deepEqual(
+    JSON.stringify(page.labels.map((l) => l.label)),
+    JSON.stringify(["Phone Device Type", "Willing to relocate"]),
+  );
+  const relocMatch = reviewRows(page.labels, [
+    ["Are you willing to relocate within the US?", "Yes"],
+  ]).find((r) => r.label === "Willing to relocate");
+  assert.equal(relocMatch.value, "Yes");
+  const applied = await run({ ...page, matches: [relocMatch] });
+  assert.equal(applied.count, 1);
+  assert.equal(relocChecked, true);
 });

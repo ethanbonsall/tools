@@ -43,19 +43,26 @@ async function start() {
   byId("role").textContent = page.role;
   byId("step").textContent = page.heading !== page.role ? page.heading : "";
   // The panel survives multi-step navigation. Only reset edits on a new step.
-  let checking = false;
+  let checking = false,
+    busy = false,
+    pendingStructure;
   const timer = setInterval(async () => {
-    if (checking || document.hidden) return;
+    if (checking || busy || document.hidden) return;
     checking = true;
     try {
       const [next] = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        func: () => [
-          location.href,
-          document.querySelector("h1")?.innerText?.trim() || "",
-        ],
+        func: applicationPage,
+        args: ["watch"],
       });
+      const structure = next.result[2];
+      // Two identical reads keep transient menus and loading skeletons
+      // from resetting a review during a single-page navigation.
+      const changed = structure && structure !== page.structure;
+      const stableChange = changed && structure === pendingStructure;
+      pendingStructure = changed ? structure : undefined;
       if (
+        stableChange ||
         next.documentId !== target.documentIds[0] ||
         next.result[0] !== page.url ||
         next.result[1] !== page.heading
@@ -67,11 +74,18 @@ async function start() {
       clearInterval(timer);
       document.querySelector("main").hidden = true;
       byId("apply").hidden = true;
+      byId("saved-only").hidden = true;
       notify("Page access changed. Click Homebase on the application again.");
     } finally {
       checking = false;
     }
-  }, 1200);
+  }, 700);
+  if (page.login && !page.labels.length) {
+    notify(
+      "Sign in on the employer’s site. Homebase will check the next section automatically. If the site changes domains, click Homebase again.",
+    );
+    return;
+  }
   const tabs = await chrome.tabs.query({
     url: "https://tools.ethanbonsall.com/career*",
   });
@@ -191,11 +205,10 @@ async function start() {
     const latest = await call({});
     if (latest.owner !== bank.owner)
       throw Error("Homebase account changed. Reopen the extension.");
-    const current = await run();
+    const current = await run("check");
     verify(current, latest.blocks);
     return current;
   }
-  let busy = false;
   function action(button, fn) {
     button.onclick = async () => {
       if (busy) return;
@@ -335,7 +348,8 @@ async function start() {
   const metrics = byId("summary");
   metrics.hidden = false;
   let reviewed = page.filled || 0;
-  function updateCounts(drafts, blank) {
+  function updateCounts(drafts, blank, ready = 0) {
+    byId("ready").textContent = String(ready);
     byId("filled").textContent = String(reviewed);
     byId("drafted").textContent = String(drafts);
     byId("remaining").textContent = String(blank);
@@ -536,18 +550,15 @@ async function start() {
   async function questions() {
     if (!page.labels.length) return;
     const fields = page.labels;
-    const missing = reviewRows(fields, bank.fields, [], bank.work)
-      .filter(
-        (f) =>
-          !f.factual &&
-          !f.value &&
-          !/\b(race|racial|ethnic\w*|hispanic|latino|gender|veteran|disabilit\w*|pronouns?|linkedin|website|github)\b/i.test(
-            f.label,
-          ) &&
-          !/^(name|first name|last name|full name|email|phone|city|address|zip|postal code|search|url|password)$/i.test(
-            f.label.trim(),
-          ),
-      )
+    const lookup = fields.map(field=>({ ...field, bankQuestion: /years? of (?:relevant |related )?(?:work |professional )?experience.*(?:position|role|job)/i.test(field.label) ? role+" — "+field.label : field.label }));
+    const lookupBank = bank.fields.slice();
+    for (const f of lookup) {
+      if(f.bankQuestion === f.label) continue;
+      const entry = bank.fields.find(([q])=>q===f.bankQuestion);
+      if(entry)lookupBank.push([f.label,entry[1]]);
+    }
+    const missing = reviewRows(lookup, lookupBank, [], bank.work, company)
+      .filter(f=>!f.factual && !f.value)
       .map((f) => ({
         id: String(f.index),
         question: f.label,
@@ -572,7 +583,7 @@ async function start() {
         }
       }
     }
-    const prepared = reviewRows(fields, bank.fields, ai, bank.work);
+    const prepared = reviewRows(lookup, lookupBank, ai, bank.work, company);
     const rows = prepared
       .sort(
         (a, b) => Number(a.source === "Saved") - Number(b.source === "Saved"),
@@ -593,7 +604,7 @@ async function start() {
           input.rows = Math.min(7, Math.max(2, Math.ceil(f.value.length / 42)));
         input.value = f.value;
         const row = element("div", "", section, "row");
-        element("span", f.source, row);
+        const badge=element("span", f.source, row);
         const saveLabel = element("label", "", row);
         const save = element("input", "", saveLabel);
         save.type = "checkbox";
@@ -601,14 +612,21 @@ async function start() {
           saveLabel.hidden = true;
           if (!f.value) element("span", "Edit in Experience Bank", row);
         } else saveLabel.append(" Save to bank");
-        return { f, input, save };
+        return { f, input, save, section, badge };
       });
-    const tally = () =>
+    const savedOnly = byId("saved-only");
+    const savedAnswer = (r) =>
+      r.f.source === "Saved" && r.input.value === r.f.value && !!r.f.value;
+    const tally = () => {
+      savedOnly.hidden = !rows.some(savedAnswer);
       updateCounts(
         rows.filter((r) => r.f.source === "Gemini" && r.input.value.trim())
           .length,
         rows.filter((r) => !r.input.value.trim()).length,
+        rows.filter((r) => r.f.source !== "Gemini" && r.input.value.trim())
+          .length,
       );
+    };
     tally();
     refreshDrafts = async () => {
       const pending = rows
@@ -654,6 +672,8 @@ async function start() {
           if (!val) continue;
           hit.input.value = val;
           hit.f.source = "Gemini";
+          hit.badge.textContent="Gemini";
+          hit.section.dataset.source="Gemini";
         }
       }
       tally();
@@ -662,10 +682,14 @@ async function start() {
     byId("questions").addEventListener("change", tally);
     const apply = byId("apply");
     apply.hidden = false;
-    action(apply, async () => {
+    action(savedOnly, () => fill(true));
+    action(apply, () => fill(false));
+    async function fill(onlySaved) {
       const matches = [],
         save = [];
-      for (const { f, input, save: checkbox } of rows) {
+      for (const row of rows) {
+        if (onlySaved && !savedAnswer(row)) continue;
+        const { f, input, save: checkbox } = row;
         const value = input.value.trim();
         if (!value) continue;
         if (/\[(add|insert|provide|enter|your)\b/i.test(value))
@@ -673,7 +697,8 @@ async function start() {
             "Replace the bracketed placeholder or clear that answer.",
           );
         matches.push({ ...f, value });
-        if (checkbox.checked) save.push({ question: f.label, answer: value });
+        if (!onlySaved && checkbox.checked)
+          save.push({ question: f.bankQuestion || f.label, answer: value });
       }
       if (!matches.length) throw Error("Enter an answer before filling.");
       const current = await check();
@@ -699,19 +724,37 @@ async function start() {
         bank.version = result.version;
       }
       const result = await run({ ...identity, matches });
-      reviewed += result.count;
-      updateCounts(0, page.labels.length - result.count);
-      if (result.count === matches.length) byId("questions").replaceChildren();
+      const confirmed = new Set(result.filledIndexes);
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const row = rows[i];
+        if (confirmed.has(row.f.index)) {
+          row.section.remove();
+          rows.splice(i, 1);
+        } else if (matches.some((m) => m.index === row.f.index)) {
+          if (!onlySaved) row.save.checked = false;
+          if (!row.warning)
+            row.warning = element(
+              "small",
+              "Couldn’t verify. Check this field or retry.",
+              row.section,
+            );
+        }
+      }
+      reviewed += confirmed.size;
+      tally();
+      apply.hidden = !rows.length;
       notify(
         (save.length ? "Saved to bank. " : "") +
-          "Filled " +
-          result.count +
+          "Verified " +
+          confirmed.size +
           " of " +
           matches.length +
-          ". Check the form before continuing.",
+          (confirmed.size === matches.length
+            ? ". Review the form before continuing."
+            : ". Check highlighted answers or retry."),
+        confirmed.size !== matches.length,
       );
-      apply.hidden = true;
-    });
+    }
   }
   const pdf = resume();
   coverLetter();

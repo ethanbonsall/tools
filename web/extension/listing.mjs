@@ -29,6 +29,16 @@ function identity(raw) {
       /^\/[a-z-]+\/jobs\/(?:applications|job)\/(\d+)(?:\/apply)?\/?$/i,
     );
   if (amazon) return "amazon:" + amazon[1];
+  // Hirebridge opens its application in a popup under a different path.
+  if (u.hostname === "recruit.hirebridge.com" &&
+      /^\/v3\/(?:jobs\/jobdetails|applicationv2\/jobapplylogin)\.aspx$/i.test(u.pathname)) {
+    const cid = u.searchParams.get("cid"), jid = u.searchParams.get("jid");
+    return /^\d+$/.test(cid) && /^\d+$/.test(jid) ? "hirebridge:" + cid + ":" + jid : "";
+  }
+  if (u.hostname.endsWith(".prismhr-hire.com")) {
+    const id = u.pathname.match(/^\/job\/(\d+)(?:\/|$)/)?.[1];
+    if (id) return u.origin + "/job/" + id;
+  }
   const origin = u.origin.replace(
     /^https:\/\/boards\.greenhouse\.io$/,
     "https://job-boards.greenhouse.io",

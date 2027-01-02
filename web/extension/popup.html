@@ -118,7 +118,7 @@
       }
       #summary {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(4, 1fr);
         padding: 12px 0;
         background: var(--card);
         border: 1px solid var(--line);
@@ -242,7 +242,8 @@
       <div class="row"><span id="site"></span><span id="step"></span></div>
       <h1 id="role">Application</h1>
       <div id="summary" hidden>
-        <div><strong id="filled">0</strong><small>Filled</small></div>
+        <div><strong id="filled">0</strong><small>On form</small></div>
+        <div><strong id="ready">0</strong><small>Ready</small></div>
         <div><strong id="drafted">0</strong><small>AI drafts</small></div>
         <div><strong id="remaining">0</strong><small>Blank</small></div>
       </div>
@@ -283,9 +284,9 @@
           ></textarea>
         </label>
         <button id="ask-btn" class="primary">Draft answer</button>
-        <div id="manual-out" hidden>
+        <div id="manual-out">
           <label
-            >Draft answer
+            >Your answer
             <textarea id="manual-a" rows="4" maxlength="4000"></textarea>
           </label>
           <div class="row">
@@ -313,7 +314,8 @@
     </main>
     <footer>
       <span id="status" role="status">Checking this page…</span
-      ><button hidden id="apply" class="primary">Approve &amp; fill</button>
+      ><button hidden id="saved-only">Fill saved answers only</button>
+      <button hidden id="apply" class="primary">Approve &amp; fill</button>
     </footer>
     <script type="module" src="popup.js"></script>
   </body>

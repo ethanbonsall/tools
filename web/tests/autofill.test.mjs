@@ -50,7 +50,7 @@ test("extension requires one trusted click for each matching application", async
     window,
     document: window,
     location,
-    chrome: { runtime: { sendMessage: (payload) => sent.push(payload) } },
+    chrome: { runtime: { id: "test", sendMessage: (payload) => sent.push(payload) } },
   });
   const click = (isTrusted) =>
     handlers.click({
@@ -434,4 +434,89 @@ test("past availability suggests today while a future start stays fixed", () => 
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/New_York" });
   assert.equal(suggestedAnswer(q, [{ ...q, answer: "2020-01-01" }], []), today);
   assert.equal(suggestedAnswer(q, [{ ...q, answer: "2099-05-09" }], []), "2099-05-09");
+});
+
+test("prior employment, relocation, and EEO synonym matching generalize across ATS variants", async () => {
+  const { reviewRows } = await import("../extension/assist.mjs");
+  const work = [
+    { company: "University of North Carolina – AMPLab", role: "ML Research Assistant" },
+    { company: "Marsh McLennan Agency", role: "Software Engineer Intern" },
+    { company: "Sheetz", role: "Software Engineer Intern" },
+  ];
+  const fields = [
+    ["Gender", "Male"],
+    ["Are you Hispanic/Latino?", "No"],
+    ["Disability status", "No disability"],
+    ["Veteran status", "NO I am not a veteran"],
+    ["Are you willing to relocate within the US?", "Yes"],
+    ["Open to on-site work?", "Yes"],
+  ];
+  const labels = [
+    {
+      index: 0,
+      label: "Have you ever worked before at Medical Mutual of Ohio or its Family of Companies (Required)?",
+      choices: ["Yes", "No"],
+    },
+    {
+      index: 1,
+      label: "Have you ever worked at Sheetz?",
+      choices: ["Yes", "No"],
+    },
+    {
+      index: 2,
+      label: "Have you ever been issued a Cisco Employee ID or Cisco email address?",
+      choices: ["Yes", "No"],
+    },
+    {
+      index: 3,
+      label: "Have you ever worked for our company?",
+      choices: ["Yes", "No"],
+    },
+    {
+      index: 4,
+      label: "Have you ever worked with Python?",
+      choices: ["Yes", "No"],
+    },
+    {
+      index: 5,
+      label: "This role requires you to be on-site in Pittsburgh, PA 5 days a week. Are you currently located or willing to relocate within a commutable distance?",
+      choices: ["Yes", "No"],
+    },
+    {
+      index: 6,
+      label: "Please select your gender",
+      choices: ["Man", "Woman", "Non-binary"],
+    },
+    {
+      index: 7,
+      label: "Ethnic Origin",
+      choices: ["Hispanic/Latino", "Not Hispanic/Latino"],
+    },
+    {
+      index: 8,
+      label: "Do you have a disability?",
+      choices: ["Yes, I have a disability", "No, I do not have a disability and have not had one in the past"],
+    },
+    {
+      index: 9,
+      label: "Do you have any relatives who are currently employed by Medical Mutual of Ohio?",
+      choices: ["Yes", "No"],
+    },
+  ];
+  const rows = reviewRows(labels, fields, [], work, "Advantive");
+  assert.deepEqual(
+    rows.map((r) => r.value),
+    [
+      "No",
+      "Yes",
+      "No",
+      "No",
+      "",
+      "Yes",
+      "Man",
+      "Not Hispanic/Latino",
+      "No, I do not have a disability and have not had one in the past",
+      "",
+    ],
+  );
 });

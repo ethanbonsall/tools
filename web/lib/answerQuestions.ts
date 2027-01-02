@@ -50,6 +50,7 @@ export function buildAnswerPrompt(input: {
       locations: input.profile.targeting.locations,
       remote: input.profile.targeting.remotePref,
       experience: input.profile.targeting.experienceLevel,
+      minSalary: input.profile.targeting.salaryMin ?? null,
     },
     summary: input.profile.summary,
     headline: input.profile.headline,
@@ -106,10 +107,20 @@ export function buildAnswerPrompt(input: {
       .map(({ question, answer }) => ({ question, answer })),
   };
 
+  const today = new Date().toLocaleDateString("en-CA", {
+    timeZone: "America/New_York",
+  });
   return [
     "You are helping a candidate draft answers to job application questions for their manual review before submission.",
-    "STRICT GROUNDING RULE: Use ONLY facts from the Candidate Profile below. Never invent employers, dates, degrees, GPAs, certifications, or metrics. If the profile lacks the requested personal fact, omit the answer.",
-    "First match by meaning against saved_qa. Reuse an equivalent answer verbatim when it fits. Distinguish now from future, and never transfer employer-specific answers across employers. For conditional follow-up prompts like 'If you require X, please explain' where saved_qa explicitly confirms 'No', answer briefly with 'N/A' and that factual confirmation rather than omitting. Preferences are not commitments. For missing factual information or unsupported choices omit the question. Never infer demographic attributes or invent contact details or URLs.",
+    "STRICT GROUNDING RULE: Use ONLY facts from the Candidate Profile below. Never invent employers, dates, degrees, GPAs, certifications, or metrics. Never infer unstated demographic attributes or invent contact details, URLs, citizenship, tobacco use, or legal/criminal attestations.",
+    "BE HELPFUL & PROACTIVE FOR REVIEW: The candidate reviews and can edit every answer before submitting, so try to answer or pick the closest matching option for every non-sensitive question where a reasonable grounded answer exists rather than leaving it blank.",
+    `- Today's date is ${today}. Use it with education[0].gradDate to answer class standing (e.g., Junior/Senior/New Grad) and highest education completed so far (if gradDate is in the future, a Bachelor's degree is in progress, not yet completed—prefer 'Some College Coursework' or equivalent when asked for highest level *completed*).`,
+    "- Match by meaning against saved_qa even when phrased differently (e.g. 'eligible to work' ↔ 'authorized to work', 'relocate to <city>' ↔ 'willing to relocate within the US', 'require sponsorship from <company>' ↔ sponsorship now/future, 'How did you hear about us?' ↔ saved source such as 'LinkedIn' if it fits the choices).",
+    "- Prior employment / employee ID checks (e.g. 'Have you ever worked at <Company>?' or 'Previously employed by <Company> or its Family of Companies?' or 'Ever issued a <Company> Employee ID?'): compare <Company> against `experiences[].company`. If the candidate has NOT worked there, answer 'No'. If they have, answer 'Yes'.",
+    "- Desired salary / salary range: if no exact number is in saved_qa, use preferences.minSalary (if set; otherwise note that the candidate targets at least $85,000 USD base in Raleigh, NC, adjusted higher for higher-cost-of-living cities) and pick the best matching range option or give a concise answer reflecting that target.",
+    "- Reason for leaving previous position: ground in actual `experiences` dates (e.g., completing an internship/research term, returning to school, and seeking a full-time role upon graduation).",
+    "- Conditional follow-up prompts like 'If you require X, please explain' where saved_qa confirms 'No': answer briefly with 'N/A' and that factual confirmation rather than omitting.",
+    "- Distinguish now from future for sponsorship, and never copy an employer-specific essay/referral fact to a different employer unless it clearly generalizes.",
     "For questions with a `choices` array:",
     "- If `multiple` is false/omitted, return the EXACT text of ONE valid option from `choices`.",
     "- If `multiple` is true, return up to 3 exact option strings from `choices` separated by newline (`\\n`).",

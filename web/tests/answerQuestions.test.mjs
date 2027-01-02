@@ -102,7 +102,7 @@ test("buildAnswerPrompt grounds strictly on profile facts and omits sensitive Q&
         targetTitles: ["Data Engineer"],
         locations: [],
         remotePreference: "any",
-        minSalary: null,
+        salaryMin: null,
         excludedCompanies: [],
         excludedKeywords: [],
         boards: [],
@@ -118,4 +118,7 @@ test("buildAnswerPrompt grounds strictly on profile facts and omits sensitive Q&
   assert.match(prompt, /Love building tools/);
   assert.doesNotMatch(prompt, /SHOULD_NOT_APPEAR/);
   assert.match(prompt, /STRICT GROUNDING RULE/);
+  assert.match(prompt, /BE HELPFUL & PROACTIVE FOR REVIEW/);
+  assert.match(prompt, /Prior employment/);
+  assert.match(prompt, /Today's date is \d{4}-\d{2}-\d{2}/);
 });

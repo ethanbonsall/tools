@@ -7,6 +7,24 @@ import {
   isTranscriptField,
 } from "./review.mjs";
 
+// Chrome invalidates content scripts on extension updates. Restore the
+// Career bridge without reloading the user's unsaved Homebase edits.
+chrome.runtime.onInstalled?.addListener(async () => {
+  const tabs = await chrome.tabs.query({
+    url: "https://tools.ethanbonsall.com/career*",
+  });
+  for (const tab of tabs) {
+    if (!tab.id || !tab.url || new URL(tab.url).pathname !== "/career")
+      continue;
+    await chrome.scripting
+      .executeScript({
+        target: { tabId: tab.id },
+        files: ["bridge.js"],
+      })
+      .catch(() => {});
+  }
+});
+
 chrome.tabs?.onRemoved?.addListener((id) =>
   chrome.storage.session.remove("listing:" + id),
 );

@@ -117,6 +117,7 @@ test("panel reviews drafts before filling, refreshes a changed step and records 
   );
   const fields = [
     { index: 1, label: "Describe your project", type: "textarea", choices: [] },
+    { index: 2, label: "First name", type: "text", choices: [] },
   ];
   const page = {
     amazon: true,
@@ -124,6 +125,7 @@ test("panel reviews drafts before filling, refreshes a changed step and records 
     role: "Engineer",
     title: "Amazon A to Z",
     heading: "Education",
+    structure: "education",
     text: "Education",
     labels: fields,
     filled: 3,
@@ -135,7 +137,7 @@ test("panel reviews drafts before filling, refreshes a changed step and records 
         dataset: {},
         append() {},
         setAttribute() {},
-        replaceChildren() {},
+        replaceChildren() {}, remove() {},
         addEventListener() {},
       };
       nodes.push(el);
@@ -156,7 +158,7 @@ test("panel reviews drafts before filling, refreshes a changed step and records 
       "title",
       "record",
       "summary",
-      "filled",
+      "filled", "ready", "saved-only",
       "drafted",
       "remaining",
       "apply",
@@ -192,11 +194,14 @@ test("panel reviews drafts before filling, refreshes a changed step and records 
           };
         if (payload.action === "applied")
           return { recorded: "Applied", created: true };
-        return { owner: "me", blocks: [], fields: [] };
+        return { owner: "me", blocks: [], fields: [["First name","Avery"]] };
       },
     },
     scripting: {
       executeScript: async ({ args }) => {
+        if (args?.[0] === "watch")
+          return [{documentId:"d",result:[url,"Education","new-fields"]}];
+        if (args?.[0] === "check") return [{documentId:"d",result:page}];
         if (args?.[0]) writes.push(args[0]);
         return [
           {
@@ -204,7 +209,7 @@ test("panel reviews drafts before filling, refreshes a changed step and records 
             result: !args
               ? [url, "Work eligibility"]
               : args[0]
-                ? { count: 1 }
+                ? { count: 1, filledIndexes: [args[0].matches[0].index] }
                 : page,
           },
         ];
@@ -246,9 +251,20 @@ test("panel reviews drafts before filling, refreshes a changed step and records 
   await ids.apply.onclick();
   assert.equal(writes[0].matches[0].value, "Edited");
   assert.equal(ids.filled.textContent, "4");
+  assert.equal(ids.ready.textContent, "1");
+  assert.equal(ids.apply.hidden, false);
+  assert.equal(ids.drafted.textContent, "0");
+  await ids["saved-only"].onclick();
+  assert.equal(writes[1].matches.length,1);
+  assert.equal(writes[1].matches[0].value,"Avery");
+  assert.equal(ids.filled.textContent, "5");
+  assert.equal(ids.ready.textContent, "0");
+  assert.equal(ids.apply.hidden, true);
   assert.deepEqual(actions, ["resume", "draft"]);
   await ids.record.onclick();
   assert.deepEqual(actions, ["resume", "draft", "applied"]);
+  await check();
+  assert.equal(reload, 0);
   await check();
   assert.equal(reload, 1);
 });

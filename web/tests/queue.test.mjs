@@ -114,7 +114,7 @@ test("batch requires a real click and limits every selected URL to one use", asy
     window,
     document: window,
     location,
-    chrome: { runtime: { sendMessage: (payload) => sent.push(payload.url) } },
+    chrome: { runtime: { id: "test", sendMessage: (payload) => sent.push(payload.url) } },
   });
   handlers.click({
     isTrusted: true,
