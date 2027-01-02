@@ -51,7 +51,7 @@ export function readRailCookie(): boolean | null {
   return match ? match[1] === "1" : null;
 }
 
-function writeRailCookie(collapsed: boolean) {
+export function writeRailCookie(collapsed: boolean) {
   if (typeof document === "undefined") return;
   document.cookie = `hb-rail=${collapsed ? "1" : "0"}; path=/; max-age=31536000; SameSite=Lax`;
 }
@@ -65,6 +65,7 @@ export function useWorkspace() {
     queryKey: key,
     queryFn: skipToken,
   });
+  const loaded = data !== undefined;
   const current: Preferences = data ?? defaults;
   function update(patch: Partial<Preferences>) {
     client.setQueryData<Preferences>(key, (prev) => {
@@ -96,7 +97,7 @@ export function useWorkspace() {
         : [...pins.slice(0, 2), id],
     });
   }
-  return { ...current, enabled, update, toggle, pin };
+  return { ...current, loaded, enabled, update, toggle, pin };
 }
 
 export function dateKey(date = new Date()) {

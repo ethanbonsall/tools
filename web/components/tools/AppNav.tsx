@@ -43,6 +43,7 @@ import {
   section,
   sections,
   useWorkspace,
+  writeRailCookie,
   type Section,
 } from "@/lib/workspace";
 import { useOptionalAuth } from "@/lib/auth";
@@ -219,8 +220,15 @@ export default function AppNav({ children }: { children: ReactNode }) {
   const { user, loading: authLoading } = useOptionalAuth();
   const { data: profile } = useProfile(user);
   const { appearance } = useAppearance();
-  const { collapsed, enabled, hidden, pins, update, toggle } =
-    useWorkspace();
+  const {
+    collapsed,
+    loaded: workspaceLoaded,
+    enabled,
+    hidden,
+    pins,
+    update,
+    toggle,
+  } = useWorkspace();
   const [panel, open] = useState<Overlay>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [navReady, setNavReady] = useState(false);
@@ -237,12 +245,23 @@ export default function AppNav({ children }: { children: ReactNode }) {
     sections.some((s) => s.id === current) || router.pathname === "/profile";
   const showShell = privatePage && (!!user || authLoading);
   const signedIn = privatePage && !!user;
-  const effectiveCollapsed = authLoading && cookieRail !== null ? cookieRail : collapsed;
+  const effectiveCollapsed = workspaceLoaded
+    ? collapsed
+    : (cookieRail ?? collapsed);
+  useEffect(() => {
+    if (workspaceLoaded) writeRailCookie(collapsed);
+  }, [workspaceLoaded, collapsed]);
   useEffect(() => {
     if (!showShell) return;
+    document.documentElement.dataset.rail = effectiveCollapsed
+      ? "true"
+      : "false";
+  }, [showShell, effectiveCollapsed]);
+  useEffect(() => {
+    if (!showShell || (!workspaceLoaded && authLoading)) return;
     const frame = requestAnimationFrame(() => setNavReady(true));
     return () => cancelAnimationFrame(frame);
-  }, [showShell]);
+  }, [showShell, workspaceLoaded, authLoading]);
   useEffect(() => {
     if (!signedIn) return;
     function onKey(event: KeyboardEvent) {
@@ -296,7 +315,6 @@ export default function AppNav({ children }: { children: ReactNode }) {
         <div
           className="hb-shell"
           data-style={appearance.style}
-          data-rail={effectiveCollapsed}
           data-nav-ready={navReady || undefined}
         >
           <a
@@ -317,14 +335,14 @@ export default function AppNav({ children }: { children: ReactNode }) {
                 </Link>
                 <button
                   className="hb-icon"
-                  aria-expanded={!collapsed}
-                  aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                  title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                  onClick={() => update({ collapsed: !collapsed })}
+                  aria-expanded={!effectiveCollapsed}
+                  aria-label={effectiveCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                  title={effectiveCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                  onClick={() => update({ collapsed: !effectiveCollapsed })}
                 >
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.span
-                      key={collapsed ? "open" : "close"}
+                      key={effectiveCollapsed ? "open" : "close"}
                       initial={{ opacity: 0, filter: "blur(3px)", scale: 0.9 }}
                       animate={{ opacity: 1, filter: "blur(0px)", scale: 1 }}
                       exit={{ opacity: 0, filter: "blur(3px)", scale: 0.9 }}
@@ -344,7 +362,7 @@ export default function AppNav({ children }: { children: ReactNode }) {
                 <Search />
                 <span>Quick search</span>
                 <kbd>⌘ K</kbd>
-                {collapsed && <em>Quick search</em>}
+                {effectiveCollapsed && <em>Quick search</em>}
               </button>
               <nav aria-label="Sections">
                 {groups.map((title, i) => {
@@ -366,7 +384,7 @@ export default function AppNav({ children }: { children: ReactNode }) {
                           {active === id && <Indicator axis="sidebar" />}
                           <Icon />
                           <span>{id === "todo" ? <TodoMark /> : label}</span>
-                          {collapsed && <em>{label}</em>}
+                          {effectiveCollapsed && <em>{label}</em>}
                         </Link>
                       ))}
                     </div>
@@ -385,7 +403,7 @@ export default function AppNav({ children }: { children: ReactNode }) {
                   {route === "profile" && <Indicator axis="sidebar" />}
                   <Settings />
                   <span>Settings</span>
-                  {collapsed && <em>Settings</em>}
+                  {effectiveCollapsed && <em>Settings</em>}
                 </Link>
                 <Link
                   href="/profile"
@@ -394,7 +412,7 @@ export default function AppNav({ children }: { children: ReactNode }) {
                   className="hb-account"
                 >
                   <b>{initials}</b>
-                  {collapsed && <em>Profile</em>}
+                  {effectiveCollapsed && <em>Profile</em>}
                   <span>
                     {name}
                     <small>{user?.email ?? ""}</small>
