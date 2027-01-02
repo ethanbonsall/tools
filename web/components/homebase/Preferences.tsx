@@ -1,3 +1,4 @@
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { TodoMark } from "@/components/homebase/TodoMark";
 import { Monitor, Moon, Sun, PanelsTopLeft, Layers, Pin, PinOff } from "lucide-react";
 import { useWorkspace, sections } from "@/lib/workspace";
@@ -69,6 +70,7 @@ export function StyleControls() {
 
 export function SectionControls() {
   const { hidden, toggle, pins, pin } = useWorkspace();
+  const reduced = useReducedMotion();
   return (
     <div className="hb-sections">
       <p className="hb-hint">
@@ -96,7 +98,18 @@ export function SectionControls() {
               aria-label={(pinned ? "Unpin " : "Pin ") + label}
               onClick={() => pin(id)}
             >
-              {pinned ? <Pin fill="currentColor" /> : <PinOff />}
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={pinned ? "pinned" : "unpinned"}
+                  initial={reduced ? false : { opacity: 0, filter: "blur(3px)", scale: 0.88 }}
+                  animate={{ opacity: 1, filter: "blur(0px)", scale: 1 }}
+                  exit={reduced ? undefined : { opacity: 0, filter: "blur(3px)", scale: 0.88 }}
+                  transition={{ duration: reduced ? 0 : 0.16, ease: "easeOut" }}
+                  className="grid place-items-center"
+                >
+                  {pinned ? <Pin fill="currentColor" /> : <PinOff />}
+                </motion.span>
+              </AnimatePresence>
             </button>
             <button
               role="switch"

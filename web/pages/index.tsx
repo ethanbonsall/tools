@@ -32,12 +32,12 @@ export default function HomePage() {
         </Link>
       </header>
       <main>
-        <h1>Your day, in one place.</h1>
-        <p>
+        <h1 className="hb-reveal">Your day, in one place.</h1>
+        <p className="hb-reveal hb-reveal-delay">
           Bring your calendar, to-dos, finances and goals together. Choose what
           you see each morning.
         </p>
-        <Link href="/signup" className="hb-primary">
+        <Link href="/signup" className="hb-primary hb-reveal hb-reveal-delay-2">
           Get started <ArrowRight />
         </Link>
         <div className="hb-landscape" aria-hidden="true" />

@@ -411,6 +411,16 @@
   color: var(--green);
 }
 @media (prefers-reduced-motion: no-preference) {
+  .tracker[data-done="true"] .rail span::after {
+    animation: goal-complete-pulse 280ms cubic-bezier(0.22, 1.25, 0.36, 1);
+  }
+  @keyframes goal-complete-pulse {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.32); }
+    100% { transform: scale(1); }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
   .slider[data-dragging="false"] .rail span {
     transition: width 220ms cubic-bezier(0.2, 0.8, 0.25, 1);
   }
@@ -532,7 +542,9 @@
   z-index: 5;
 }
 .slot[data-dragging="true"] .card {
+  transform: scale(1.015);
   box-shadow: var(--shadow-overlay, 0 16px 40px rgba(0, 0, 0, 0.34));
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms ease;
 }
 .goalName {
   display: flex;

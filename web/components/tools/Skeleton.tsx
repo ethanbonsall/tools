@@ -34,33 +34,44 @@ function PageShell({
 
 export function DashboardSkeleton() {
   return (
-    <PageShell>
-      <main className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-8">
-        <div className="mb-6 space-y-2">
-          <Skeleton className="h-3 w-16" />
-          <Skeleton className="h-9 w-48 sm:h-10" />
+    <main className="hb-page" aria-busy="true" aria-label="Loading Home">
+      <div className="hb-title">
+        <div className="space-y-2">
+          <Skeleton className="h-8 w-56 max-w-full" />
+          <Skeleton className="h-4 w-44" />
         </div>
-        <div className="grid gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="panel flex min-h-[220px] flex-col p-4 sm:p-5"
-            >
-              <div className="flex items-center justify-between">
-                <Skeleton className="h-9 w-9 rounded-[var(--radius-control)]" />
-                <Skeleton className="h-7 w-14" />
-              </div>
-              <Skeleton className="mt-4 h-1 w-full rounded-[var(--radius-xs)]" />
-              <div className="mt-4 flex-1 space-y-2.5">
-                <Skeleton className="h-8 w-full" />
-                <Skeleton className="h-8 w-[90%]" />
-                <Skeleton className="h-8 w-[80%]" />
-              </div>
-            </div>
-          ))}
+        <div className="hb-actions">
+          <Skeleton className="h-9 w-9" />
+          <Skeleton className="h-9 w-28" />
+          <Skeleton className="h-9 w-28" />
         </div>
-      </main>
-    </PageShell>
+      </div>
+      <div className="panel mb-5 space-y-3 p-6">
+        <Skeleton className="h-4 w-28" />
+        <Skeleton className="h-6 w-3/4 max-w-lg" />
+        <Skeleton className="h-4 w-32" />
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        {[0, 1].map((i) => (
+          <div key={i} className="panel flex min-h-[208px] flex-col gap-3 p-5">
+            <Skeleton className="h-5 w-32" />
+            <Skeleton className="h-2 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-[88%]" />
+            <Skeleton className="h-8 w-[76%]" />
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="panel flex min-h-[140px] flex-col gap-3 p-5">
+            <Skeleton className="h-5 w-24" />
+            <Skeleton className="h-7 w-20" />
+            <Skeleton className="mt-auto h-10 w-full" />
+          </div>
+        ))}
+      </div>
+    </main>
   );
 }
 
@@ -80,76 +91,49 @@ export function TodoSkeleton() {
 
 export function FinancesSkeleton() {
   return (
-    <PageShell>
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <div className="space-y-10">
-          <section>
-            <div className="flex items-center justify-between gap-2">
-              <Skeleton className="h-6 w-28" />
-              <Skeleton className="h-8 w-8 rounded-[var(--radius-control)]" />
-            </div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {[0, 1, 2].map((i) => (
-                <div
-                  key={i}
-                  className="panel flex min-h-[7.5rem] flex-col p-4"
-                >
-                  <Skeleton className="h-3 w-14" />
-                  <Skeleton className="mt-2 h-5 w-28" />
-                  <Skeleton className="mt-auto h-8 w-24 pt-2" />
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <Skeleton className="h-6 w-28" />
-              <div className="flex gap-2">
-                <Skeleton className="h-7 w-16 rounded-[var(--radius-sm)]" />
-                <Skeleton className="h-7 w-20 rounded-[var(--radius-sm)]" />
-                <Skeleton className="h-7 w-28 rounded-[var(--radius-sm)]" />
-              </div>
-            </div>
-            <div className="panel mt-3 overflow-hidden">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <div
-                  key={i}
-                  className="flex min-h-[4.25rem] items-center justify-between gap-3 border-b border-line px-4 py-2 last:border-b-0"
-                >
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <Skeleton className="h-4 w-40" />
-                    <Skeleton className="h-3 w-28" />
-                  </div>
-                  <Skeleton className="h-4 w-16" />
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section>
-            <div className="flex items-center justify-between gap-2">
-              <Skeleton className="h-6 w-28" />
-              <Skeleton className="h-8 w-8 rounded-[var(--radius-control)]" />
-            </div>
-            <div className="panel mt-3 divide-y divide-line overflow-hidden">
-              {[0, 1, 2].map((i) => (
-                <div
-                  key={i}
-                  className="flex items-center justify-between gap-3 px-4 py-3"
-                >
-                  <div className="space-y-2">
-                    <Skeleton className="h-4 w-36" />
-                    <Skeleton className="h-3 w-24" />
-                  </div>
-                  <Skeleton className="h-4 w-14" />
-                </div>
-              ))}
-            </div>
-          </section>
+    <main className="hb-page" aria-busy="true" aria-label="Loading Finances">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-2">
+          <Skeleton className="h-8 w-36" />
+          <Skeleton className="h-4 w-52" />
         </div>
-      </main>
-    </PageShell>
+        <Skeleton className="h-10 w-80 max-w-full" />
+      </div>
+      <div className="panel mb-5 grid gap-0 md:grid-cols-2">
+        <div className="space-y-3 border-b border-line p-6 md:border-b-0 md:border-r">
+          <Skeleton className="h-4 w-44" />
+          <Skeleton className="h-9 w-36" />
+          <Skeleton className="h-4 w-48" />
+        </div>
+        <div className="space-y-3 p-6">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-9 w-28" />
+          <Skeleton className="h-2 w-full" />
+        </div>
+      </div>
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="panel space-y-2 p-4">
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="h-7 w-28" />
+            <Skeleton className="h-3 w-24" />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-[1.65fr_1fr]">
+        <div className="panel space-y-4 p-5">
+          <div className="flex items-center justify-between gap-2">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-7 w-32" />
+          </div>
+          <Skeleton className="h-52 w-full" />
+        </div>
+        <div className="panel space-y-4 p-5">
+          <Skeleton className="h-5 w-36" />
+          <Skeleton className="mx-auto h-40 w-40 rounded-full" />
+        </div>
+      </div>
+    </main>
   );
 }
 
@@ -166,31 +150,38 @@ export function SectionSkeleton({label}:{label:string}) {
 export function ProfileSkeleton() {
   return (
     <PageShell>
-      <main className="mx-auto max-w-lg px-4 py-6 sm:px-6">
-        <div className="mb-8 flex items-center gap-3">
+      <main className="mx-auto max-w-2xl px-4 py-6 sm:px-6">
+        <div className="mb-6 flex items-center gap-3">
           <Skeleton className="h-9 w-9 rounded-[var(--radius-control)]" />
           <Skeleton className="h-7 w-28" />
+          <Skeleton className="ml-auto h-9 w-28" />
         </div>
 
         <div className="panel space-y-4 p-5">
-          <div className="space-y-2">
-            <Skeleton className="h-3 w-20" />
-            <Skeleton className="h-11 w-full" />
+          <Skeleton className="h-5 w-28" />
+          <div className="grid grid-cols-3 gap-2">
+            <Skeleton className="h-9" />
+            <Skeleton className="h-9" />
+            <Skeleton className="h-9" />
           </div>
-          <div className="space-y-2">
-            <Skeleton className="h-3 w-14" />
-            <Skeleton className="h-11 w-full" />
+          <div className="grid grid-cols-2 gap-2">
+            <Skeleton className="h-9" />
+            <Skeleton className="h-9" />
           </div>
-          <Skeleton className="h-10 w-full rounded-[var(--radius-control)]" />
         </div>
 
-        <div className="panel mt-5 space-y-5 p-5">
-          <Skeleton className="h-3 w-24" />
-          <div className="space-y-3">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-          </div>
+        <div className="panel mt-5 space-y-3 p-5">
+          <Skeleton className="h-5 w-36" />
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-10 w-full" />
+          ))}
+        </div>
+
+        <div className="panel mt-5 space-y-3 p-5">
+          <Skeleton className="h-5 w-28" />
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-12 w-full" />
+          ))}
         </div>
       </main>
     </PageShell>

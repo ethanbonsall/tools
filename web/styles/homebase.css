@@ -800,10 +800,10 @@ a.hb-ghost:hover {
   color: hsl(var(--paper));
 }
 .hb-task .hb-box[aria-pressed="true"] {
-  animation: task-check-pop 340ms cubic-bezier(0.22, 1.35, 0.36, 1);
+  animation: task-check-pop 260ms cubic-bezier(0.22, 1.25, 0.36, 1);
 }
 .hb-task .hb-box[aria-pressed="true"]::after {
-  animation: task-check-ring 420ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: task-check-ring 280ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .hb-box svg.lucide,
 .hb-week svg.lucide {
@@ -1035,6 +1035,7 @@ a.hb-ghost:hover {
   color: hsl(var(--paper));
   background: hsl(var(--ink));
   border-color: transparent;
+  animation: task-check-pop 260ms cubic-bezier(0.22, 1.25, 0.36, 1);
 }
 .game-check:hover span {
   border-color: hsl(var(--ink));
@@ -1099,8 +1100,46 @@ a.hb-ghost:hover {
   width: min(94vw, 760px);
 }
 .hb-modal::backdrop {
-  background: #04061488;
+  background: hsl(225 45% 4% / 0.56);
   backdrop-filter: blur(6px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes hb-backdrop-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes hb-masked-reveal {
+    from {
+      opacity: 0;
+      clip-path: inset(0 0 100% 0);
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      clip-path: inset(0 0 0 0);
+      transform: translateY(0);
+    }
+  }
+  .hb-modal[open]:not([data-closing])::backdrop {
+    animation: hb-backdrop-in 200ms ease-out;
+  }
+  .hb-modal[data-closing]::backdrop {
+    opacity: 0;
+    transition: opacity 160ms ease-in;
+  }
+  .hb-reveal {
+    animation: hb-masked-reveal 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .hb-reveal-delay {
+    animation-delay: 60ms;
+  }
+  .hb-reveal-delay-2 {
+    animation-delay: 120ms;
+  }
 }
 .hb-dialog {
   padding: var(--space-6);

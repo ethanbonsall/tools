@@ -15,7 +15,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { LayoutGroup, MotionConfig, motion } from "framer-motion";
+import { AnimatePresence, LayoutGroup, MotionConfig, motion } from "framer-motion";
 import {
   ArrowUpRight,
   ChevronRight,
@@ -291,7 +291,18 @@ export default function AppNav({ children }: { children: ReactNode }) {
                   title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
                   onClick={() => update({ collapsed: !collapsed })}
                 >
-                  <Collapse />
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={collapsed ? "open" : "close"}
+                      initial={{ opacity: 0, filter: "blur(3px)", scale: 0.9 }}
+                      animate={{ opacity: 1, filter: "blur(0px)", scale: 1 }}
+                      exit={{ opacity: 0, filter: "blur(3px)", scale: 0.9 }}
+                      transition={{ duration: 0.16, ease: "easeOut" }}
+                      className="grid place-items-center"
+                    >
+                      <Collapse />
+                    </motion.span>
+                  </AnimatePresence>
                 </button>
               </div>
               <button

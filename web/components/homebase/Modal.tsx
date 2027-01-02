@@ -136,26 +136,28 @@ export function Modal({
               ? { x: "100%" }
               : sheet
                 ? { y: "100%" }
-                : { y: 10, opacity: 0 }
+                : { y: 8, scale: 0.97, opacity: 0 }
         }
         animate={
           drawer
             ? { x: "0%" }
             : sheet
               ? { y: "0%" }
-              : { y: 0, opacity: 1 }
+              : { y: 0, scale: 1, opacity: 1 }
         }
         exit={
           drawer && !reduced
             ? { x: "100%", transition: { duration: 0.2, ease: "easeIn" } }
             : sheet && !reduced
               ? { y: "100%", transition: { duration: 0.2, ease: "easeIn" } }
-              : undefined
+              : !reduced
+                ? { y: 6, scale: 0.98, opacity: 0, transition: { duration: 0.16, ease: "easeIn" } }
+                : undefined
         }
         transition={
           drawer || sheet
-            ? { duration: reduced ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }
-            : { type: "spring", stiffness: 440, damping: 40 }
+            ? { duration: reduced ? 0 : 0.26, ease: [0.22, 1, 0.36, 1] }
+            : { duration: reduced ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }
         }
       >
         <header>

@@ -326,10 +326,10 @@
   background: var(--green);
   border-color: transparent;
   color: hsl(var(--paper));
-  animation: task-check-pop 340ms cubic-bezier(0.22, 1.35, 0.36, 1);
+  animation: task-check-pop 260ms cubic-bezier(0.22, 1.25, 0.36, 1);
 }
 .task-check[aria-pressed="true"] span::after {
-  animation: task-check-ring 420ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: task-check-ring 280ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .task-check svg {
   stroke-width: 3;
