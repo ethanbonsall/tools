@@ -1,11 +1,16 @@
 const productionHost = "tools.ethanbonsall.com";
-const protectedActions = new Set([
-  "login",
-  "signup",
-  "verify",
-  "recover",
-  "reset_password",
-]);
+// Supabase consumes each proof once on password grants, signup and recovery.
+// Homebase calls Siteverify only for routes without native CAPTCHA enforcement.
+const protectedActions = new Set(["verify", "reset_password"]);
+
+/** @param {unknown} token @param {string|undefined} origin */
+export function authCaptcha(token, origin) {
+  const local = process.env.NODE_ENV === "development" && !process.env.VERCEL &&
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin ?? "");
+  if ((!local && origin !== "https://" + productionHost) ||
+      typeof token !== "string" || !token.trim() || token.length > 2048) return null;
+  return { gotrue_meta_security: { captcha_token: token } };
+}
 
 /** @param {unknown} action @param {unknown} token @param {string|undefined} origin */
 export async function verifyChallenge(action, token, origin) {
@@ -43,4 +48,11 @@ export async function verifyChallenge(action, token, origin) {
   } catch {
     return false;
   }
+}
+
+/** @param {Response} response */
+export async function rejectedCaptcha(response) {
+  if (response.ok || response.status !== 400) return false;
+  const body = await response.json().catch(() => null);
+  return body?.error_code === "captcha_failed";
 }

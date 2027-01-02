@@ -18,11 +18,7 @@ test("disposable account cleanup stops on failures and retries before Auth delet
   t.mock.method(globalThis, "fetch", async (url, options) => {
     const path = new URL(url).pathname;
     if (path === "/auth/v1/user")
-      return Response.json({ id: "alice", email: "test@example.invalid" });
-    if (path === "/auth/v1/token")
-      return Response.json({
-        user: { id: fault === "identity" ? "bob" : "alice" },
-      });
+      return Response.json({ id: fault === "identity" && options.headers.Authorization !== "Bearer " + original ? "bob" : "alice", email: "test@example.invalid" });
     if (path === "/rest/v1/rpc/account_cleanup_files") {
       assert.deepEqual(JSON.parse(options.body), { owner_id: "alice" });
       return Response.json(files, { status: fault === "bank" ? 409 : 200 });
@@ -38,14 +34,22 @@ test("disposable account cleanup stops on failures and retries before Auth delet
     assert.equal(files.length, 0);
     return Response.json({}, { status: fault === "auth" ? 500 : 200 });
   });
-  const request = () =>
+  const token = (session_id, method, age = 0) =>
+    "fixture." + Buffer.from(JSON.stringify({ sub: "alice", session_id,
+      amr: [{method, timestamp: Math.floor(Date.now()/1000)-age}] })).toString("base64url") + ".mock";
+  const original = token("first", "password", 300);
+  const request = (verification = token("second","password")) =>
     run(
       new Request("https://fixture.invalid", {
         method: "POST",
-        headers: { Authorization: "Bearer test" },
-        body: JSON.stringify({ password: "test", confirm: "DELETE" }),
+        headers: { Authorization: "Bearer " + original },
+        body: JSON.stringify({ verification, confirm: "DELETE" }),
       }),
     );
+  for (const invalid of [original, token("first","password"), token("second","otp"), token("second","password",300)]) {
+    assert.equal((await request(invalid)).status, 403);
+    assert.equal(attempts, 0);
+  }
   for (fault of ["identity", "bank", "storage", "partial", "auth"]) {
     const response = await request();
     assert.equal(response.ok, false);

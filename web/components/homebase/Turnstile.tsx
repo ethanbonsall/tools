@@ -1,7 +1,7 @@
 import Script from "next/script";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type Action = "login" | "signup" | "verify" | "recover" | "reset_password";
+type Action = "login" | "signup" | "verify" | "recover" | "reset_password" | "change_password" | "delete_account";
 type Api = {
   render(element: HTMLElement, options: Record<string, unknown>): string;
   reset(id: string): void;

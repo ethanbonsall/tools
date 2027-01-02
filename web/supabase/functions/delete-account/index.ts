@@ -37,10 +37,10 @@ deno.serve(async (request) => {
     ?.match(/^Bearer (\S+)$/)?.[1];
   if (!jwt) return json(401, { error: "Sign in required." });
 
-  let payload: { password?: unknown; confirm?: unknown };
+  let payload: { verification?: unknown; confirm?: unknown };
   try {
     const raw = await request.text();
-    if (raw.length > 4096) return json(413, { error: "Request too large." });
+    if (raw.length > 16384) return json(413, { error: "Request too large." });
     payload = JSON.parse(raw);
   } catch {
     return json(400, { error: "Invalid request body." });
@@ -49,13 +49,9 @@ deno.serve(async (request) => {
   if (payload?.confirm !== "DELETE") {
     return json(400, { error: "Type DELETE to confirm account deletion." });
   }
-  if (
-    typeof payload.password !== "string" ||
-    !payload.password ||
-    payload.password.length > 1024
-  ) {
-    return json(400, { error: "Enter your current password to confirm." });
-  }
+  const fresh = payload.verification;
+  if (typeof fresh !== "string" || !fresh || fresh === jwt || /\s/.test(fresh))
+    return json(403, { error: "Fresh password verification required." });
 
   try {
     // 1. Verify the caller's JWT and get their canonical user ID + email.
@@ -71,26 +67,31 @@ deno.serve(async (request) => {
       return json(400, { error: "Account email unavailable." });
     }
 
-    // 2. Re-authenticate password before any destructive action.
-    const checkResp = await fetch(
-      `${supabaseUrl}/auth/v1/token?grant_type=password`,
-      {
-        method: "POST",
-        headers: { apikey: anonKey, "Content-Type": "application/json" },
-        body: JSON.stringify({ email: user.email, password: payload.password }),
-        redirect: "error",
-        signal: AbortSignal.timeout(10000),
-      },
-    );
-    if (!checkResp.ok) {
-      return json(checkResp.status === 429 ? 429 : 400, {
-        error: "Password is incorrect.",
-      });
-    }
-
-    if ((await checkResp.json()).user?.id !== user.id) {
+    // Supabase already verified the password and single-use Turnstile proof.
+    // Verify both tokens with Auth before inspecting their signed claims.
+    const checkResp = await fetch(supabaseUrl + "/auth/v1/user", {
+      headers: { apikey: anonKey, Authorization: "Bearer " + fresh },
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!checkResp.ok || (await checkResp.json()).id !== user.id)
       return json(403, { error: "Password verification failed." });
-    }
+    const claims = (value: string) => {
+      const part = value.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      return JSON.parse(atob(part));
+    };
+    const original = claims(jwt);
+    const proof = claims(fresh);
+    const now = Math.floor(Date.now() / 1000);
+    if (
+      !original.session_id || !proof.session_id ||
+      original.session_id === proof.session_id ||
+      original.sub !== user.id || proof.sub !== user.id ||
+      !Array.isArray(proof.amr) ||
+      !proof.amr.some((entry: { method: string; timestamp: number }) =>
+        entry.method === "password" && Number.isInteger(entry.timestamp) &&
+        entry.timestamp >= now - 120 && entry.timestamp <= now + 5)
+    ) return json(403, { error: "Fresh password verification required." });
 
     const headers = {
       apikey: serviceKey,

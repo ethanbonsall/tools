@@ -104,8 +104,9 @@ export default function PrivacyPage() {
             <li>
               <strong className="text-ink">Cloudflare Turnstile</strong> checks
               browser and network signals to help prevent automated sign-ins,
-              registrations and password resets. Homebase sends a verification
-              token to Cloudflare, never your password or email code.
+              registrations, password changes, recovery and account deletion.
+              Homebase or Supabase sends the verification token to Cloudflare
+              without your password or email code.
             </li>
             <li>
               <strong className="text-ink">Upstash Redis</strong> — short-lived

@@ -1,3 +1,4 @@
+import { useTurnstile } from "@/components/homebase/Turnstile";
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -7,6 +8,7 @@ import { Modal } from "@/components/homebase/Modal";
 import { wipeStorage } from "@/lib/appCache";
 
 export function AccountDataCard() {
+  const challenge = useTurnstile("delete_account");
   const router = useRouter();
   const [exporting, setExporting] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
@@ -47,12 +49,13 @@ export function AccountDataCard() {
       setDeleteError("Type DELETE to confirm.");
       return;
     }
+    if (!challenge.token || deleting) return;
     setDeleting(true);
     try {
       const resp = await fetch("/api/account/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-homebase": "1" },
-        body: JSON.stringify({ password, confirm: "DELETE" }),
+        body: JSON.stringify({ password, "cf-turnstile-response": challenge.token, confirm: "DELETE" }),
       });
       const body = (await resp.json().catch(() => ({}))) as { error?: string; deleted?: boolean };
       if (!resp.ok || body?.deleted !== true) {
@@ -67,6 +70,8 @@ export function AccountDataCard() {
     } catch {
       setDeleteError("Service unavailable. Please try again.");
       setDeleting(false);
+    } finally {
+      challenge.reset();
     }
   }
 
@@ -104,6 +109,7 @@ export function AccountDataCard() {
             setDeleteError(null);
             setPassword("");
             setConfirmText("");
+            challenge.reset();
             setShowDelete(true);
           }}
         >
@@ -153,6 +159,7 @@ export function AccountDataCard() {
                 className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-red-400"
               />
             </label>
+            {challenge.widget}
             {deleteError && (
               <p
                 role="alert"
@@ -172,7 +179,7 @@ export function AccountDataCard() {
               </button>
               <button
                 type="submit"
-                disabled={deleting || confirmText.trim() !== "DELETE" || !password}
+                disabled={deleting || !challenge.token || confirmText.trim() !== "DELETE" || !password}
                 className="rounded-full bg-red-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-red-500 disabled:opacity-50"
               >
                 {deleting ? "Deleting…" : "Permanently delete"}

@@ -127,10 +127,10 @@ test("username update, password change, recovery, and reset never expose tokens"
   assert.equal(upd.code, 200);
   assert.deepEqual(upd.value, { user: { id: user.id, email: user.email, username: "ethan" } });
 
-  const badPw = await run({ action: "change_password", currentPassword: "wrong-pass", newPassword: "new-password-1" }, cookies);
+  const badPw = await run({ action: "change_password", "cf-turnstile-response": "proof", currentPassword: "wrong-pass", newPassword: "new-password-1" }, cookies);
   assert.equal(badPw.code, 400);
 
-  const okPw = await run({ action: "change_password", currentPassword: "old-password", newPassword: "new-password-1" }, cookies);
+  const okPw = await run({ action: "change_password", "cf-turnstile-response": "proof", currentPassword: "old-password", newPassword: "new-password-1" }, cookies);
   assert.equal(okPw.code, 200);
   assert.deepEqual(okPw.value, { ok: true });
 

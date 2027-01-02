@@ -1,4 +1,4 @@
-import { verifyChallenge } from "../../lib/turnstile.mjs";
+import { rejectedCaptcha, authCaptcha, verifyChallenge } from "../../lib/turnstile.mjs";
 import { allowRequest } from "../../lib/rateLimit.mjs";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { serialize } from "cookie";
@@ -71,6 +71,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if ((group === "auth" || (action === "recover" && email)) &&
       typeof email === "string" && email.length <= 320 &&
       !(await allowRequest(req, res, group, email.trim().toLowerCase()))) return;
+  const captcha = authCaptcha(req.body?.["cf-turnstile-response"], origin);
+  if (["login", "signup", "recover", "change_password"].includes(action) && !captcha)
+    return res.status(403).json({ error: "Complete the security check and retry." });
   if (!(await verifyChallenge(action, req.body?.["cf-turnstile-response"], origin))) {
     return res.status(403).json({ error: "Security check failed. Please try again." });
   }
@@ -89,8 +92,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const result = action === "verify"
         ? await auth("verify", { email, token: code, type: "email" })
         : action === "signup"
-          ? await auth("signup", { email, password, data: { username: String(username ?? "").slice(0,100) } })
-          : await auth("token?grant_type=password", { email, password });
+          ? await auth("signup", { ...captcha, email, password, data: { username: String(username ?? "").slice(0,100) } })
+          : await auth("token?grant_type=password", { ...captcha, email, password });
+      if (await rejectedCaptcha(result)) return res.status(403).json({error:"Security check failed. Please try again."});
       if (!result.ok) return res.status(result.status === 429 ? 429 : 400).json({ error: true });
       const session = await result.json();
       if (!session.access_token) return res.json({ confirmation: true });
@@ -102,8 +106,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const redirectTo = `${origin}/reset-password`;
       const result = await auth(
         `recover?redirect_to=${encodeURIComponent(redirectTo)}`,
-        { email: email.trim() },
+        { ...captcha, email: email.trim() },
       );
+      if (await rejectedCaptcha(result)) return res.status(403).json({error:"Security check failed. Please try again."});
       if (!result.ok) return res.status(result.status === 429 ? 429 : 400).json({ error: true });
       return res.json({ sent: true });
     }
@@ -197,7 +202,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           typeof newPassword !== "string" || newPassword.length < 10 || newPassword.length > 1024) {
         return res.status(400).json({ error: "Enter your current password and a new password of at least 10 characters." });
       }
-      const checkRes = await auth("token?grant_type=password", { email: user.email, password: currentPassword });
+      const checkRes = await auth("token?grant_type=password", { ...captcha, email: user.email, password: currentPassword });
+      if (await rejectedCaptcha(checkRes)) return res.status(403).json({error:"Security check failed. Please try again."});
       if (!checkRes.ok) {
         return res.status(checkRes.status === 429 ? 429 : 400).json({ error: "Current password is incorrect." });
       }

@@ -41,6 +41,7 @@ export default function ProfilePage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [changingPassword, setChangingPassword] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
+  const passwordChallenge = useTurnstile("change_password");
   const challenge = useTurnstile("recover");
   const [suggestionText, setSuggestionText] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
@@ -122,10 +123,12 @@ export default function ProfilePage() {
       toast.error("New passwords do not match.");
       return;
     }
+    if (!passwordChallenge.token || changingPassword) return;
     setChangingPassword(true);
     try {
       const res = await request({
         action: "change_password",
+        "cf-turnstile-response": passwordChallenge.token,
         currentPassword,
         newPassword,
       });
@@ -141,6 +144,7 @@ export default function ProfilePage() {
     } catch {
       toast.error("Could not update password. Please try again.");
     } finally {
+      passwordChallenge.reset();
       setChangingPassword(false);
     }
   }
@@ -303,9 +307,10 @@ export default function ProfilePage() {
               />
             </div>
           </div>
+          {passwordChallenge.widget}
           <button
             type="submit"
-            disabled={changingPassword}
+            disabled={changingPassword || !passwordChallenge.token}
             className="w-full rounded-full bg-mint py-2.5 text-sm font-semibold text-paper disabled:opacity-60"
           >
             {changingPassword ? "Updating…" : "Change password"}

@@ -1,3 +1,4 @@
+import { authCaptcha, rejectedCaptcha } from "@/lib/turnstile.mjs";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { serialize } from "cookie";
 import { requireApiSession } from "@/lib/serverAuth";
@@ -34,6 +35,8 @@ export default async function handler(
   const jwt = req.cookies["__Host-hb-access"];
   if (!jwt) return res.status(401).json({ error: "Sign in required" });
 
+  const captcha = authCaptcha(req.body?.["cf-turnstile-response"], req.headers.origin);
+  if (!captcha) return res.status(403).json({ error: "Complete the security check and retry." });
   const { password, confirm } = req.body ?? {};
   if (confirm !== "DELETE") {
     return res
@@ -60,17 +63,19 @@ export default async function handler(
     const authResp = await fetch(base + "/auth/v1/token?grant_type=password", {
       method: "POST",
       headers: { apikey, "Content-Type": "application/json" },
-      body: JSON.stringify({ email: user.email, password }),
+      body: JSON.stringify({ ...captcha, email: user.email, password }),
       redirect: "error",
       signal: AbortSignal.timeout(10000),
     });
+    if (await rejectedCaptcha(authResp)) return res.status(403).json({error:"Security check failed. Please try again."});
     if (!authResp.ok) {
       return res
         .status(authResp.status === 429 ? 429 : 400)
         .json({ error: "Password is incorrect." });
     }
 
-    if ((await authResp.json()).user?.id !== user.id) {
+    const fresh = await authResp.json();
+    if (fresh.user?.id !== user.id || !fresh.access_token || fresh.access_token === jwt) {
       return res.status(403).json({ error: "Password verification failed." });
     }
     try {
@@ -100,7 +105,7 @@ export default async function handler(
         Authorization: "Bearer " + jwt,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ password, confirm: "DELETE" }),
+      body: JSON.stringify({ verification: fresh.access_token, confirm: "DELETE" }),
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(50000),

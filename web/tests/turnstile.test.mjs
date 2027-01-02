@@ -55,47 +55,34 @@ test("five actions reject missing proofs before calling Supabase", async (t) => 
     assert.equal(await request(action), 403);
   assert.equal(fetch.mock.callCount(), 0);
 });
-test("a validated login reaches Auth once and a rejected replay never reaches Auth", async (t) => {
-  let auth = 0,
-    checks = 0;
+test("native CAPTCHA routes forward one proof and respect Supabase rejection", async (t) => {
+  const calls = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
-    if (url === "https://challenges.cloudflare.com/turnstile/v0/siteverify") {
-      assert.equal(options.body.get("response"), "proof");
-      assert.equal(options.body.get("secret"), "fixture");
-      assert.deepEqual([...options.body.keys()], ["secret", "response"]);
-      return Response.json(
-        ++checks === 1
-          ? { success: true, hostname, action: "login" }
-          : { success: false, "error-codes": ["timeout-or-duplicate"] },
-      );
-    }
-    auth++;
-    return Response.json({
-      user: { id: "fixture" },
-      access_token: "token",
-      refresh_token: "refresh",
-      expires_in: 900,
-    });
+    assert.ok(url.startsWith("https://example.invalid/auth/v1/"));
+    const proof = JSON.parse(options.body).gotrue_meta_security.captcha_token;
+    calls.push(proof);
+    return proof === "replay" ? Response.json({error_code:"captcha_failed"},{status:400}) : Response.json({});
   });
-  assert.equal(await request("login", "proof"), 200);
-  assert.equal(await request("login", "proof"), 403);
-  assert.equal(auth, 1);
+  for (const action of ["login","signup","recover"])
+    assert.equal(await request(action,action),200);
+  assert.equal(await request("login","replay"),403);
+  assert.deepEqual(calls,["login","signup","recover","replay"]);
 });
 test("fail closed on invalid tokens, wrong origin, missing configuration, mismatched results or errors", async (t) => {
-  const good = { success: true, hostname, action: "signup" };
+  const good = { success: true, hostname, action: "verify" };
   let reply = good;
   const f = t.mock.method(globalThis, "fetch", async () => {
     if (!reply) throw Error("offline");
     return Response.json(reply);
   });
   for (const invalid of [false, " ", "a".repeat(2049)])
-    assert.equal(await verifyChallenge("signup", invalid, origin), false);
+    assert.equal(await verifyChallenge("verify", invalid, origin), false);
   assert.equal(
-    await verifyChallenge("signup", "token", "https://other.example"),
+    await verifyChallenge("verify", "token", "https://other.example"),
     false,
   );
   delete process.env.TURNSTILE_SECRET_KEY;
-  assert.equal(await verifyChallenge("signup", "token", origin), false);
+  assert.equal(await verifyChallenge("verify", "token", origin), false);
   process.env.TURNSTILE_SECRET_KEY = "fixture";
   assert.equal(f.mock.callCount(), 0);
   for (reply of [
@@ -105,7 +92,7 @@ test("fail closed on invalid tokens, wrong origin, missing configuration, mismat
     { ...good, success: "true" },
     null,
   ])
-    assert.equal(await verifyChallenge("signup", "proof", origin), false);
+    assert.equal(await verifyChallenge("verify", "proof", origin), false);
   for (const action of ["session", "logout", "data", "change_password"])
     assert.equal(await verifyChallenge(action, null, origin), true);
 });
