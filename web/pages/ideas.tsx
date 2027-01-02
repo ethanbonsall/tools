@@ -30,6 +30,7 @@ import {
 import { QuickAdd } from "@/components/homebase/QuickAdd";
 import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
 import { useRequireAuth } from "@/lib/auth";
+import { ConfirmModal } from "@/components/homebase/ConfirmModal";
 import { Modal } from "@/components/homebase/Modal";
 import { Skeleton } from "@/components/tools/Skeleton";
 import {
@@ -203,6 +204,7 @@ function StepForm({
 }) {
   const [title, setTitle] = useState(step?.title ?? "");
   const [notes, setNotes] = useState(step?.notes ?? "");
+  const [confirmDeleteStep, setConfirmDeleteStep] = useState(false);
   function submit(e: FormEvent) {
     e.preventDefault();
     if (
@@ -245,13 +247,7 @@ function StepForm({
           <button
             type="button"
             className={s.danger}
-            onClick={() => {
-              if (
-                confirm("Delete this step?") &&
-                apply({ kind: "remove", id: step.id })
-              )
-                close();
-            }}
+            onClick={() => setConfirmDeleteStep(true)}
           >
             Delete step
           </button>
@@ -263,6 +259,19 @@ function StepForm({
           {step ? "Save step" : "Add step"}
         </button>
       </footer>
+      {confirmDeleteStep && step && (
+        <ConfirmModal
+          title="Delete step?"
+          message="This removes the step from your idea."
+          confirmLabel="Delete step"
+          danger
+          onCancel={() => setConfirmDeleteStep(false)}
+          onConfirm={() => {
+            setConfirmDeleteStep(false);
+            if (apply({ kind: "remove", id: step.id })) close();
+          }}
+        />
+      )}
     </form>
   );
 }
@@ -281,20 +290,18 @@ function Detail({
   const [editor, setEditor] = useState<string | null>(null);
   const {hidden}=useWorkspace();
   const [taskStep,setTaskStep]=useState<Step|null>(null);
+  const [pendingStatus, setPendingStatus] = useState<Status | null>(null);
+  const [confirmDeleteIdea, setConfirmDeleteIdea] = useState(false);
   const stop = () => setEditor(null);
   function changeStatus(status: Status) {
-    if (
-      status === "Done" &&
-      idea.steps.some((step) => !step.done) &&
-      !confirm("Mark all remaining steps complete?")
-    )
+    if (status === "Done" && idea.steps.some((step) => !step.done)) {
+      setPendingStatus(status);
       return;
-    if (
-      status === "New" &&
-      idea.steps.some((step) => step.done) &&
-      !confirm("Reset all steps to unchecked?")
-    )
+    }
+    if (status === "New" && idea.steps.some((step) => step.done)) {
+      setPendingStatus(status);
       return;
+    }
     apply({ kind: "status", status });
   }
   return (
@@ -423,13 +430,47 @@ function Detail({
         )}
         <button
           className={s.deleteIdea}
-          onClick={() => {
-            if (confirm("Delete this idea and all its steps?")) remove();
-          }}
+          onClick={() => setConfirmDeleteIdea(true)}
         >
           Delete idea
         </button>
       </div>
+      {pendingStatus && (
+        <ConfirmModal
+          title={
+            pendingStatus === "Done"
+              ? "Mark all steps complete?"
+              : "Reset all steps?"
+          }
+          message={
+            pendingStatus === "Done"
+              ? "All remaining steps for this idea will be marked complete."
+              : "All completed steps for this idea will be unchecked."
+          }
+          confirmLabel={
+            pendingStatus === "Done" ? "Mark complete" : "Reset steps"
+          }
+          onCancel={() => setPendingStatus(null)}
+          onConfirm={() => {
+            const next = pendingStatus;
+            setPendingStatus(null);
+            apply({ kind: "status", status: next });
+          }}
+        />
+      )}
+      {confirmDeleteIdea && (
+        <ConfirmModal
+          title="Delete idea?"
+          message="This deletes the idea and all of its steps."
+          confirmLabel="Delete idea"
+          danger
+          onCancel={() => setConfirmDeleteIdea(false)}
+          onConfirm={() => {
+            setConfirmDeleteIdea(false);
+            remove();
+          }}
+        />
+      )}
     </Modal>
   );
 }

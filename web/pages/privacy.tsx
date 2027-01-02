@@ -96,7 +96,10 @@ export default function PrivacyPage() {
           <ul className="list-disc space-y-1.5 pl-5 text-muted">
             <li>
               <strong className="text-ink">Supabase</strong> — database,
-              authentication, and private file storage (`career-documents`
+              authentication, and private file storage (
+              <code className="rounded bg-ink/5 px-1 py-0.5 text-[12px] text-ink">
+                career-documents
+              </code>{" "}
               bucket, owner-only access).
             </li>
             <li>

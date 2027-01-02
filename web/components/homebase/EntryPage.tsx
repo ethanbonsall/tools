@@ -5,6 +5,7 @@ import { useRequireAuth } from "@/lib/auth";
 import { useToday } from "@/lib/useToday";
 import { section } from "@/lib/workspace";
 import { stages, useEntries, type Entry, type EntryType } from "@/lib/entries";
+import { ConfirmModal } from "./ConfirmModal";
 import { Modal } from "./Modal";
 import { Skeleton } from "@/components/tools/Skeleton";
 
@@ -25,6 +26,7 @@ export function EntryPage({
   const { loading } = useRequireAuth();
   const { query, save, items } = useEntries(type);
   const [draft, setDraft] = useState<Entry | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const { label, icon: Icon } = section(type);
   const today = useToday();
   function create() {
@@ -171,13 +173,7 @@ export function EntryPage({
                 type="button"
                 className="hb-secondary"
                 disabled={save.isPending}
-                onClick={() => {
-                  if (confirm("Delete this " + noun[type] + "?"))
-                    save.mutate(
-                      { item: draft, remove: true },
-                      { onSuccess: () => setDraft(null) },
-                    );
-                }}
+                onClick={() => setConfirmDelete(true)}
               >
                 <Trash2 />
                 Delete
@@ -185,6 +181,27 @@ export function EntryPage({
             )}
           </form>
         </Modal>
+      )}
+      {confirmDelete && draft && (
+        <ConfirmModal
+          title={`Delete ${noun[type]}?`}
+          message={`This permanently removes this ${noun[type]}.`}
+          confirmLabel="Delete"
+          danger
+          busy={save.isPending}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => {
+            save.mutate(
+              { item: draft, remove: true },
+              {
+                onSuccess: () => {
+                  setConfirmDelete(false);
+                  setDraft(null);
+                },
+              },
+            );
+          }}
+        />
       )}
     </main>
   );

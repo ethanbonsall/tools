@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { SavingsBank } from "@/components/homebase/SavingsBank";
 import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
+import { ConfirmModal } from "@/components/homebase/ConfirmModal";
 import { Modal } from "@/components/homebase/Modal";
 import { Skeleton } from "@/components/tools/Skeleton";
 import { useRequireAuth } from "@/lib/auth";
@@ -138,6 +139,7 @@ function GoalForm({
 }) {
   const [draft, set] = useState<Definition>(goal ?? fresh);
   const [amount, setAmount] = useState(String(draft.target_amount));
+  const [pendingReset, setPendingReset] = useState<Goal | null>(null);
   const target = Number(amount);
   const valid =
     !!draft.goal_title.trim() &&
@@ -156,22 +158,19 @@ function GoalForm({
       unit: draft.unit.trim(),
     };
     const reset = goal && newSeries(goal, definition);
-    if (
-      reset &&
-      (goal.logs.length || goal.initial) &&
-      !confirm(
-        "Changing the frequency or unit starts a fresh total. Previous progress stays in history. Continue?",
-      )
-    )
-      return;
-    submit({
+    const nextGoal: Goal = {
       ...definition,
       id: goal?.id ?? -Date.now(),
       series: goal && !reset ? goal.series : crypto.randomUUID(),
       logs: goal?.logs ?? [],
       initial: goal?.initial ?? 0,
       initialDate: goal?.initialDate ?? null,
-    });
+    };
+    if (reset && (goal.logs.length || goal.initial)) {
+      setPendingReset(nextGoal);
+      return;
+    }
+    submit(nextGoal);
   }
   return (
     <form className={"hb-form " + s.form} onSubmit={save}>
@@ -242,6 +241,20 @@ function GoalForm({
           {goal ? "Save changes" : "Create goal"}
         </button>
       </footer>
+      {pendingReset && (
+        <ConfirmModal
+          title="Start a fresh total?"
+          message="Changing the frequency or unit starts a fresh total. Previous progress stays in history."
+          confirmLabel="Continue"
+          busy={busy}
+          onCancel={() => setPendingReset(null)}
+          onConfirm={() => {
+            const next = pendingReset;
+            setPendingReset(null);
+            submit(next);
+          }}
+        />
+      )}
     </form>
   );
 }
@@ -793,6 +806,7 @@ export default function GoalsPage() {
     id: number;
     mode: "detail" | "edit" | "create";
   } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const goal = items.find((g) => g.id === panel?.id);
   const close = () => setPanel(null);
   const detail = (id: number) => setPanel({ id, mode: "detail" });
@@ -1037,12 +1051,7 @@ export default function GoalsPage() {
                 <History goal={goal} />
                 <button
                   className={shared.deleteIdea}
-                  onClick={() => {
-                    if (confirm("Delete this goal and its progress history?")) {
-                      save.mutate({ kind: "delete", goal });
-                      close();
-                    }
-                  }}
+                  onClick={() => setConfirmDelete(true)}
                 >
                   Delete goal
                 </button>
@@ -1051,6 +1060,21 @@ export default function GoalsPage() {
           </Modal>
         )}
       </AnimatePresence>
+      {confirmDelete && goal && (
+        <ConfirmModal
+          title="Delete goal?"
+          message="This deletes the goal and its progress history."
+          confirmLabel="Delete goal"
+          danger
+          busy={save.isPending}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => {
+            save.mutate({ kind: "delete", goal });
+            setConfirmDelete(false);
+            close();
+          }}
+        />
+      )}
       <div className="mt-auto flex justify-end pt-4">
         <GuideButton userId={userId} pageId="goals" label="Show page overview" />
       </div>

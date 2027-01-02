@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { ArrowRight, Plus, Pencil, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { DeleteConfirm } from "@/components/homebase/DeleteConfirm";
+import { ConfirmModal } from "@/components/homebase/ConfirmModal";
 import { Modal } from "@/components/homebase/Modal";
 import { formatMoney as money } from "@/lib/finance";
 import type { LedgerEntry } from "@/lib/financeView";
@@ -396,6 +397,7 @@ export function PlanEditor({
   }));
   const { plan, revision } = initial;
   const [deleting, setDeleting] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const k = edit.kind;
   const i = "index" in edit ? (edit.index ?? -1) : -1;
   const pay = plan.income[i],
@@ -425,12 +427,12 @@ export function PlanEditor({
   const category =
     edit.kind === "limits" ? (limit?.name ?? edit.name) : undefined;
   const remove = () => {
-    if (
-      k === "transaction" ||
-      k === "plan" ||
-      !confirm("Remove this item from your plan?")
-    )
-      return;
+    if (k === "transaction" || k === "plan") return;
+    setConfirmRemove(true);
+  };
+  const doRemove = () => {
+    if (k === "transaction" || k === "plan") return;
+    setConfirmRemove(false);
     void persist({ ...plan, [k]: plan[k].filter((_, j) => i !== j) });
   };
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -764,6 +766,17 @@ export function PlanEditor({
           </button>
         </footer>
       </form>
+      {confirmRemove && (
+        <ConfirmModal
+          title="Remove plan item?"
+          message="This removes the item from your monthly budget plan."
+          confirmLabel="Remove"
+          danger
+          busy={store.saving}
+          onCancel={() => setConfirmRemove(false)}
+          onConfirm={doRemove}
+        />
+      )}
     </Modal>
   );
 }

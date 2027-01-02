@@ -1,3 +1,4 @@
+import { ConfirmModal } from "@/components/homebase/ConfirmModal";
 import { Autofill } from "./Autofill";
 import { progress, fillAnswers, isScreening, screening, invalidNumber } from "@/lib/screening";
 import { ScreeningFields } from "./ScreeningFields";
@@ -56,6 +57,7 @@ export function ApplicationDrawer({
   const [tailoring, setTailoring] = useState(false);
   const [useAI, setUseAI] = useState(false);
   const [showDiff, setShowDiff] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const snapshot = draft.resume_snapshot;
   const answers = draft.qa_answers ?? [];
@@ -120,9 +122,13 @@ export function ApplicationDrawer({
     await onSave(draft);
     onClose();
   }
-  async function remove() {
-    if(!saving && draft.id > 0 && confirm("Delete this application?")) {
+  function remove() {
+    if (!saving && draft.id > 0) setConfirmDelete(true);
+  }
+  async function confirmRemove() {
+    if (!saving && draft.id > 0) {
       await onDelete(draft.id);
+      setConfirmDelete(false);
       onClose();
     }
   }
@@ -547,6 +553,17 @@ export function ApplicationDrawer({
           </div>
         </footer>
       </div>
+      {confirmDelete && (
+        <ConfirmModal
+          title="Delete application?"
+          message="This permanently removes this application from your pipeline."
+          confirmLabel="Delete application"
+          danger
+          busy={saving}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => void confirmRemove()}
+        />
+      )}
     </Modal>
   );
 }

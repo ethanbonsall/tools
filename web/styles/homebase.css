@@ -493,11 +493,17 @@ body {
 a.hb-primary:hover {
   background: var(--accent-hover);
 }
-.hb-primary:disabled,
+.hb-primary:disabled {
+  background: hsl(var(--ink) / 0.1);
+  border-color: var(--border);
+  color: hsl(var(--ink) / 0.65);
+  opacity: 1;
+  cursor: default;
+}
 .hb-secondary:disabled,
 .hb-danger:disabled,
 .hb-ghost:disabled {
-  opacity: 0.5;
+  opacity: 0.55;
   cursor: default;
 }
 .hb-secondary,
@@ -623,8 +629,8 @@ a.hb-ghost:hover {
   width: 36px;
   padding: 0;
 }
-.hb-shell button:disabled {
-  opacity: 0.5;
+.hb-shell button:disabled:not(.hb-primary) {
+  opacity: 0.55;
   cursor: default;
 }
 .hb-brief {

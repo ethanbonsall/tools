@@ -1,3 +1,4 @@
+import { ConfirmModal } from "@/components/homebase/ConfirmModal";
 import Head from "next/head";
 import {
   useEffect,
@@ -1571,6 +1572,7 @@ function CalibrateGame() {
   const [enteredRound, setEnteredRound] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [modal, setModal] = useState<"history" | "rules" | null>(null);
+  const [confirmClearHistory, setConfirmClearHistory] = useState(false);
   const [storageError, setStorageError] = useState(false);
   const locked = useRef(false);
 
@@ -1923,23 +1925,28 @@ function CalibrateGame() {
             {!!history.length && (
               <button
                 className={s.danger}
-                onClick={() => {
-                  if (
-                    !confirm(
-                      "Delete all Calibrate results and daily progress from this browser?",
-                    )
-                  )
-                    return;
-                  saveRuns({});
-                  back();
-                  close();
-                }}
+                onClick={() => setConfirmClearHistory(true)}
               >
                 Delete history
               </button>
             )}
           </div>
         </Modal>
+      )}
+      {confirmClearHistory && (
+        <ConfirmModal
+          title="Delete Calibrate history?"
+          message="This removes all Calibrate results and daily progress stored in this browser."
+          confirmLabel="Delete history"
+          danger
+          onCancel={() => setConfirmClearHistory(false)}
+          onConfirm={() => {
+            saveRuns({});
+            back();
+            setConfirmClearHistory(false);
+            close();
+          }}
+        />
       )}
     </main>
   );
