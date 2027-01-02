@@ -70,7 +70,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (["login", "signup", "verify"].includes(action)) {
       if (typeof email !== "string" || email.length > 320 ||
           (action === "verify" ? typeof code !== "string" :
-            typeof password !== "string" || password.length > 1024)) return res.status(400).end();
+            typeof password !== "string" || password.length > 1024 ||
+            (action === "signup" && password.length < 10))) return res.status(400).end();
       const result = action === "verify"
         ? await auth("verify", { email, token: code, type: "email" })
         : action === "signup"
@@ -93,8 +94,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.json({ sent: true });
     }
     if (action === "reset_password") {
-      if (typeof password !== "string" || password.length < 6 || password.length > 1024) {
-        return res.status(400).json({ error: "Choose a password with at least 6 characters." });
+      if (typeof password !== "string" || password.length < 10 || password.length > 1024) {
+        return res.status(400).json({ error: "Choose a password with at least 10 characters." });
       }
       let activeAccess = typeof accessToken === "string" && accessToken ? accessToken : "";
       let activeRefresh = typeof refreshToken === "string" && refreshToken ? refreshToken : "";
@@ -177,8 +178,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
     if (action === "change_password") {
       if (typeof currentPassword !== "string" || !currentPassword || currentPassword.length > 1024 ||
-          typeof newPassword !== "string" || newPassword.length < 6 || newPassword.length > 1024) {
-        return res.status(400).json({ error: "Enter your current password and a new password of at least 6 characters." });
+          typeof newPassword !== "string" || newPassword.length < 10 || newPassword.length > 1024) {
+        return res.status(400).json({ error: "Enter your current password and a new password of at least 10 characters." });
       }
       const checkRes = await auth("token?grant_type=password", { email: user.email, password: currentPassword });
       if (!checkRes.ok) {

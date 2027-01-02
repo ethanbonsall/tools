@@ -667,4 +667,23 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
     );
     await db.exec("reset role");
   });
+
+  await t.test("delete_my_account deletes only the calling user and leaves other accounts intact", async () => {
+    await db.exec("reset role");
+    await db.exec(`insert into public.todos(id,user_id,priority,task_date,title) overriding system value values (100,'${first}',1,'2026-01-02','bye'), (101,'${second}',1,'2026-01-02','keep')`);
+    // Anonymous callers cannot invoke delete_my_account.
+    await db.exec("set role anon");
+    await assert.rejects(rows("select public.delete_my_account()"), { code: "42501" });
+
+    // Authenticated User A deletes only their own account and cascaded rows.
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${first}'`);
+    assert.deepEqual(await rows("select public.delete_my_account() as ok"), [{ ok: true }]);
+
+    // Verify User A is gone and User B + User B's rows remain intact.
+    await db.exec("reset role");
+    assert.deepEqual(await rows(`select id from auth.users where id='${first}'`), []);
+    assert.deepEqual(await rows(`select id from auth.users where id='${second}'`), [{ id: second }]);
+    assert.deepEqual(await rows(`select title from public.todos where user_id='${first}'`), []);
+    assert.ok((await rows(`select title from public.todos where user_id='${second}'`)).length >= 1);
+  });
 });

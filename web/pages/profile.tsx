@@ -3,6 +3,7 @@ import {
   StyleControls,
 } from "@/components/homebase/Preferences";
 import { IntegrationsSettings } from "@/components/homebase/IntegrationsSettings";
+import { AccountDataCard } from "@/components/homebase/AccountDataCard";
 import { DeleteConfirm } from "@/components/homebase/DeleteConfirm";
 import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
 import Head from "next/head";
@@ -111,8 +112,8 @@ export default function ProfilePage() {
 
   async function savePassword(e: FormEvent) {
     e.preventDefault();
-    if (newPassword.length < 6) {
-      toast.error("New password must be at least 6 characters.");
+    if (newPassword.length < 10) {
+      toast.error("New password must be at least 10 characters.");
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -275,7 +276,7 @@ export default function ProfilePage() {
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={10}
                 autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
@@ -289,7 +290,7 @@ export default function ProfilePage() {
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={10}
                 autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
@@ -507,6 +508,8 @@ export default function ProfilePage() {
             </button>
           </form>
         )}
+
+        <AccountDataCard />
 
         <button
           type="button"
