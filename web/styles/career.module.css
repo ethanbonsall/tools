@@ -158,24 +158,34 @@
   min-height: 220px;
 }
 
-.columnScroll {
+.columnClipped {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.columnClipped .columnHead {
+  padding: 14px 14px 10px;
+}
+
+.columnBody {
+  padding: 10px 10px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   max-height: clamp(320px, 58svh, 620px);
   overflow-y: auto;
   scrollbar-width: thin;
+  scrollbar-gutter: stable;
 }
 
 .columnHead {
-  position: sticky;
-  top: -14px;
-  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-size: 13px;
   font-weight: 600;
-  padding: 4px 0 8px;
-  margin-top: -4px;
-  background: var(--tile);
+  padding-bottom: 6px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -251,9 +261,14 @@
 }
 
 .tableWrap {
+  overflow: hidden;
+}
+
+.tableScroll {
   max-height: clamp(360px, 64svh, 680px);
   overflow: auto;
   scrollbar-width: thin;
+  scrollbar-gutter: stable;
 }
 
 .table {
@@ -672,6 +687,18 @@
 .flowCard { grid-column: 1 / -1; min-width: 0; }
 .flowScroll { min-width: 0; }
 .flowScroll svg { font-variant-numeric: tabular-nums; }
+.weeklyChart :global(.recharts-wrapper),
+.weeklyChart :global(.recharts-wrapper:focus),
+.weeklyChart :global(.recharts-wrapper:focus-visible),
+.weeklyChart :global(.recharts-surface),
+.weeklyChart :global(.recharts-surface:focus),
+.weeklyChart :global(.recharts-surface:focus-visible),
+.weeklyChart :global(svg),
+.weeklyChart :global(svg:focus),
+.weeklyChart :global(svg *:focus),
+.weeklyChart :global(svg *:focus-visible) {
+  outline: none !important;
+}
 
 .discoverLayout, .discoverLayout > *, .jobGrid, .jobGrid > *, .jobCard > *,
 .jobTop > :first-child, .jobActions > *, .boardItem > * {

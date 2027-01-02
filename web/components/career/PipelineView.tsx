@@ -113,75 +113,77 @@ export function PipelineView({
             );
             if (!colApps.length) return null;
             const wide = group.title === "Outcome";
+            const cards = colApps.map((app) => {
+              const salary = formatSalary(
+                app.salary_min,
+                app.salary_max,
+                app.salary_currency,
+              );
+              return (
+                <button
+                  key={app.id}
+                  type="button"
+                  className={s.appCard}
+                  onClick={() => onSelect(app)}
+                >
+                  <div className={s.appCardTitle}>
+                    <strong>{app.role}</strong>
+                    {app.fit_score !== null && (
+                      <span
+                        className={s.pill}
+                        data-tone={
+                          app.fit_score >= 70
+                            ? "good"
+                            : app.fit_score >= 45
+                              ? "warn"
+                              : undefined
+                        }
+                      >
+                        {app.fit_score}%
+                      </span>
+                    )}
+                  </div>
+                  <span className={s.appCompany}>
+                    {app.company}
+                    {isReturnOffer(app) && " · Return offer"}
+                    {app.location ? ` · ${app.location}` : ""}
+                  </span>
+                  <div className={s.appMetaRow}>
+                    <span
+                      className={s.pill}
+                      data-tone={statusTone(app.status)}
+                    >
+                      {app.status}
+                    </span>
+                    {salary && <span className={s.pill}>{salary}</span>}
+                    {app.resume_snapshot && (
+                      <span className={s.pill}>
+                        <FileCheck2 size={11} />v
+                        {app.resume_snapshot.version}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            });
             return (
               <section
                 key={group.title}
-                className={`panel ${s.column} ${wide ? s.wideColumn : s.columnScroll}`}
+                className={`panel ${s.column} ${wide ? s.wideColumn : s.columnClipped}`}
               >
                 <header className={s.columnHead}>
                   <span>{group.title}</span>
                   <span className={s.tabCount}>{colApps.length}</span>
                 </header>
-                {colApps.map((app) => {
-                  const salary = formatSalary(
-                    app.salary_min,
-                    app.salary_max,
-                    app.salary_currency,
-                  );
-                  return (
-                    <button
-                      key={app.id}
-                      type="button"
-                      className={s.appCard}
-                      onClick={() => onSelect(app)}
-                    >
-                      <div className={s.appCardTitle}>
-                        <strong>{app.role}</strong>
-                        {app.fit_score !== null && (
-                          <span
-                            className={s.pill}
-                            data-tone={
-                              app.fit_score >= 70
-                                ? "good"
-                                : app.fit_score >= 45
-                                  ? "warn"
-                                  : undefined
-                            }
-                          >
-                            {app.fit_score}%
-                          </span>
-                        )}
-                      </div>
-                      <span className={s.appCompany}>
-                        {app.company}
-                        {isReturnOffer(app) && " · Return offer"}
-                        {app.location ? ` · ${app.location}` : ""}
-                      </span>
-                      <div className={s.appMetaRow}>
-                        <span
-                          className={s.pill}
-                          data-tone={statusTone(app.status)}
-                        >
-                          {app.status}
-                        </span>
-                        {salary && <span className={s.pill}>{salary}</span>}
-                        {app.resume_snapshot && (
-                          <span className={s.pill}>
-                            <FileCheck2 size={11} />v
-                            {app.resume_snapshot.version}
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
+                {wide ? cards : <div className={s.columnBody}>{cards}</div>}
               </section>
             );
           })}
         </div>
       ) : (
         <div className={"panel " + s.tableWrap}>
-          <table className={s.table}>
+          <div className={s.tableScroll}>
+            <table className={s.table}>
             <thead>
               <tr>
                 <th>Role</th>
@@ -225,7 +227,8 @@ export function PipelineView({
                 </tr>
               ))}
             </tbody>
-          </table>
+            </table>
+          </div>
         </div>
       )}
     </>

@@ -58,7 +58,7 @@ export function AnalyticsPanel({
           <p className={s.chartSub}>
             Applications submitted vs. responses received over the past 8 weeks.
           </p>
-          <div style={{ width: "100%", height: 260 }}>
+          <div className={s.weeklyChart} style={{ width: "100%", height: 260 }}>
             <ResponsiveContainer>
               <BarChart data={trend}>
                 <CartesianGrid
