@@ -494,6 +494,7 @@ export default function AppNav({ children }: { children: ReactNode }) {
           <div id="main-content" tabIndex={-1} className="hb-content outline-none">
             <SkeletonCrossfade
               loading={Boolean(target || authLoading)}
+              animateExit={Boolean(target)}
               skeleton={
                 route === "todo" ? (
                   <TodoSkeleton />

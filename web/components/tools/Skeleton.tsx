@@ -50,11 +50,11 @@ import { cn } from "@/lib/utils";
 export function Skeleton({
   className,
   ...props
-}: HTMLAttributes<HTMLDivElement>) {
+}: HTMLAttributes<HTMLSpanElement>) {
   return (
-    <div
+    <span
       className={cn(
-        "animate-pulse rounded-[var(--radius-control)] bg-line/60",
+        "block animate-pulse rounded-[var(--radius-control)] bg-line/60",
         className,
       )}
       aria-hidden
@@ -67,10 +67,12 @@ export function SkeletonCrossfade({
   loading,
   skeleton,
   children,
+  animateExit = true,
 }: {
   loading: boolean;
   skeleton: ReactNode;
   children: ReactNode;
+  animateExit?: boolean;
 }) {
   const reduced = useReducedMotion();
   return (
@@ -79,9 +81,9 @@ export function SkeletonCrossfade({
         <motion.div
           key="content"
           style={{ transform: "translateZ(0)", willChange: "opacity" }}
-          initial={reduced ? false : { opacity: 0 }}
+          initial={reduced || !animateExit ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: reduced ? 0 : 0.16, ease: "easeOut" }}
+          transition={{ duration: reduced || !animateExit ? 0 : 0.16, ease: "easeOut" }}
         >
           {children}
         </motion.div>
@@ -93,7 +95,7 @@ export function SkeletonCrossfade({
             style={{ transform: "translateZ(0)", willChange: "opacity" }}
             initial={false}
             exit={
-              reduced
+              reduced || !animateExit
                 ? undefined
                 : {
                     opacity: 0,
@@ -149,8 +151,14 @@ export function DashboardSkeleton() {
     <main className="hb-page" aria-busy="true" aria-label="Loading Home">
       <header className="hb-title">
         <div>
-          <Skeleton className="h-[40px] w-64 max-w-full" />
-          <Skeleton className="mt-[6px] h-[21px] w-52" />
+          <h1 className="relative">
+            <span className="invisible">Good morning, Ethan</span>
+            <Skeleton className="absolute inset-y-[3px] left-0 w-64 max-w-full" />
+          </h1>
+          <p className="relative">
+            <span className="invisible">Saturday, January 2, 2027</span>
+            <Skeleton className="absolute inset-y-[2px] left-0 w-52 max-w-full" />
+          </p>
         </div>
         <div className="hb-actions" aria-hidden="true">
           <div className="hb-secondary hb-header-search">
@@ -171,13 +179,12 @@ export function DashboardSkeleton() {
           <Sparkles />
           Daily briefing
         </h2>
-        <div className="my-3 space-y-2">
-          <Skeleton className="h-[24px] w-3/4 max-w-lg" />
-        </div>
-        <div className="flex items-center gap-2 text-[13px] opacity-50">
-          <Skeleton className="h-[18px] w-24" />
-          <ArrowRight size={14} />
-        </div>
+        <p>Gathering your updates…</p>
+        <span className="relative inline-flex items-center gap-[var(--space-2)] text-[13px] font-[560] opacity-50">
+          <span className="invisible">Open Finances</span>
+          <Skeleton className="absolute inset-y-[2px] left-0 w-24" />
+          <ArrowRight size={16} />
+        </span>
       </section>
       <div className="hb-grid" aria-hidden="true">
         {homeWidgets.map(({ id, label, icon: Icon, ...rest }) => (
@@ -730,6 +737,12 @@ export function IdeasCardSkeletons() {
           </span>
           <span className={ideasStyles.meter}>
             <Skeleton className="h-full w-1/2 rounded-[5px]" />
+          </span>
+          <span className={ideasStyles.next + " relative"}>
+            <span className="invisible">
+              <b>Next:</b> Next step
+            </span>
+            <Skeleton className="absolute inset-y-[2px] left-0 w-1/2" />
           </span>
         </div>
       ))}
