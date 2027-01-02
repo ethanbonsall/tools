@@ -13,6 +13,7 @@ import {
   Coffee,
   Compass,
   Dumbbell,
+  Eye,
   FileText,
   FileUser,
   Gamepad2,
@@ -77,9 +78,10 @@ export function SkeletonCrossfade({
       {!loading && (
         <motion.div
           key="content"
+          style={{ transform: "translateZ(0)", willChange: "opacity" }}
           initial={reduced ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: reduced ? 0 : 0.2, ease: "easeOut" }}
+          transition={{ duration: reduced ? 0 : 0.16, ease: "easeOut" }}
         >
           {children}
         </motion.div>
@@ -88,6 +90,7 @@ export function SkeletonCrossfade({
         {loading && (
           <motion.div
             key="skeleton"
+            style={{ transform: "translateZ(0)", willChange: "opacity" }}
             initial={false}
             exit={
               reduced
@@ -100,7 +103,7 @@ export function SkeletonCrossfade({
                     right: 0,
                     zIndex: 5,
                     pointerEvents: "none",
-                    transition: { duration: 0.2, ease: "easeOut" },
+                    transition: { duration: 0.16, ease: "easeOut" },
                   }
             }
           >
@@ -195,15 +198,27 @@ export function DashboardSkeleton() {
             )}
             {"chart" in rest && (
               <>
-                <Skeleton className="h-[35px] w-28" />
-                <Skeleton className="mt-1 h-[18px] w-24" />
+                <strong className="relative block">
+                  <span className="invisible">$0,000.00</span>
+                  <Skeleton className="absolute inset-y-[4px] left-0 w-28" />
+                </strong>
+                <p className="relative">
+                  <span className="invisible">Spent this month</span>
+                  <Skeleton className="absolute inset-y-[3px] left-0 w-24" />
+                </p>
                 <Skeleton className="mt-[14px] h-[46px] w-full" />
               </>
             )}
             {"metric" in rest && (
               <>
-                <Skeleton className="h-[35px] w-16" />
-                <Skeleton className="mt-1 h-[18px] w-32" />
+                <strong className="relative block">
+                  <span className="invisible">0 / 7</span>
+                  <Skeleton className="absolute inset-y-[4px] left-0 w-16" />
+                </strong>
+                <p className="relative">
+                  <span className="invisible">Active opportunities</span>
+                  <Skeleton className="absolute inset-y-[3px] left-0 w-32" />
+                </p>
                 <Skeleton className="mt-4 h-[28px] w-full" />
               </>
             )}
@@ -278,25 +293,51 @@ export function FinancesSkeleton() {
               <Wallet size={17} />
               Flexible spending
             </h2>
-            <Skeleton className="h-[19px] w-16" />
+            <span className="relative inline-flex items-center gap-2 text-[13px] font-[550]">
+              <span className="invisible">Budget</span>
+              <ArrowRight size={15} className="invisible" />
+              <Skeleton className="absolute inset-x-0 inset-y-[2px]" />
+            </span>
           </div>
-          <Skeleton className="h-[clamp(36px,3.8vw,58px)] w-48" />
-          <Skeleton className="h-[19px] w-56 max-w-full" />
-          <Skeleton className="mt-2 h-[19px] w-28" />
+          <strong className="relative block">
+            <span className="invisible">$0,000.00</span>
+            <Skeleton className="absolute inset-y-[6px] left-0 w-48 max-w-full" />
+          </strong>
+          <p className="relative">
+            <span className="invisible">Available through Jan 31, 2027</span>
+            <Skeleton className="absolute inset-y-[2px] left-0 w-56 max-w-full" />
+          </p>
+          <details>
+            <summary className="relative list-none">
+              <span className="invisible">How this works</span>
+              <Skeleton className="absolute inset-y-[2px] left-0 w-28" />
+            </summary>
+          </details>
         </div>
         <div className={budgetStyles.month}>
           <div className={budgetStyles.line}>
             <h2>Monthly spending</h2>
-            <Skeleton className="h-[19px] w-20" />
+            <span className="relative">
+              <span className="invisible">No limit</span>
+              <Skeleton className="absolute inset-y-[2px] right-0 w-16" />
+            </span>
           </div>
-          <Skeleton className="h-[clamp(28px,2.8vw,42px)] w-36" />
-          <Skeleton className="h-[7px] w-full rounded-[var(--radius-xs)]" />
-          <Skeleton className="h-[19px] w-44" />
+          <strong className="relative block">
+            <span className="invisible">$0,000.00</span>
+            <Skeleton className="absolute inset-y-[5px] left-0 w-36 max-w-full" />
+          </strong>
+          <p className="relative">
+            <span className="invisible">$0.00 scheduled</span>
+            <Skeleton className="absolute inset-y-[2px] left-0 w-44 max-w-full" />
+          </p>
           <div className={budgetStyles.stats}>
             {["Income", "Pay remaining", "Savings rate"].map((label) => (
               <div key={label}>
                 <span>{label}</span>
-                <Skeleton className="mt-[3px] h-[20px] w-20" />
+                <b className="relative">
+                  <span className="invisible">$0,000.00</span>
+                  <Skeleton className="absolute inset-y-[2px] left-0 w-20 max-w-full" />
+                </b>
               </div>
             ))}
           </div>
@@ -313,7 +354,10 @@ export function FinancesSkeleton() {
           ].map(({ label, sub }) => (
             <div key={label} className={`panel ${finStyles.kpiCard}`}>
               <span className={finStyles.kpiLabel}>{label}</span>
-              <Skeleton className="h-[clamp(28px,2.6vw,38px)] w-32" />
+              <span className={`${finStyles.kpiValue} relative`}>
+                <span className="invisible">$00,000.00</span>
+                <Skeleton className="absolute inset-y-[4px] left-0 w-32 max-w-full" />
+              </span>
               <span className={finStyles.kpiSub}>{sub}</span>
             </div>
           ))}
@@ -372,9 +416,26 @@ export function FinancesSkeleton() {
           <div className={finStyles.accountsGrid}>
             {[0, 1, 2].map((i) => (
               <div key={i} className={`panel ${finStyles.accCard}`}>
-                <Skeleton className="h-[20px] w-16" />
-                <Skeleton className="h-[20px] w-32" />
-                <Skeleton className="mt-auto h-[28px] w-28" />
+                <div className={finStyles.accTop}>
+                  <span className={`${finStyles.accBadge} relative`}>
+                    <span className="invisible">Cash</span>
+                    <Skeleton className="absolute inset-0 rounded-[var(--radius-sm)]" />
+                  </span>
+                </div>
+                <div>
+                  <div className={`${finStyles.accName} relative`}>
+                    <span className="invisible">Checking account</span>
+                    <Skeleton className="absolute inset-y-[2px] left-0 w-32 max-w-full" />
+                  </div>
+                  <div className={`${finStyles.accInst} relative`}>
+                    <span className="invisible">Institution</span>
+                    <Skeleton className="absolute inset-y-[2px] left-0 w-24 max-w-full" />
+                  </div>
+                </div>
+                <div className={`${finStyles.accBal} relative`}>
+                  <span className="invisible">$0,000.00</span>
+                  <Skeleton className="absolute inset-y-[3px] left-0 w-28 max-w-full" />
+                </div>
               </div>
             ))}
           </div>
@@ -484,7 +545,10 @@ export function HealthSkeleton() {
         <div className="hb-icon">
           <ChevronLeft />
         </div>
-        <Skeleton className="h-[22px] w-[148px]" />
+        <span className="relative px-1">
+          <span className="invisible">Today · Thu, Jan 2</span>
+          <Skeleton className="absolute inset-x-1 inset-y-[2px]" />
+        </span>
         <div className="hb-icon">
           <ChevronRight />
         </div>
@@ -497,8 +561,9 @@ export function HealthSkeleton() {
               {kind}
               <Plus />
             </span>
-            <strong data-empty="true">
-              <Skeleton className="h-[26px] w-24" />
+            <strong className="relative">
+              <span className="invisible">Good</span>
+              <Skeleton className="absolute inset-y-[3px] left-0 w-24 max-w-full" />
             </strong>
           </div>
         ))}
@@ -507,7 +572,10 @@ export function HealthSkeleton() {
         <section className={"panel " + healthStyles.section}>
           <div className={healthStyles.row}>
             <h2>Meals</h2>
-            <Skeleton className="h-[18px] w-20" />
+            <span className="relative">
+              <span className="invisible">0,000 kcal</span>
+              <Skeleton className="absolute inset-y-[1px] right-0 w-20" />
+            </span>
           </div>
           {mealDefs.map(({ label, icon: Icon }) => (
             <div key={label} className={healthStyles.row}>
@@ -528,11 +596,20 @@ export function HealthSkeleton() {
               <Plus />
             </div>
           </section>
-          <section className={"panel " + healthStyles.section}>
+          <section
+            className={
+              "panel " + healthStyles.section + " " + healthStyles.notesSection
+            }
+          >
             <div className={healthStyles.row}>
               <h2>Notes</h2>
+              <div className={healthStyles.eyeBtn}>
+                <Eye size={16} />
+              </div>
             </div>
-            <Skeleton className="mt-2 h-[88px] w-full" />
+            <div className={healthStyles.notesInput}>
+              <Skeleton className="h-full min-h-[76px] w-full" />
+            </div>
           </section>
         </div>
       </div>
@@ -619,6 +696,47 @@ export function CareerSkeleton() {
   );
 }
 
+export function IdeasCardSkeletons() {
+  return (
+    <div className={ideasStyles.grid} aria-busy="true" aria-label="Loading ideas">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className={"panel " + ideasStyles.card} aria-hidden="true">
+          <span className={ideasStyles.cardTitle}>
+            <span className={ideasStyles.ideaName + " flex-1"}>
+              <span className={ideasStyles.grip} />
+              <strong className="relative flex-1">
+                <span className="invisible">Idea title</span>
+                <Skeleton className="absolute inset-y-[2px] left-0 w-3/4" />
+              </strong>
+            </span>
+            <ChevronRight aria-hidden="true" />
+          </span>
+          <span className={ideasStyles.preview + " relative"}>
+            <span className="invisible">
+              {"Short description line one\nShort description line two"}
+            </span>
+            <Skeleton className="absolute left-0 top-[3px] h-[14px] w-full" />
+            <Skeleton className="absolute left-0 top-[24px] h-[14px] w-2/3" />
+          </span>
+          <span className={ideasStyles.meta}>
+            <span className={ideasStyles.badge + " relative"}>
+              <span className="invisible">In progress</span>
+              <Skeleton className="absolute inset-0 rounded-[var(--pill)]" />
+            </span>
+            <span className="relative">
+              <span className="invisible">2 of 4 steps</span>
+              <Skeleton className="absolute inset-y-[1px] left-0 w-16" />
+            </span>
+          </span>
+          <span className={ideasStyles.meter}>
+            <Skeleton className="h-full w-1/2 rounded-[5px]" />
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function IdeasSkeleton() {
   return (
     <main
@@ -640,16 +758,7 @@ export function IdeasSkeleton() {
           </button>
         ))}
       </div>
-      <div className={ideasStyles.grid} aria-hidden="true">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className={"panel " + ideasStyles.card}>
-            <Skeleton className="h-[22px] w-3/4" />
-            <Skeleton className="mt-3 h-[18px] w-full" />
-            <Skeleton className="mt-2 h-[18px] w-2/3" />
-            <Skeleton className="mt-auto h-[18px] w-20" />
-          </div>
-        ))}
-      </div>
+      <IdeasCardSkeletons />
     </main>
   );
 }

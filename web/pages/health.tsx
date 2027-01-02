@@ -56,7 +56,11 @@ import {
 } from "@/lib/health";
 import { dayView, foodText } from "@/lib/healthEntry";
 import { useHealthEntry } from "@/lib/useHealthEntry";
-import { HealthSkeleton, Skeleton } from "@/components/tools/Skeleton";
+import {
+  HealthSkeleton,
+  Skeleton,
+  SkeletonCrossfade,
+} from "@/components/tools/Skeleton";
 import SettingsPanel, {
   type HealthTargets,
 } from "@/components/health/SettingsPanel";
@@ -357,7 +361,6 @@ export default function HealthPage() {
         </button>
       </main>
     );
-  if (health.isPending) return <HealthSkeleton />;
   const energy = logOverallEnergy(day),
     mood = logOverallMood(day);
   const tiles = [
@@ -396,7 +399,12 @@ export default function HealthPage() {
     0,
   );
   return (
-    <main className={"hb-page hb-health hb-handoff " + s.page}>
+    <SkeletonCrossfade
+      loading={health.isPending}
+      skeleton={<HealthSkeleton />}
+    >
+      {!health.isPending && (
+    <main className={"hb-page hb-health " + s.page}>
       <Head>
         <title>Health · Homebase</title>
       </Head>
@@ -712,5 +720,7 @@ export default function HealthPage() {
         <GuideButton userId={userId} pageId="health" label="Show page overview" />
       </div>
     </main>
+      )}
+    </SkeletonCrossfade>
   );
 }

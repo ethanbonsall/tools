@@ -32,7 +32,7 @@ import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
 import { useRequireAuth } from "@/lib/auth";
 import { ConfirmModal } from "@/components/homebase/ConfirmModal";
 import { Modal } from "@/components/homebase/Modal";
-import { Skeleton } from "@/components/tools/Skeleton";
+import { IdeasCardSkeletons } from "@/components/tools/Skeleton";
 import {
   moveIdea,
   orderedIdeas,
@@ -547,16 +547,7 @@ export default function IdeasPage() {
         ))}
       </div>
       {loading || query.isPending ? (
-        <div className={s.grid} aria-busy="true" aria-label="Loading ideas">
-          {[1, 2, 3].map((n) => (
-            <div key={n} className="panel flex min-h-[185px] flex-col gap-3 p-5">
-              <Skeleton className="h-5 w-3/4" />
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-2/3" />
-              <Skeleton className="mt-auto h-4 w-20" />
-            </div>
-          ))}
-        </div>
+        <IdeasCardSkeletons />
       ) : query.isLoadingError ? (
         <button className="hb-secondary" onClick={() => query.refetch()}>
           Retry loading ideas

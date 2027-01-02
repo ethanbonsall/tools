@@ -1256,7 +1256,9 @@ a.hb-ghost:hover {
     }
   }
   .hb-handoff {
-    animation: hb-handoff-in 180ms ease-out both;
+    animation: hb-handoff-in 160ms ease-out both;
+    transform: translateZ(0);
+    will-change: opacity;
   }
 }
 .hb-dialog {
