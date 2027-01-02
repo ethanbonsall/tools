@@ -23,7 +23,10 @@ import {
 import { PipelineView } from "@/components/career/PipelineView";
 import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
 import { ResumeImportModal } from "@/components/career/ResumeImportModal";
-import { CareerSkeleton } from "@/components/tools/Skeleton";
+import {
+  CareerSkeleton,
+  SkeletonCrossfade,
+} from "@/components/tools/Skeleton";
 import type {
   CareerApplication,
   CareerStatus,
@@ -277,10 +280,10 @@ export default function CareerPage() {
     }
   }
 
-  if (loading) return <CareerSkeleton />;
-
   return (
-    <main className={"hb-page hb-handoff " + s.page}>
+    <SkeletonCrossfade loading={loading} skeleton={<CareerSkeleton />}>
+    {!loading && (
+    <main className={"hb-page " + s.page}>
       <Head>
         <title>Career · Homebase</title>
       </Head>
@@ -534,5 +537,7 @@ export default function CareerPage() {
         <GuideButton userId={userId} pageId="career" label="Show page overview" />
       </div>
     </main>
+    )}
+    </SkeletonCrossfade>
   );
 }

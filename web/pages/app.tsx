@@ -51,7 +51,7 @@ import {
   IntegrationsLink,
   PageGuide,
 } from "@/components/homebase/PageGuide";
-import { Skeleton } from "@/components/tools/Skeleton";
+import { Skeleton, SkeletonCrossfade } from "@/components/tools/Skeleton";
 
 function Widget({
   id,
@@ -74,13 +74,16 @@ function Widget({
           <ArrowUpRight />
         </Link>
       </h2>
-      {query.isPending ? (
-        <Skeleton className="h-16" />
-      ) : query.isLoadingError ? (
-        <p>Unable to load {label}.</p>
-      ) : (
-        children
-      )}
+      <SkeletonCrossfade
+        loading={query.isPending}
+        skeleton={<Skeleton className="h-16" />}
+      >
+        {query.isLoadingError ? (
+          <p>Unable to load {label}.</p>
+        ) : (
+          children
+        )}
+      </SkeletonCrossfade>
     </article>
   );
 }

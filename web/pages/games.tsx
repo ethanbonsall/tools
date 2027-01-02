@@ -1,6 +1,9 @@
 import Head from "next/head";
 import { ArrowUpRight, Check } from "lucide-react";
-import { GamesSkeleton } from "@/components/tools/Skeleton";
+import {
+  GamesSkeleton,
+  SkeletonCrossfade,
+} from "@/components/tools/Skeleton";
 import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
 import { useRequireAuth } from "@/lib/auth";
 import { useEntries } from "@/lib/entries";
@@ -55,21 +58,15 @@ export default function GamesPage() {
   const today = useToday();
   const { items, query } = useEntries("games");
   const checked = playedGames(items);
-  if (loading || query.isPending) {
-    return (
-      <>
-        <Head>
-          <title>Daily Games · Homebase</title>
-        </Head>
-        <GamesSkeleton />
-      </>
-    );
-  }
+  const isLoading = loading || query.isPending;
   return (
-    <main className="hb-page hb-handoff game-room">
+    <>
       <Head>
         <title>Daily Games · Homebase</title>
       </Head>
+      <SkeletonCrossfade loading={isLoading} skeleton={<GamesSkeleton />}>
+        {!isLoading && (
+    <main className="hb-page game-room">
       <header className="hb-title">
         <div>
           <h1>Daily Games</h1>
@@ -118,5 +115,8 @@ export default function GamesPage() {
         <GuideButton userId={userId} pageId="games" label="Show page overview" />
       </div>
     </main>
+        )}
+      </SkeletonCrossfade>
+    </>
   );
 }

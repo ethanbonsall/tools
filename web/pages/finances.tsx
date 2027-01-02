@@ -33,7 +33,10 @@ import BankConnections from "@/components/finance/BankConnections";
 import { Modal } from "@/components/homebase/Modal";
 import { DeleteConfirm } from "@/components/homebase/DeleteConfirm";
 import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
-import { FinancesSkeleton } from "@/components/tools/Skeleton";
+import {
+  FinancesSkeleton,
+  SkeletonCrossfade,
+} from "@/components/tools/Skeleton";
 import { useRequireAuth } from "@/lib/auth";
 import { appleStatement } from "@/lib/appleCard";
 import {
@@ -843,17 +846,13 @@ export default function FinancesPage() {
     );
   }
 
-  if (
-    authLoading ||
-    finance.isPending ||
-    plaid.isPending ||
-    store.query.isPending
-  ) {
-    return <FinancesSkeleton />;
-  }
+  const pageLoading =
+    authLoading || finance.isPending || plaid.isPending || store.query.isPending;
 
   return (
-    <main className={"hb-page hb-handoff " + s.page}>
+    <SkeletonCrossfade loading={pageLoading} skeleton={<FinancesSkeleton />}>
+    {!pageLoading && (
+    <main className={"hb-page " + s.page}>
       <Head>
         <title>Finances · Homebase</title>
       </Head>
@@ -1791,5 +1790,7 @@ export default function FinancesPage() {
         <GuideButton userId={userId} pageId="finances" label="Show page overview" />
       </div>
     </main>
+    )}
+    </SkeletonCrossfade>
   );
 }

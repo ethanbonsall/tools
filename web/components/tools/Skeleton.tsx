@@ -329,26 +329,54 @@ export function HealthSkeleton() {
     >
       <header className="hb-title">
         <h1>Health</h1>
-        <Skeleton className="h-9 w-24" />
+        <Skeleton className="h-[36px] w-[96px]" />
       </header>
-      <div className={ideasStyles.filters}>
-        <Skeleton className="h-5 w-10" />
-        <Skeleton className="h-5 w-20" />
-        <Skeleton className="h-5 w-16" />
-      </div>
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="panel space-y-2 p-4">
-            <Skeleton className="h-4 w-16" />
-            <Skeleton className="h-7 w-20" />
-          </div>
+      <div className={ideasStyles.filters} aria-hidden="true">
+        {[30, 48, 60].map((w, i) => (
+          <button key={i} type="button" disabled className="pointer-events-none">
+            <Skeleton className="h-[18px]" style={{ width: w }} />
+          </button>
         ))}
       </div>
-      <div className="panel space-y-3 p-5">
-        <Skeleton className="h-5 w-28" />
-        <Skeleton className="h-12 w-full" />
-        <Skeleton className="h-12 w-full" />
-        <Skeleton className="h-12 w-full" />
+      <div className={healthStyles.dateBar} aria-hidden="true">
+        <Skeleton className="h-[32px] w-[32px]" />
+        <Skeleton className="h-[22px] w-[148px]" />
+        <Skeleton className="h-[32px] w-[32px]" />
+      </div>
+      <section className={healthStyles.metrics} aria-hidden="true">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className={"panel " + healthStyles.metric}>
+            <div className="flex items-center gap-2">
+              <Skeleton className="h-4 w-4 rounded-[var(--radius-xs)]" />
+              <Skeleton className="h-[18px] w-16" />
+              <Skeleton className="ml-auto h-4 w-4 rounded-[var(--radius-xs)]" />
+            </div>
+            <Skeleton className="mt-[20px] h-[30px] w-24" />
+          </div>
+        ))}
+      </section>
+      <div className={healthStyles.columns} aria-hidden="true">
+        <section className={"panel " + healthStyles.section}>
+          <div className={healthStyles.row}>
+            <Skeleton className="h-[22px] w-16" />
+            <Skeleton className="h-[18px] w-24" />
+          </div>
+          <div className="mt-4 space-y-3">
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-10 w-28" />
+          </div>
+        </section>
+        <section className={"panel " + healthStyles.section}>
+          <div className={healthStyles.row}>
+            <Skeleton className="h-[22px] w-20" />
+            <Skeleton className="h-[18px] w-16" />
+          </div>
+          <div className="mt-4 space-y-3">
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-10 w-32" />
+          </div>
+        </section>
       </div>
     </main>
   );
@@ -362,33 +390,44 @@ export function CareerSkeleton() {
       aria-label="Loading Career"
     >
       <header className="hb-title">
-        <div className="space-y-1">
+        <div>
           <h1>Career</h1>
-          <Skeleton className="h-4 w-28" />
+          <Skeleton className="mt-1 h-[20px] w-[112px]" />
         </div>
         <div className={careerStyles.headerActions}>
-          <Skeleton className="h-9 w-32" />
-          <Skeleton className="h-9 w-36" />
+          <Skeleton className="h-[36px] w-[132px]" />
+          <Skeleton className="h-[36px] w-[144px]" />
         </div>
       </header>
-      <div className={careerStyles.tabs}>
-        <Skeleton className="h-5 w-20" />
-        <Skeleton className="h-5 w-14" />
-        <Skeleton className="h-5 w-20" />
-        <Skeleton className="h-5 w-16" />
-        <Skeleton className="h-5 w-32" />
+      <nav className={careerStyles.tabs} aria-hidden="true">
+        {[72, 52, 78, 56, 124].map((w, i) => (
+          <button key={i} type="button" disabled className="pointer-events-none">
+            <Skeleton className="h-[19px]" style={{ width: w }} />
+          </button>
+        ))}
+      </nav>
+      <div className={careerStyles.toolbar} aria-hidden="true">
+        <div className={careerStyles.toolbarLeft}>
+          <div className={careerStyles.searchInput}>
+            <Skeleton className="h-4 w-4 rounded-[var(--radius-xs)]" />
+            <Skeleton className="h-4 w-40" />
+          </div>
+          <Skeleton className="h-[36px] w-[124px]" />
+        </div>
+        <div className={careerStyles.viewSwitch}>
+          <Skeleton className="h-[28px] w-[58px]" />
+          <Skeleton className="h-[28px] w-[58px]" />
+        </div>
       </div>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
+      <div className={careerStyles.kanban} aria-hidden="true">
+        {[0, 1, 2, 3, 4].map((i) => (
           <div key={i} className={"panel " + careerStyles.column}>
             <div className={careerStyles.columnHead}>
-              <Skeleton className="h-4 w-20" />
-              <Skeleton className="h-5 w-6" />
+              <Skeleton className="h-[18px] w-24" />
+              <Skeleton className="h-[18px] w-6" />
             </div>
-            <div className="space-y-2.5 p-3">
-              <Skeleton className="h-20 w-full" />
-              <Skeleton className="h-20 w-full" />
-            </div>
+            <Skeleton className="h-[88px] w-full" />
+            <Skeleton className="h-[88px] w-full" />
           </div>
         ))}
       </div>
@@ -405,21 +444,22 @@ export function IdeasSkeleton() {
     >
       <header className="hb-title">
         <h1>Ideas</h1>
-        <Skeleton className="h-9 w-28" />
+        <Skeleton className="h-[36px] w-[108px]" />
       </header>
-      <div className={ideasStyles.filters}>
-        <Skeleton className="h-5 w-10" />
-        <Skeleton className="h-5 w-14" />
-        <Skeleton className="h-5 w-20" />
-        <Skeleton className="h-5 w-14" />
+      <div className={ideasStyles.filters} aria-hidden="true">
+        {[24, 34, 72, 38].map((w, i) => (
+          <button key={i} type="button" disabled className="pointer-events-none">
+            <Skeleton className="h-[18px]" style={{ width: w }} />
+          </button>
+        ))}
       </div>
-      <div className={ideasStyles.grid}>
+      <div className={ideasStyles.grid} aria-hidden="true">
         {[0, 1, 2].map((i) => (
           <div key={i} className={"panel " + ideasStyles.card}>
-            <Skeleton className="h-5 w-3/4" />
-            <Skeleton className="mt-3 h-4 w-full" />
-            <Skeleton className="mt-2 h-4 w-2/3" />
-            <Skeleton className="mt-auto h-4 w-20" />
+            <Skeleton className="h-[22px] w-3/4" />
+            <Skeleton className="mt-3 h-[18px] w-full" />
+            <Skeleton className="mt-2 h-[18px] w-2/3" />
+            <Skeleton className="mt-auto h-[18px] w-20" />
           </div>
         ))}
       </div>
@@ -430,29 +470,34 @@ export function IdeasSkeleton() {
 export function GoalsSkeleton() {
   return (
     <main
-      className={"hb-page hb-goals " + goalsStyles.page}
+      className={"hb-page hb-goals " + ideasStyles.page}
       aria-busy="true"
       aria-label="Loading Goals"
     >
       <header className="hb-title">
         <h1>Goals</h1>
-        <Skeleton className="h-9 w-28" />
+        <Skeleton className="h-[36px] w-[112px]" />
       </header>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className={ideasStyles.filters} style={{ marginBottom: 0 }}>
-          <Skeleton className="h-5 w-10" />
-          <Skeleton className="h-5 w-14" />
-          <Skeleton className="h-5 w-16" />
+      <div
+        className={ideasStyles.filters + " " + goalsStyles.filters}
+        aria-hidden="true"
+      >
+        {[24, 38, 48, 52, 60].map((w, i) => (
+          <button key={i} type="button" disabled className="pointer-events-none">
+            <Skeleton className="h-[18px]" style={{ width: w }} />
+          </button>
+        ))}
+        <div className={goalsStyles.category}>
+          <Skeleton className="h-[35px] w-[142px] rounded-[var(--pill)]" />
         </div>
-        <Skeleton className="h-9 w-36" />
       </div>
-      <div className={ideasStyles.grid}>
+      <div className={ideasStyles.grid} aria-hidden="true">
         {[0, 1, 2].map((i) => (
           <div key={i} className={"panel " + goalsStyles.card}>
-            <Skeleton className="h-5 w-2/3" />
-            <Skeleton className="mt-2 h-4 w-1/2" />
+            <Skeleton className="h-[22px] w-2/3" />
+            <Skeleton className="mt-2 h-[18px] w-1/2" />
             <Skeleton className="mt-auto h-2 w-full" />
-            <Skeleton className="mt-3 h-8 w-full" />
+            <Skeleton className="mt-3 h-[34px] w-full" />
           </div>
         ))}
       </div>
@@ -462,25 +507,28 @@ export function GoalsSkeleton() {
 
 export function GamesSkeleton() {
   return (
-    <main className="hb-page game-room" aria-busy="true" aria-label="Loading Daily Games">
+    <main
+      className="hb-page game-room"
+      aria-busy="true"
+      aria-label="Loading Daily Games"
+    >
       <header className="hb-title">
-        <div className="space-y-2">
+        <div>
           <h1>Daily Games</h1>
-          <Skeleton className="h-4 w-40" />
+          <Skeleton className="mt-[6px] h-[20px] w-[168px]" />
         </div>
-        <div className="game-score">
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-1.5 w-full" />
+        <div className="game-score" aria-hidden="true">
+          <Skeleton className="h-[19px] w-[84px]" />
+          <Skeleton className="h-[5px] w-full rounded-[9px]" />
         </div>
       </header>
-      <div className="game-grid">
+      <div className="game-grid" aria-hidden="true">
         {games.map(({ title }) => (
-          <div
-            key={title}
-            className="game-tile panel flex min-h-[clamp(130px,14cqw,165px)] flex-col justify-between p-[20px_18px_16px]"
-          >
-            <Skeleton className="h-7 w-7" />
-            <Skeleton className="h-5 w-3/4" />
+          <div key={title} className="game-tile panel">
+            <div className="flex min-h-[clamp(130px,14cqw,165px)] flex-1 flex-col items-start justify-between gap-[32px] p-[20px_18px_16px]">
+              <Skeleton className="h-[26px] w-[26px]" />
+              <Skeleton className="h-[20px] w-3/4" />
+            </div>
           </div>
         ))}
       </div>
