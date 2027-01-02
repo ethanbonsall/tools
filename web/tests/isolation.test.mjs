@@ -32,6 +32,7 @@ test("upgrade and enforce ownership in a disposable PostgreSQL database", async 
       allowed_mime_types text[]
     );
     create table storage.objects(
+      owner_id text,
       id uuid primary key default gen_random_uuid(),
       bucket_id text not null references storage.buckets(id),
       name text not null
