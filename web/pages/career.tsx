@@ -16,7 +16,10 @@ import { GmailPanel } from "@/components/career/GmailPanel";
 import { AnalyticsPanel } from "@/components/career/AnalyticsPanel";
 import { ApplicationDrawer } from "@/components/career/ApplicationDrawer";
 import { DiscoverPanel } from "@/components/career/DiscoverPanel";
-import { ExperienceBankPanel } from "@/components/career/ExperienceBankPanel";
+import {
+  ExperienceBankPanel,
+  type BankSectionId,
+} from "@/components/career/ExperienceBankPanel";
 import { PipelineView } from "@/components/career/PipelineView";
 import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
 import { ResumeImportModal } from "@/components/career/ResumeImportModal";
@@ -108,6 +111,8 @@ export default function CareerPage() {
 
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<CareerTab>("pipeline");
+  const [bankSection, setBankSection] = useState<BankSectionId>("profile");
+  const [scanNonce, setScanNonce] = useState(0);
   const [selected, setSelected] = useState<CareerApplication | null>(null);
   const [importingResume, setImportingResume] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -420,12 +425,11 @@ export default function CareerPage() {
           existing={records}
           blocks={employerBlocks}
           profile={profile}
-          onSaveBoards={(boards) =>
-            saveProfile.mutate({
-              ...profile,
-              targeting: { ...profile.targeting, boards },
-            })
-          }
+          scanNonce={scanNonce}
+          onManageBoards={() => {
+            setBankSection("targeting");
+            setTab("bank");
+          }}
           onDismissJob={(key) => {
             if (!userId) return;
             const prev = profile.targeting.dismissedJobs ?? [];
@@ -510,6 +514,18 @@ export default function CareerPage() {
           key={profile.updated_at ?? "new"}
           initial={profile}
           saving={saveProfile.isPending}
+          activeSection={bankSection}
+          onSectionChange={setBankSection}
+          onSaveBoards={(boards) =>
+            saveProfile.mutate({
+              ...profile,
+              targeting: { ...profile.targeting, boards },
+            })
+          }
+          onFetchJobs={() => {
+            setScanNonce((n) => n + 1);
+            setTab("discover");
+          }}
           onSave={(next) => saveProfile.mutate(next)}
           onOpenImport={() => setImportingResume(true)}
         />

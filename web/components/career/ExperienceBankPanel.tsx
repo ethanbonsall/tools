@@ -2,8 +2,8 @@ import { ScreeningFields } from "./ScreeningFields";
 import { TranscriptCard } from "./TranscriptCard";
 import { isScreening, screening, invalidNumber } from "@/lib/screening";
 import { useState } from "react";
-import { ChevronDown, ChevronUp, FileUp, Plus, Save, Trash2 } from "lucide-react";
-import type { CareerProfile } from "@/lib/career";
+import { FileUp, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
+import type { BoardSource, CareerProfile } from "@/lib/career";
 import s from "@/styles/career.module.css";
 
 function cleanList(items: string[]) {
@@ -15,47 +15,90 @@ function csvToList(text: string) {
   return text.split(",");
 }
 
-type SectionId =
+export type BankSectionId =
   | "profile"
-  | "screening"
-  | "targeting"
   | "experience"
   | "projects"
-  | "education";
+  | "education"
+  | "screening"
+  | "targeting";
+
+const BANK_TABS: { id: BankSectionId; label: string }[] = [
+  { id: "profile", label: "Profile" },
+  { id: "experience", label: "Experience" },
+  { id: "projects", label: "Projects & Skills" },
+  { id: "education", label: "Education" },
+  { id: "screening", label: "Screening" },
+  { id: "targeting", label: "Targeting & Boards" },
+];
 
 export function ExperienceBankPanel({
   initial,
   saving,
   onSave,
   onOpenImport,
+  activeSection,
+  onSectionChange,
+  onSaveBoards,
+  onFetchJobs,
 }: {
   initial: CareerProfile;
   saving: boolean;
   onSave: (profile: CareerProfile) => void;
   onOpenImport: () => void;
+  activeSection?: BankSectionId;
+  onSectionChange?: (section: BankSectionId) => void;
+  onSaveBoards?: (boards: BoardSource[]) => void;
+  onFetchJobs?: () => void;
 }) {
   const [draft, setDraft] = useState<CareerProfile>(initial);
-  const [openSections, setOpenSections] = useState<Record<SectionId, boolean>>({
-    profile: true,
-    screening: true,
-    targeting: true,
-    experience: true,
-    projects: true,
-    education: true,
-  });
-  const toggleSection = (id: SectionId) =>
-    setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
-  const sectionToggle = (id: SectionId, title: string) => (
-    <button
-      type="button"
-      aria-expanded={openSections[id]}
-      onClick={() => toggleSection(id)}
-      className="flex items-center gap-2 text-left"
-    >
-      <h3 style={{ margin: 0 }}>{title}</h3>
-      {openSections[id] ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-    </button>
-  );
+  const [localSection, setLocalSection] = useState<BankSectionId>("profile");
+  const currentSection = activeSection ?? localSection;
+  const setSection = (id: BankSectionId) => {
+    setLocalSection(id);
+    onSectionChange?.(id);
+  };
+  const [boardKind, setBoardKind] = useState<BoardSource["kind"]>("greenhouse");
+  const [boardSlug, setBoardSlug] = useState("");
+  const [boardLabel, setBoardLabel] = useState("");
+
+  const boards = draft.targeting.boards;
+  function addBoard() {
+    const cleanSlug = boardSlug.trim();
+    if (!cleanSlug) return;
+    if (boards.some((b) => b.kind === boardKind && b.slug === cleanSlug)) {
+      setBoardSlug("");
+      return;
+    }
+    const next: BoardSource[] = [
+      ...boards,
+      {
+        kind: boardKind,
+        slug: cleanSlug,
+        ...(boardLabel.trim() ? { label: boardLabel.trim() } : {}),
+      },
+    ];
+    updateTargeting({ boards: next });
+    onSaveBoards?.(next);
+    setBoardSlug("");
+    setBoardLabel("");
+  }
+
+  function removeBoard(target: BoardSource) {
+    const next = boards.filter(
+      (x) => !(x.kind === target.kind && x.slug === target.slug),
+    );
+    updateTargeting({ boards: next });
+    onSaveBoards?.(next);
+  }
+
+  const sectionCounts: Partial<Record<BankSectionId, number>> = {
+    experience: draft.experiences.length,
+    projects: draft.projects.length + draft.skills.length,
+    education: draft.education.length,
+    targeting: boards.length,
+  };
+
   const t = draft.targeting;
   const invalid = screening.some(field =>
     invalidNumber(field, draft.qa_defaults.find(q => q.id === field.id)?.answer ?? ""));
@@ -89,30 +132,67 @@ export function ExperienceBankPanel({
 
   return (
     <div className={s.bankGrid}>
+      <div className="panel flex flex-wrap items-center justify-between gap-3 p-3 sm:p-3.5">
+        <nav
+          aria-label="Experience Bank sections"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {BANK_TABS.map(({ id, label }) => {
+            const active = currentSection === id;
+            const count = sectionCounts[id];
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setSection(id)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                  active
+                    ? "bg-mint text-paper shadow-sm"
+                    : "border border-line bg-paper/50 text-muted hover:border-mint/40 hover:text-ink"
+                }`}
+              >
+                <span>{label}</span>
+                {typeof count === "number" && count > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums leading-none ${
+                      active ? "bg-paper/20 text-paper" : "bg-surface text-muted"
+                    }`}
+                  >
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="hb-secondary"
+            onClick={onOpenImport}
+          >
+            <FileUp size={15} />
+            Import resume
+          </button>
+          <button
+            type="button"
+            className="hb-primary"
+            disabled={saving || invalid}
+            onClick={save}
+          >
+            <Save size={15} />
+            {saving ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </div>
+
+      {currentSection === "profile" && (
+      <>
       <section className={"panel " + s.bankSection}>
         <div className={s.sectionTitleRow}>
-          {sectionToggle("profile", "Master Profile & Contact")}
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className="hb-secondary"
-              onClick={onOpenImport}
-            >
-              <FileUp size={15} />
-              Import resume
-            </button>
-            <button
-              type="button"
-              className="hb-primary"
-              disabled={saving || invalid}
-              onClick={save}
-            >
-              <Save size={15} />
-              {saving ? "Saving…" : "Save Experience Bank"}
-            </button>
-          </div>
+          <h3 style={{ margin: 0 }}>Master Profile &amp; Contact</h3>
         </div>
-        {openSections.profile && (
         <>
         <div className={s.formGrid}>
           <label className={s.field}>
@@ -227,17 +307,18 @@ export function ExperienceBankPanel({
           </div>
         ))}
         </>
-        )}
       </section>
 
       <TranscriptCard owner={draft.user_id} />
+      </>
+      )}
 
+      {currentSection === "screening" && (
       <section className={"panel " + s.bankSection}>
         <div className={s.sectionTitleRow}>
-          {sectionToggle("screening", "Screening questions")}
+          <h3 style={{ margin: 0 }}>Screening questions</h3>
           <span className={s.note}>Review required</span>
         </div>
-        {openSections.screening && (
         <>
         <small className={s.note}>
           Discover copies these answers into your draft for review. Nothing is submitted automatically.
@@ -311,14 +392,15 @@ export function ExperienceBankPanel({
             </button>
         </div>
         </>
-        )}
       </section>
+      )}
 
+      {currentSection === "targeting" && (
+      <>
       <section className={"panel " + s.bankSection}>
         <div className={s.sectionTitleRow}>
-          {sectionToggle("targeting", "Search & Targeting Criteria")}
+          <h3 style={{ margin: 0 }}>Search &amp; Targeting Criteria</h3>
         </div>
-        {openSections.targeting && (
         <>
         <div className={s.formGrid}>
           <label className={s.field}>
@@ -424,13 +506,96 @@ export function ExperienceBankPanel({
           </label>
         </div>
         </>
-        )}
       </section>
 
       <section className={"panel " + s.bankSection}>
         <div className={s.sectionTitleRow}>
-          {sectionToggle("experience", "Work & leadership")}
-          {openSections.experience && (
+          <h3 style={{ margin: 0 }}>Company Boards</h3>
+          {onFetchJobs && (
+            <button
+              type="button"
+              className="hb-primary"
+              onClick={onFetchJobs}
+            >
+              <RefreshCw size={15} />
+              Fetch &amp; Score Jobs
+            </button>
+          )}
+        </div>
+        <p className={s.note} style={{ margin: 0 }}>
+          Add public Greenhouse, Lever or Ashby board slugs (e.g.{" "}
+          <code>stripe</code>, <code>anthropic</code>, <code>figma</code>) to
+          source and score roles against your Experience Bank.
+        </p>
+        <div className={s.formGrid}>
+          <label className={s.field}>
+            ATS Provider
+            <select
+              value={boardKind}
+              onChange={(e) =>
+                setBoardKind(e.target.value as BoardSource["kind"])
+              }
+            >
+              <option value="greenhouse">Greenhouse</option>
+              <option value="lever">Lever</option>
+              <option value="ashby">Ashby</option>
+            </select>
+          </label>
+          <label className={s.field}>
+            Board slug
+            <input
+              placeholder="e.g. stripe"
+              value={boardSlug}
+              onChange={(e) => setBoardSlug(e.target.value)}
+            />
+          </label>
+          <label className={s.field}>
+            Display name (optional)
+            <input
+              placeholder="e.g. Stripe"
+              value={boardLabel}
+              onChange={(e) => setBoardLabel(e.target.value)}
+            />
+          </label>
+        </div>
+        <div>
+          <button
+            type="button"
+            className="hb-secondary"
+            disabled={!boardSlug.trim()}
+            onClick={addBoard}
+          >
+            <Plus size={15} />
+            Add board
+          </button>
+        </div>
+        {boards.length > 0 && (
+          <div className={s.boardList}>
+            {boards.map((b) => (
+              <div key={`${b.kind}:${b.slug}`} className={s.boardItem}>
+                <span>
+                  <small>{b.kind}</small>
+                  {b.label || b.slug}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${b.slug}`}
+                  onClick={() => removeBoard(b)}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      </>
+      )}
+
+      {currentSection === "experience" && (
+      <section className={"panel " + s.bankSection}>
+        <div className={s.sectionTitleRow}>
+          <h3 style={{ margin: 0 }}>Work &amp; leadership</h3>
           <button
             type="button"
             className="hb-secondary"
@@ -458,9 +623,7 @@ export function ExperienceBankPanel({
             <Plus size={14} />
             Add role
           </button>
-          )}
         </div>
-        {openSections.experience && (
         <>
         {draft.experiences.map((exp, idx) => (
           <div key={exp.id} className={s.subCard}>
@@ -638,13 +801,13 @@ export function ExperienceBankPanel({
           </div>
         ))}
         </>
-        )}
       </section>
+      )}
 
+      {currentSection === "projects" && (
       <section className={"panel " + s.bankSection}>
         <div className={s.sectionTitleRow}>
-          {sectionToggle("projects", "Projects & Skills")}
-          {openSections.projects && (
+          <h3 style={{ margin: 0 }}>Projects &amp; Skills</h3>
           <div style={{ display: "flex", gap: 8 }}>
             <button
               type="button"
@@ -687,9 +850,7 @@ export function ExperienceBankPanel({
               Add skill group
             </button>
           </div>
-          )}
         </div>
-        {openSections.projects && (
         <>
         {draft.projects.map((proj, idx) => (
           <div key={proj.id} className={s.subCard}>
@@ -792,13 +953,13 @@ export function ExperienceBankPanel({
           </div>
         ))}
         </>
-        )}
       </section>
+      )}
 
+      {currentSection === "education" && (
       <section className={"panel " + s.bankSection}>
         <div className={s.sectionTitleRow}>
-          {sectionToggle("education", "Education")}
-          {openSections.education && (
+          <h3 style={{ margin: 0 }}>Education</h3>
           <div style={{ display: "flex", gap: 8 }}>
             <button
               type="button"
@@ -825,9 +986,7 @@ export function ExperienceBankPanel({
               Add education
             </button>
           </div>
-          )}
         </div>
-        {openSections.education && (
         <>
         {draft.education.map((edu, idx) => (
           <div key={edu.id} className={s.subCard}>
@@ -898,7 +1057,6 @@ export function ExperienceBankPanel({
           </div>
         ))}
         </>
-        )}
         <div style={{ display: "flex", justifyContent: "flex-end" }}>
           <button
             type="button"
@@ -911,6 +1069,7 @@ export function ExperienceBankPanel({
           </button>
         </div>
       </section>
+      )}
     </div>
   );
 }

@@ -8,17 +8,15 @@ import {
 import type { CareerApplication } from "@/lib/career";
 import { target } from "@/extension/review.mjs";
 import { Autofill, type BatchFill } from "./Autofill";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import { Skeleton } from "@/components/tools/Skeleton";
 import {
   ArrowUpRight,
-  Plus,
   RefreshCw,
   Sparkles,
-  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -37,7 +35,8 @@ export function DiscoverPanel({
   now,
   existing,
   profile,
-  onSaveBoards,
+  onManageBoards,
+  scanNonce = 0,
   onDismissJob,
   onRestoreJobs,
   onDiscover,
@@ -50,7 +49,8 @@ export function DiscoverPanel({
   now: number;
   existing: CareerApplication[];
   profile: CareerProfile;
-  onSaveBoards: (boards: BoardSource[]) => void;
+  onManageBoards?: () => void;
+  scanNonce?: number;
   onDismissJob?: (key: string) => void;
   onRestoreJobs?: () => void;
   onDiscover: (
@@ -76,9 +76,7 @@ export function DiscoverPanel({
   const [selectedUrls, setSelectedUrls] = useState<string[]>([]);
   const [showDismissed, setShowDismissed] = useState(false);
   const handles = useRef(new Map<string, BatchFill>());
-  const [kind, setKind] = useState<BoardSource["kind"]>("greenhouse");
-  const [slug, setSlug] = useState("");
-  const [label, setLabel] = useState("");
+  const lastScanNonce = useRef(0);
 
   const owner = profile.user_id;
   const client = useQueryClient();
@@ -357,26 +355,19 @@ export function DiscoverPanel({
   const loading = manual.isPending;
   const searched = jobs.length > 0 || !!manual.data || !!daily.data;
   const queuingId = queue.isPending ? queue.variables.externalId : null;
-
-  function addBoard() {
-    const cleanSlug = slug.trim();
-    if (!cleanSlug) return;
-    if (boards.some((b) => b.kind === kind && b.slug === cleanSlug)) {
-      setSlug("");
-      return;
+  const triggerScan = manual.mutate;
+  useEffect(() => {
+    if (
+      scanNonce > 0 &&
+      scanNonce !== lastScanNonce.current &&
+      !config.isPending &&
+      !config.isError &&
+      !loading
+    ) {
+      lastScanNonce.current = scanNonce;
+      triggerScan();
     }
-    const next = [
-      ...boards,
-      {
-        kind,
-        slug: cleanSlug,
-        ...(label.trim() ? { label: label.trim() } : {}),
-      },
-    ];
-    onSaveBoards(next);
-    setSlug("");
-    setLabel("");
-  }
+  }, [scanNonce, config.isPending, config.isError, loading, triggerScan]);
 
   return (
     <div className={s.discoverLayout}>
@@ -440,8 +431,27 @@ export function DiscoverPanel({
               </select>
             </label>
             <small className={s.note}>
-              No defense contractors. Edit preferences in Experience Bank.
+              No defense contractors. Edit preferences and company boards in
+              Experience Bank.
             </small>
+            {onManageBoards && (
+              <button
+                type="button"
+                className="hb-secondary"
+                onClick={onManageBoards}
+              >
+                Manage boards &amp; targeting
+              </button>
+            )}
+            <button
+              type="button"
+              className="hb-primary"
+              disabled={loading || config.isPending || config.isError}
+              onClick={() => manual.mutate()}
+            >
+              <RefreshCw size={15} />
+              {loading ? "Scanning boards…" : "Fetch & Score Jobs"}
+            </button>
             <details className={s.note}>
               <summary>How matches are picked</summary>
               Gemini compares job descriptions with your work, leadership,
@@ -451,92 +461,6 @@ export function DiscoverPanel({
             </details>
           </section>
         )}
-        <section className={"panel " + s.boardPanel}>
-          <h3>Company Boards</h3>
-          <p className={s.note} style={{ margin: 0 }}>
-            Add public Greenhouse, Lever or Ashby board slugs (e.g.{" "}
-            <code>stripe</code>, <code>anthropic</code>, <code>figma</code>) to
-            source and score roles against your Experience Bank.
-          </p>
-          <div className={s.field}>
-            <label>
-              ATS Provider
-              <select
-                value={kind}
-                onChange={(e) => setKind(e.target.value as BoardSource["kind"])}
-              >
-                <option value="greenhouse">Greenhouse</option>
-                <option value="lever">Lever</option>
-                <option value="ashby">Ashby</option>
-              </select>
-            </label>
-          </div>
-          <div className={s.field}>
-            <label>
-              Board slug
-              <input
-                placeholder="e.g. stripe"
-                value={slug}
-                onChange={(e) => setSlug(e.target.value)}
-              />
-            </label>
-          </div>
-          <div className={s.field}>
-            <label>
-              Display name (optional)
-              <input
-                placeholder="e.g. Stripe"
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-              />
-            </label>
-          </div>
-          <button
-            type="button"
-            className="hb-secondary"
-            disabled={!slug.trim()}
-            onClick={addBoard}
-          >
-            <Plus size={15} />
-            Add board
-          </button>
-
-          {boards.length > 0 && (
-            <div className={s.boardList}>
-              {boards.map((b) => (
-                <div key={`${b.kind}:${b.slug}`} className={s.boardItem}>
-                  <span>
-                    <small>{b.kind}</small>
-                    {b.label || b.slug}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${b.slug}`}
-                    onClick={() =>
-                      onSaveBoards(
-                        boards.filter(
-                          (x) => !(x.kind === b.kind && x.slug === b.slug),
-                        ),
-                      )
-                    }
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <button
-            type="button"
-            className="hb-primary"
-            disabled={loading || config.isPending || config.isError}
-            onClick={() => manual.mutate()}
-          >
-            <RefreshCw size={15} />
-            {loading ? "Scanning boards…" : "Fetch & Score Jobs"}
-          </button>
-        </section>
       </div>
       <div style={{ minWidth: 0 }}>
         {drafts.isError && <p role="alert">Couldn’t load daily résumés.</p>}
@@ -652,9 +576,18 @@ export function DiscoverPanel({
             <Sparkles />
             <h2>Discover matching roles</h2>
             <p>
-              Add company boards on the left and click Fetch & Score Jobs to
-              rank openings by fit.
+              Add company boards in Experience Bank → Targeting &amp; Boards,
+              then click Fetch &amp; Score Jobs to rank openings by fit.
             </p>
+            {onManageBoards && (
+              <button
+                type="button"
+                className="hb-primary mt-4"
+                onClick={onManageBoards}
+              >
+                Open Company Boards
+              </button>
+            )}
           </div>
         ) : !jobs.length ? (
           <div className="panel hb-empty">
