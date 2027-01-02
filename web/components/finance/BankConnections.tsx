@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/router";
@@ -7,9 +7,9 @@ import {
   Landmark,
   Plus,
   RefreshCw,
-  Unlink,
 } from "lucide-react";
 import { toast } from "sonner";
+import { DeleteConfirm } from "@/components/homebase/DeleteConfirm";
 import { send, usePlaidSnapshot } from "@/lib/useBanks";
 import type { BankOverview } from "@/lib/plaidServer";
 
@@ -98,6 +98,9 @@ export default function BankConnections({
   const key = ["banks", owner];
   const snapshot = usePlaidSnapshot(owner,false);
   const active = useRef<AbortController | null>(null);
+  const [confirmDisconnectId, setConfirmDisconnectId] = useState<string | null>(
+    null,
+  );
 
   const { mutate, isPending } = useMutation({
     gcTime: 0,
@@ -275,22 +278,18 @@ export default function BankConnections({
                       Reconnect
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1 rounded-full border border-line px-3 py-1 text-xs text-muted transition hover:border-red-400/40 hover:text-red-300"
+                  <DeleteConfirm
+                    label={`Disconnect ${bank.name}`}
+                    armed={confirmDisconnectId === bank.id}
+                    setArmed={(armed) =>
+                      setConfirmDisconnectId(armed ? bank.id : null)
+                    }
                     disabled={isPending}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Disconnect ${bank.name} from Homebase?`,
-                        )
-                      )
-                        mutate({ kind: "disconnect", id: bank.id });
+                    onConfirm={() => {
+                      setConfirmDisconnectId(null);
+                      mutate({ kind: "disconnect", id: bank.id });
                     }}
-                  >
-                    <Unlink size={12} />
-                    Disconnect
-                  </button>
+                  />
                 </div>
               </div>
               {bank.accounts.length > 0 && (

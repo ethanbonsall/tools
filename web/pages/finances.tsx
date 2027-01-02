@@ -32,6 +32,7 @@ import { usePlaidSnapshot } from "@/lib/useBanks";
 import { ManualAccount } from "@/components/finance/ManualAccount";
 import BankConnections from "@/components/finance/BankConnections";
 import { Modal } from "@/components/homebase/Modal";
+import { DeleteConfirm } from "@/components/homebase/DeleteConfirm";
 import { PageGuide } from "@/components/homebase/PageGuide";
 import { FinancesSkeleton } from "@/components/tools/Skeleton";
 import { useRequireAuth } from "@/lib/auth";
@@ -382,6 +383,7 @@ export default function FinancesPage() {
   } | null>(null);
   const [importingCsv, setImportingCsv] = useState(false);
   const [dragOverCsv, setDragOverCsv] = useState(false);
+  const [confirmClearApple, setConfirmClearApple] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const plaid = usePlaidSnapshot(userId);
@@ -696,12 +698,7 @@ export default function FinancesPage() {
 
   async function clearAppleCsv() {
     if (!appleAccount) return;
-    if (
-      !window.confirm(
-        `Remove all ${appleTxs.length} stored Apple Card transactions from Supabase?`,
-      )
-    )
-      return;
+    setConfirmClearApple(false);
     try {
       const { error } = await supabase
         .from("transactions")
@@ -1565,14 +1562,13 @@ export default function FinancesPage() {
                   </p>
                 </div>
                 {appleTxs.length > 0 && (
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1 rounded-full border border-line px-3 py-1 text-xs text-muted transition hover:border-red-400/40 hover:text-red-300"
-                    onClick={() => void clearAppleCsv()}
-                  >
-                    <Trash2 size={12} />
-                    Clear CSV
-                  </button>
+                  <DeleteConfirm
+                    label={`Clear ${appleTxs.length} Apple Card transactions`}
+                    armed={confirmClearApple}
+                    setArmed={setConfirmClearApple}
+                    disabled={false}
+                    onConfirm={() => void clearAppleCsv()}
+                  />
                 )}
               </div>
 

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, Download, FileText, FileUp, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Download, FileText, FileUp } from "lucide-react";
+import { DeleteConfirm } from "@/components/homebase/DeleteConfirm";
 import { toast } from "sonner";
 import { careerRequest } from "@/lib/useCareer";
 import {
@@ -51,6 +52,7 @@ export function TranscriptCard({ owner }: { owner?: string | null }) {
   const client = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(true);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const query = useTranscriptStatus(owner);
   const status = query.data;
   const key = ["career", owner, "transcript"] as const;
@@ -183,19 +185,16 @@ export function TranscriptCard({ owner }: { owner?: string | null }) {
                   <Download size={14} />
                   Download
                 </button>
-                <button
-                  type="button"
-                  className="hb-secondary"
+                <DeleteConfirm
+                  label="Remove saved transcript PDF"
+                  armed={confirmRemove}
+                  setArmed={setConfirmRemove}
                   disabled={remove.isPending}
-                  onClick={() => {
-                    if (window.confirm("Remove your saved transcript PDF?")) {
-                      remove.mutate();
-                    }
+                  onConfirm={() => {
+                    setConfirmRemove(false);
+                    remove.mutate();
                   }}
-                >
-                  <Trash2 size={14} />
-                  Remove
-                </button>
+                />
               </>
             )}
           </div>

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Modal } from "@/components/homebase/Modal";
+import { DeleteConfirm } from "@/components/homebase/DeleteConfirm";
 import { supabase } from "@/lib/supabaseClient";
 import {
   accountType,
@@ -33,6 +34,7 @@ export function ManualAccount({
   const [input, setInput] = useState(
     initial ? String(initial.starting_balance) : "",
   );
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const debt = accountType(kind) === "debt";
   const current = Number(initial?.starting_balance ?? 0);
   const save = useMutation({
@@ -199,21 +201,13 @@ export function ManualAccount({
         )}
         <div className="flex items-center justify-between gap-2">
           {initial ? (
-            <button
-              type="button"
-              className="text-sm text-red-500"
+            <DeleteConfirm
+              label={`Remove ${initial.name}`}
+              armed={confirmDelete}
+              setArmed={setConfirmDelete}
               disabled={save.isPending}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    "Remove " + initial.name + " from your manual balances?",
-                  )
-                )
-                  save.mutate({ action: "delete", row: initial });
-              }}
-            >
-              Remove
-            </button>
+              onConfirm={() => save.mutate({ action: "delete", row: initial })}
+            />
           ) : (
             <button
               type="button"

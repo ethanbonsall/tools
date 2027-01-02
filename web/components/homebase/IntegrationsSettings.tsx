@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { KeyRound, Landmark, Sparkles, Trash2 } from "lucide-react";
+import { KeyRound, Landmark, Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import { DeleteConfirm } from "@/components/homebase/DeleteConfirm";
 import { useIntegrations } from "@/lib/useIntegrations";
 
 export function PlaidKeyCard({ owner }: { owner: string }) {
@@ -10,6 +11,7 @@ export function PlaidKeyCard({ owner }: { owner: string }) {
   const [clientId, setClientId] = useState("");
   const [secret, setSecret] = useState("");
   const [redirect, setRedirect] = useState("");
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   const showForm =
     editing || (plaid && plaid.source === "none" && !query.isPending);
@@ -37,15 +39,9 @@ export function PlaidKeyCard({ owner }: { owner: string }) {
   }
 
   async function onRemove() {
-    if (
-      !window.confirm(
-        "Remove your saved Plaid credentials? Existing bank connections linked with these keys will stop syncing until you add keys again.",
-      )
-    ) {
-      return;
-    }
     try {
       await deletePlaid.mutateAsync();
+      setConfirmRemove(false);
       setEditing(false);
       toast.success("Plaid credentials removed.");
     } catch (error) {
@@ -83,15 +79,13 @@ export function PlaidKeyCard({ owner }: { owner: string }) {
               Update key
             </button>
             {plaid.source === "user" && (
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 rounded-full border border-line px-3 py-1 text-xs text-muted transition hover:border-red-400/40 hover:text-red-300"
+              <DeleteConfirm
+                label="Remove Plaid credentials"
+                armed={confirmRemove}
+                setArmed={setConfirmRemove}
                 disabled={deletePlaid.isPending}
-                onClick={() => void onRemove()}
-              >
-                <Trash2 size={12} />
-                Remove
-              </button>
+                onConfirm={() => void onRemove()}
+              />
             )}
           </div>
         )}
@@ -201,6 +195,7 @@ export function GeminiKeyCard({ owner }: { owner: string }) {
   const [apiKey, setApiKey] = useState("");
   const [mode, setMode] = useState<"posting" | "profile">("posting");
   const [model, setModel] = useState("");
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   const showForm =
     editing || (gemini && gemini.source === "none" && !query.isPending);
@@ -227,9 +222,9 @@ export function GeminiKeyCard({ owner }: { owner: string }) {
   }
 
   async function onRemove() {
-    if (!window.confirm("Remove your saved Gemini API key?")) return;
     try {
       await deleteGemini.mutateAsync();
+      setConfirmRemove(false);
       setEditing(false);
       toast.success("Gemini API key removed.");
     } catch (error) {
@@ -269,15 +264,13 @@ export function GeminiKeyCard({ owner }: { owner: string }) {
               Update key
             </button>
             {gemini.source === "user" && (
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 rounded-full border border-line px-3 py-1 text-xs text-muted transition hover:border-red-400/40 hover:text-red-300"
+              <DeleteConfirm
+                label="Remove Gemini API key"
+                armed={confirmRemove}
+                setArmed={setConfirmRemove}
                 disabled={deleteGemini.isPending}
-                onClick={() => void onRemove()}
-              >
-                <Trash2 size={12} />
-                Remove
-              </button>
+                onConfirm={() => void onRemove()}
+              />
             )}
           </div>
         )}

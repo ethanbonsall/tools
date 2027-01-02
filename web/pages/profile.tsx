@@ -3,12 +3,13 @@ import {
   StyleControls,
 } from "@/components/homebase/Preferences";
 import { IntegrationsSettings } from "@/components/homebase/IntegrationsSettings";
+import { DeleteConfirm } from "@/components/homebase/DeleteConfirm";
 import { PageGuide } from "@/components/homebase/PageGuide";
 import Head from "next/head";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/router";
-import { ArrowLeft, LogOut, Trash2 } from "lucide-react";
+import { ArrowLeft, LogOut } from "lucide-react";
 import { ProfileSkeleton } from "@/components/tools/Skeleton";
 import { signOut, useRequireAuth } from "@/lib/auth";
 import { useAppearance } from "@/context/themecontext";
@@ -39,6 +40,7 @@ export default function ProfilePage() {
   const [changingPassword, setChangingPassword] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
   const [suggestionText, setSuggestionText] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const isAdmin = userId === ADMIN_USER_ID;
   const username = draftName ?? profile.data?.username ?? "";
 
@@ -453,15 +455,18 @@ export default function ProfilePage() {
                         · {item.user_id.slice(0, 8)}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      aria-label="Delete suggestion"
+                    <DeleteConfirm
+                      label="Delete suggestion"
+                      armed={confirmDeleteId === item.id}
+                      setArmed={(armed) =>
+                        setConfirmDeleteId(armed ? item.id : null)
+                      }
                       disabled={deleteSuggestion.isPending}
-                      onClick={() => deleteSuggestion.mutate(item.id)}
-                      className="rounded-full p-1.5 text-muted transition hover:bg-ink/5 hover:text-red-400"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                      onConfirm={() => {
+                        setConfirmDeleteId(null);
+                        deleteSuggestion.mutate(item.id);
+                      }}
+                    />
                   </li>
                 ))}
               </ul>
