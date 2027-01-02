@@ -243,6 +243,10 @@ function runFollowUps_(preview) {
       });
       if (!reply) {
         report(reason);
+        if (item.linkedin?.recruiter)
+          console.log("  → LinkedIn recruiter search: " + item.linkedin.recruiter);
+        if (item.linkedin?.hiringManager)
+          console.log("  → LinkedIn hiring manager search: " + item.linkedin.hiringManager);
         continue;
       }
       if (preview) {
@@ -346,6 +350,7 @@ function knownCareers_(company, evidence) {
       ],
     ],
     ["intuit", ["intuit.com", "www.intuit.com/careers/", /@intuit\.com\b/i]],
+    ["ibm", ["ibm.com", "www.ibm.com/careers/", /@ibm\.com\b/i]],
   ]);
   const entry = entries.get(name);
   return entry && entry[2].test(evidence)
@@ -417,7 +422,7 @@ function individualRecruiter_(email) {
 
 // Accept published employer recruiting mailboxes, never infer an address.
 function recruitingInbox_(email) {
-  return /^(?:jobs|careers|recruiting|recruitment|hiring|talent|talent[._-]?acquisition|campus[._-]?recruiting|university[._-]?recruiting|early[._-]?careers|recruiting[._-]?team|careers[._-]?team)@/i.test(
+  return /^(?:jobs|careers|recruiting|recruitment|hiring|talent|talent[._-]?acquisition|campus[._-]?recruiting|university[._-]?recruiting|college[._-]?recruiting|early[._-]?careers?|new[._-]?grad|students?|university|campus|people|hr|recruiting[._-]?team|careers[._-]?team)@/i.test(
     email,
   );
 }
@@ -633,6 +638,30 @@ function findRecruiter_(item, messages, label, me, report = () => {}) {
     return "";
   }
   if (known) domains.add(known.domain);
+  if (item.job_url && /^https:\/\//i.test(item.job_url)) {
+    const hostMatch = item.job_url.match(/^https:\/\/([^/?#]+)/i);
+    const host = hostMatch ? hostMatch[1].toLowerCase() : "";
+    const directDomain = employerDomain_(item.company, host);
+    if (directDomain) domains.add(directDomain);
+    try {
+      const postingResp = UrlFetchApp.fetch(item.job_url, {
+        followRedirects: false,
+        muteHttpExceptions: true,
+      });
+      if (postingResp.getResponseCode() === 200) {
+        const html = postingResp.getContentText().slice(0, 500000);
+        const postingContacts = preferredContacts_(
+          recruitingContacts_(html, item, true),
+        );
+        if (postingContacts.length === 1) {
+          report("recruiting contact on job posting");
+          return postingContacts[0];
+        }
+      }
+    } catch {
+      /* Continue to careers page lookup. */
+    }
+  }
   if (domains.size !== 1) {
     report("No unique employer website identified from Jobs mail");
     return "";

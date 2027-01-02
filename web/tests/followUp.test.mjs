@@ -1,7 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { followUpDays } from "../lib/applicationTiming.ts";
-import { followUpDraft, composeLink, contactAddress } from "../lib/followUp.ts";
+import {
+  followUpDays,
+} from "../lib/applicationTiming.ts";
+import {
+  followUpDraft,
+  composeLink,
+  contactAddress,
+  linkedinOutreachLinks,
+} from "../lib/followUp.ts";
 const now = Date.UTC(2026, 10, 21, 12);
 const ago = (days) => new Date(now - days * 86400000).toISOString();
 const app = {
@@ -429,4 +436,21 @@ test("runFollowUps_ retries transient 5xx responses with exponential backoff", (
   };
   assert.throws(() => ctx.syncFollowUps(), /HTTP 503/);
   assert.equal(calls, 3);
+});
+
+test("linkedinOutreachLinks builds clean company and role searches without requisition IDs", () => {
+  const links = linkedinOutreachLinks(
+    "Amazon",
+    "Software Development Engineer, SoC HAL (ID: 10613807)",
+  );
+  assert.match(links.recruiter, /linkedin\.com\/search\/results\/people/);
+  assert.match(
+    new URL(links.recruiter).searchParams.get("keywords"),
+    /Amazon.*recruiter/i,
+  );
+  assert.match(
+    new URL(links.hiringManager).searchParams.get("keywords"),
+    /Amazon.*Software Development Engineer/i,
+  );
+  assert.doesNotMatch(links.hiringManager, /10613807/);
 });

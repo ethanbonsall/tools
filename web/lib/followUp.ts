@@ -61,3 +61,25 @@ export function composeLink(to: string, subject: string, body: string) {
   url.searchParams.set("body", body);
   return url.href;
 }
+
+export function linkedinOutreachLinks(company: string, role: string) {
+  const cleanCompany = line(company).replace(/["()]/g, "");
+  const cleanRole = line(role)
+    .replace(/\b(?:id|req(?:uisition)?)\s*[:#-]?\s*\d{4,}\b/gi, "")
+    .replace(/["()]/g, "")
+    .replace(/\s+[-–—]\s*$/, "")
+    .trim();
+  const make = (keywords: string) => {
+    const url = new URL("https://www.linkedin.com/search/results/people/");
+    url.searchParams.set("keywords", keywords);
+    return url.href;
+  };
+  return {
+    recruiter: make(
+      `"${cleanCompany}" (recruiter OR "talent acquisition" OR "university recruiter")`,
+    ),
+    hiringManager: make(
+      `"${cleanCompany}" ("hiring manager" OR manager OR lead) ${cleanRole}`.trim(),
+    ),
+  };
+}

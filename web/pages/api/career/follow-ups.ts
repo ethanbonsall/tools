@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
-import { followUpDraft } from "@/lib/followUp";
+import { followUpDraft, linkedinOutreachLinks } from "@/lib/followUp";
+import { resumeKey } from "@/lib/resumeAi";
 import { z } from "zod";
 
 const candidate = z.object({
@@ -10,7 +11,86 @@ const candidate = z.object({
   applied_at: z.string().nullable(),
   message: z.string().regex(/^[a-f0-9]{1,32}$/),
   thread: z.string().regex(/^[a-f0-9]{1,32}$/),
+  job_url: z.string().optional().default(""),
+  description: z.string().optional().default(""),
 });
+
+async function personalizeFollowUps(
+  ownerId: string,
+  items: z.infer<typeof candidate>[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const apiKey = resumeKey(ownerId);
+  if (!apiKey || !items.length || items.length > 10) return out;
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  const prompt = [
+    "Write concise, warm, professional follow-up emails (70-100 words each) for a job applicant checking in after no response for 7+ days.",
+    "STRICT RULES: Never invent skills, metrics, projects, or facts not given below. Never claim to have completed an assessment or interview unless status says so. End with 'Thank you for your time,' and the candidate's name if provided. Return ONLY a JSON array of { message, body }.",
+    JSON.stringify(
+      items.map((a) => ({
+        message: a.message,
+        company: a.company,
+        role: a.role,
+        status: a.status,
+        applied_at: a.applied_at,
+        name: a.name ?? "",
+        description: a.description.slice(0, 500),
+      })),
+    ),
+  ].join("\n\n");
+  try {
+    const resp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseJsonSchema: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  message: { type: "string" },
+                  body: { type: "string" },
+                },
+                required: ["message", "body"],
+                additionalProperties: false,
+              },
+            },
+            maxOutputTokens: 2000,
+          },
+        }),
+        signal: AbortSignal.timeout(6000),
+      },
+    );
+    if (!resp.ok) return out;
+    const payload = (await resp.json()) as {
+      candidates?: { content?: { parts?: { text?: string }[] } }[];
+    };
+    const raw = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!raw) return out;
+    const parsed = z
+      .array(z.object({ message: z.string(), body: z.string() }))
+      .safeParse(JSON.parse(raw));
+    if (!parsed.success) return out;
+    const allowed = new Set(items.map((i) => i.message));
+    for (const row of parsed.data) {
+      const body = row.body.trim();
+      if (allowed.has(row.message) && body.length >= 40 && body.length <= 1500)
+        out.set(row.message, body);
+    }
+  } catch {
+    // Fall back silently to template drafts.
+  }
+  return out;
+}
+
 export const config = { api: { bodyParser: { sizeLimit: "1kb" } } };
 export default async function handler(
   req: NextApiRequest,
@@ -50,16 +130,21 @@ export default async function handler(
     }
     const data = await response.json();
     if (data === null) return res.status(403).end();
-    const drafts = z
-      .array(candidate)
-      .parse(data)
-      .map((app) => ({
+    const rows = z.array(candidate).parse(data);
+    const tailored = await personalizeFollowUps(key.slice(0, 36), rows);
+    const drafts = rows.map((app) => {
+      const fallback = followUpDraft(app, app.name ?? "");
+      return {
         company: app.company,
         role: app.role,
         message: app.message,
         thread: app.thread,
-        body: followUpDraft(app, app.name ?? "").body,
-      }));
+        job_url: app.job_url,
+        subject: fallback.subject,
+        body: tailored.get(app.message) ?? fallback.body,
+        linkedin: linkedinOutreachLinks(app.company, app.role),
+      };
+    });
     return res.json(drafts);
   } catch (err) {
     console.error("follow-ups error", {
