@@ -638,7 +638,14 @@ function findRecruiter_(item, messages, label, me, report = () => {}) {
     return "";
   }
   if (known) domains.add(known.domain);
-  if (item.job_url && /^https:\/\//i.test(item.job_url)) {
+  if (
+    item.job_url &&
+    /^https:\/\/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)+(?:\/|$)/i.test(
+      item.job_url,
+    ) &&
+    !/^https:\/\/(?:\d{1,3}\.){3}\d{1,3}(?:\/|$)/i.test(item.job_url) &&
+    !/^https:\/\/(?:localhost|.*\.local)(?:\/|$)/i.test(item.job_url)
+  ) {
     const hostMatch = item.job_url.match(/^https:\/\/([^/?#]+)/i);
     const host = hostMatch ? hostMatch[1].toLowerCase() : "";
     const directDomain = employerDomain_(item.company, host);

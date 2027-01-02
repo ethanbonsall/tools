@@ -1,12 +1,17 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { brandedMatches, productsById } from "@/lib/brandedFoods";
+import { isAllowedOrigin } from "@/lib/serverAuth";
 
 export const config = { api: { bodyParser: { sizeLimit: "8kb" } } };
 
 // Public USDA data only. Keep typed searches out of URLs and HTTP caches.
 export default function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader("Cache-Control", "private, no-store");
-  if (req.method !== "POST" || req.headers["x-homebase"] !== "1")
+  if (
+    req.method !== "POST" ||
+    !isAllowedOrigin(req.headers.origin, req.headers.host) ||
+    req.headers["x-homebase"] !== "1"
+  )
     return res.status(403).end();
   const { query, ids } = req.body ?? {};
   if (typeof query === "string" && query.length <= 90)

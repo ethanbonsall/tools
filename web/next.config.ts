@@ -14,6 +14,21 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   turbopack: { root: path.join(__dirname) },
   async headers() {
+    // Vercel already sends Strict-Transport-Security (max-age=63072000).
+    // Roll out full CSP in Report-Only mode first to verify no breakage.
+    const reportOnlyCsp = [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' https://cdn.plaid.com https://va.vercel-scripts.com",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https:",
+      "font-src 'self' data:",
+      "connect-src 'self' https://*.supabase.co https://cdn.plaid.com https://*.plaid.com https://vitals.vercel-insights.com https://va.vercel-scripts.com",
+      "frame-src https://cdn.plaid.com https://*.plaid.com",
+      "form-action 'self'",
+      "base-uri 'self'",
+      "object-src 'none'",
+      "frame-ancestors 'none'",
+    ].join("; ");
     return [{
       source: "/:path*",
       headers: [
@@ -21,6 +36,7 @@ const nextConfig: NextConfig = {
         { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
         { key: "Content-Security-Policy", value: "base-uri 'self'; object-src 'none'; frame-ancestors 'none'" },
+        { key: "Content-Security-Policy-Report-Only", value: reportOnlyCsp },
       ],
     }];
   },

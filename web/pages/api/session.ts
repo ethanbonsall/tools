@@ -40,8 +40,19 @@ function auth(path: string, body?: object, token?: string, method?: string) {
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader("Cache-Control", "private, no-store");
   const origin = req.headers.origin;
-  const allowed = origin === "https://" + req.headers.host ||
-    (process.env.NODE_ENV !== "production" && origin === "http://" + req.headers.host);
+  const configuredOrigins = process.env.APP_ORIGIN?.split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+  const allowed = Boolean(
+    origin &&
+      (configuredOrigins?.length
+        ? configuredOrigins.includes(origin) ||
+          (process.env.NODE_ENV !== "production" &&
+            origin === "http://" + req.headers.host)
+        : origin === "https://" + req.headers.host ||
+          (process.env.NODE_ENV !== "production" &&
+            origin === "http://" + req.headers.host)),
+  );
   if (req.method !== "POST" || !allowed || req.headers["x-homebase"] !== "1" || !req.headers["content-type"]?.startsWith("application/json")) {
     return res.status(403).end();
   }
@@ -185,7 +196,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.json({ ok: true });
     }
     const { table, query, method, body, owner, prefer, single } = req.body;
-    if (action !== "data" || !tables.has(table) || typeof query !== "string" ||
+    if (action !== "data" || !tables.has(table) || typeof query !== "string" || query.length > 2048 ||
         !["GET","POST","PATCH","DELETE"].includes(method) || owner !== user.id) {
       return res.status(403).end();
     }

@@ -18,6 +18,27 @@ node verify.mjs "$HOME/Library/Application Support/Homebase/Backups/homebase-202
 
 For another manual snapshot, run `node keys.mjs public` on the same Mac. Substitute only this public key for `PUBLIC_KEY_BASE64` in [snapshot.sql](../ops/recovery/snapshot.sql) and execute it as a read-only query on the source database. Check the table inventory when the schema changes. Pipe only the returned base64 archive into `node save.mjs`. Run `node verify.mjs` with the path it prints. If the schema or transfer size outgrows this fixed export, use a full CLI backup below. Never print or transmit the private key.
 
+## What a complete production backup MUST include
+
+Every recovery package must cover all **three** items — restoring only the database leaves encrypted keys unreadable and uploaded transcripts missing:
+
+1. **PostgreSQL database:** Schema, roles, RLS policies, grants, functions, sequences, `auth.users` / `auth.identities`, and all `public.*` + `career_private.*` tables (use Supabase automated backups / PITR or `supabase db dump`).
+2. **Supabase Storage files (`career-documents` bucket):** All objects under `<user_id>/transcript.pdf`. Database dumps do **not** include Storage file bytes. Back these up separately using the Supabase Storage API or `supabase storage cp -r`.
+3. **Encryption keys (`CREDENTIALS_KEY` and `PLAID_TOKEN_KEY`):** Store an encrypted offline copy in a password manager (e.g., 1Password/Bitwarden) and a separate recovery location. **Losing `CREDENTIALS_KEY` or `PLAID_TOKEN_KEY` makes every encrypted user Gemini API key and Plaid access token in `user_credentials` and `plaid_connections` permanently unrecoverable.**
+
+## Restore rehearsal checklist (separate Supabase project)
+
+1. Provision a **brand-new isolated Supabase project** (never restore into production). Confirm its project ref is distinct.
+2. Restore roles, schema, `auth.users`, and data from the backup with stop-on-error enabled.
+3. Upload backed-up `career-documents` objects preserving `<user_id>/transcript.pdf` paths and verify bucket RLS (`public = false`).
+4. Set `CREDENTIALS_KEY` and `PLAID_TOKEN_KEY` in the staging app environment pointing to the restored project.
+5. Verify row counts, balances, goal totals, and task order match the pre-backup snapshot.
+6. Verify tenant isolation: sign in as synthetic User A and User B and confirm neither can read/modify the other's rows **or** Storage objects, and anonymous requests are denied.
+7. Verify one encrypted credential decrypts cleanly and one transcript downloads cleanly through `/api/career/transcript`.
+8. Record backup date, checksums, elapsed restore time, and any discrepancies (never storing plaintext user data or keys).
+
+---
+
 ## Local synthetic test
 
 Run `cd web && npm test` with Node 22. The isolation test exports a disposable PostgreSQL database in memory, restores a separate instance and checks both account views, task order, dates and anonymous access. This verifies the fixtures. A hosted backup needs its own restore rehearsal.

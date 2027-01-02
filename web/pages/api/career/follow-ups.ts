@@ -121,11 +121,7 @@ export default async function handler(
       },
     );
     if (!response.ok) {
-      const detail = await response.text().catch(() => "");
-      console.error("follow-ups rpc failed", {
-        status: response.status,
-        detail: detail.slice(0, 300),
-      });
+      console.error("follow-ups rpc failed", { status: response.status });
       return res.status(503).end();
     }
     const data = await response.json();
@@ -149,7 +145,6 @@ export default async function handler(
   } catch (err) {
     console.error("follow-ups error", {
       name: err instanceof Error ? err.name : typeof err,
-      message: err instanceof Error ? err.message.slice(0, 300) : String(err),
     });
     return res.status(503).end();
   }

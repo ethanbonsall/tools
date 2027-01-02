@@ -1,11 +1,26 @@
-// Homebase Jobs. Run setupJobs once, then paste the pairing code into Career.
+// Homebase Jobs. Set HOMEBASE_USER_ID below to your Homebase user UUID (visible
+// in Career -> Gmail), run setupJobs once, then paste the pairing code into Career.
+var HOMEBASE_USER_ID = "REPLACE_WITH_YOUR_HOMEBASE_USER_ID";
+
 function setupJobs() {
+  if (
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
+      HOMEBASE_USER_ID,
+    )
+  ) {
+    throw Error(
+      "Set HOMEBASE_USER_ID at the top of Code.gs to your own Homebase user UUID before running setupJobs.",
+    );
+  }
   jobsLabel();
   const props = PropertiesService.getUserProperties();
   if (!props.getProperty("key"))
     props.setProperty(
       "key",
-      "7717bda8-8ec1-4e9a-b60d-d44b11780730:" + Utilities.getUuid() + Utilities.getUuid(),
+      HOMEBASE_USER_ID.toLowerCase() +
+        ":" +
+        Utilities.getUuid() +
+        Utilities.getUuid(),
     );
   const hash = Utilities.computeDigest(
     Utilities.DigestAlgorithm.SHA_256,

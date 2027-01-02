@@ -46,6 +46,7 @@ export default async function handler(
       },
       redirect: "error",
       cache: "no-store",
+      signal: AbortSignal.timeout(10000),
     });
     if (!response.ok) throw Error();
     return (await response.json())[0];
@@ -104,6 +105,7 @@ export default async function handler(
           headers,
           cache: "no-store",
           redirect: "error",
+          signal: AbortSignal.timeout(10000),
         });
         if (!response.ok) throw Error();
         const records = await response.json();
@@ -135,6 +137,7 @@ export default async function handler(
           method: plan.mode === "insert" ? "POST" : "PATCH",
           cache: "no-store",
           redirect: "error",
+          signal: AbortSignal.timeout(10000),
           headers: {
             ...headers,
             "Content-Type": "application/json",
@@ -280,12 +283,14 @@ export default async function handler(
             a.question.trim().toLowerCase() === q.question.trim().toLowerCase(),
         );
         if (prior) prior.answer = q.answer.trim();
-        else
+        else {
+          if (next.length >= 250) return res.status(409).end();
           next.push({
             id: "qa-" + crypto.randomUUID(),
             question: q.question.trim(),
             answer: q.answer.trim(),
           });
+        }
       }
       const update = new URL(
         "/rest/v1/career_profiles",
@@ -298,6 +303,7 @@ export default async function handler(
         method: "PATCH",
         redirect: "error",
         cache: "no-store",
+        signal: AbortSignal.timeout(10000),
         headers: {
           apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
           Authorization: "Bearer " + req.cookies["__Host-hb-access"],

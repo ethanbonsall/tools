@@ -29,7 +29,9 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return finish(405);
   if (Number(req.headers.get("content-length")) > 16000) return finish(413);
   try {
-    const { key, jobs, received } = await req.json();
+    const rawBody = await req.text();
+    if (rawBody.length > 16000) return finish(413);
+    const { key, jobs, received } = JSON.parse(rawBody);
     if (typeof key !== "string" || !/^[a-f0-9-]{36}:[a-f0-9-]{72}$/.test(key))
       return finish(403);
     if (

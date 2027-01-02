@@ -7,6 +7,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { parseResumeText, type ParsedResume } from "@/lib/career";
 import { extractPdfText } from "@/lib/pdfText";
 import { requireApiSession } from "@/lib/serverAuth";
+import { isPdfBytes } from "@/lib/transcript";
 
 export const config = {
   api: {
@@ -111,6 +112,10 @@ export default async function handler(
     typeof pdfBase64 === "string" && pdfBase64.length <= 8_000_000
       ? pdfBase64.replace(/^data:[^;]+;base64,/, "")
       : "";
+  const pdfBytes = cleanPdf ? Buffer.from(cleanPdf, "base64") : null;
+  if (pdfBytes && (pdfBytes.length > 5_242_880 || !isPdfBytes(pdfBytes))) {
+    return res.status(400).json({ error: "Upload a valid PDF file under 5 MB." });
+  }
 
   if (!cleanText && !cleanPdf) {
     return res.status(400).json({ error: "Provide resume text or a PDF file." });
@@ -174,8 +179,8 @@ export default async function handler(
   }
 
   let sourceText = cleanText;
-  if (!sourceText && cleanPdf) {
-    sourceText = extractPdfText(Buffer.from(cleanPdf, "base64"));
+  if (!sourceText && pdfBytes) {
+    sourceText = extractPdfText(pdfBytes);
   }
 
   if (!sourceText || sourceText.length < 15) {

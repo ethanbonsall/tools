@@ -175,6 +175,7 @@ test("assist saves only selected edits for the signed-in owner, guarded by the p
     crypto,
     Buffer,
     URL,
+    AbortSignal,
     fetch,
     process: { env: { NEXT_PUBLIC_SUPABASE_URL: "https://example.org" } },
   });

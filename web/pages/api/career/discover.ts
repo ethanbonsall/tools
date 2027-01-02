@@ -16,7 +16,10 @@ export default async function handler(
   profile.user_id = user.id;
   profile.targeting.boards = profile.targeting.boards.slice(0, 40);
   const employerBlocks = Array.isArray(body.employerBlocks)
-    ? body.employerBlocks.filter((s: unknown) => typeof s === "string")
+    ? body.employerBlocks
+        .filter((s: unknown): s is string => typeof s === "string")
+        .slice(0, 200)
+        .map((s: string) => s.slice(0, 120))
     : [];
   res.setHeader("Cache-Control", "private, no-store");
   try {

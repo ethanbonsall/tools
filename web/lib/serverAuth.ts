@@ -4,16 +4,32 @@ const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const apikey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 const access = "__Host-hb-access";
 
+export function isAllowedOrigin(
+  origin: string | undefined,
+  host: string | undefined,
+): boolean {
+  if (!origin) return false;
+  const configured = process.env.APP_ORIGIN?.split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+  if (configured?.length) {
+    if (configured.includes(origin)) return true;
+    return (
+      process.env.NODE_ENV !== "production" && origin === "http://" + host
+    );
+  }
+  return (
+    origin === "https://" + host ||
+    (process.env.NODE_ENV !== "production" && origin === "http://" + host)
+  );
+}
+
 export async function requireApiSession(
   req: NextApiRequest,
   res: NextApiResponse,
 ): Promise<{ id: string; email?: string } | null> {
   res.setHeader("Cache-Control", "private, no-store");
-  const origin = req.headers.origin;
-  const allowed =
-    origin === "https://" + req.headers.host ||
-    (process.env.NODE_ENV !== "production" &&
-      origin === "http://" + req.headers.host);
+  const allowed = isAllowedOrigin(req.headers.origin, req.headers.host);
   if (
     req.method !== "POST" ||
     !allowed ||
