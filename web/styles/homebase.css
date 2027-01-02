@@ -1532,12 +1532,67 @@ body {
 .hb-verification-host iframe { display: block; }
 .hb-verification[data-visible="false"] { pointer-events: none; }
 .hb-verification[data-visible="true"] + * { visibility: hidden; }
-.task-layout .hb-intro { padding: 8px 16px; margin: 0; border-bottom: 1px solid var(--border); }
+.hb-intro {
+  scroll-margin-top: 104px;
+  overflow: clip;
+  flex-shrink: 0;
+}
+.hb-intro-body {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+  border-left: 2px solid hsl(var(--mint) / .55);
+  padding: 2px 0 2px 14px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: hsl(var(--ink) / .76);
+}
+.hb-intro-body p { max-width: 86ch; }
+.hb-intro-body strong { color: hsl(var(--ink)); font-weight: 600; }
+.hb-intro-body a { display: inline-block; color: var(--accent-color); font-weight: 500; }
+.hb-intro-body a:hover { text-decoration: underline; }
+.hb-guide-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  color: var(--quiet);
+  border-radius: 7px;
+}
+.hb-guide-close:hover { color: hsl(var(--ink)); background: hsl(var(--ink) / .06); }
+.task-layout .hb-intro-body { margin: 12px 16px; }
+.hb-integrations-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  border: 1px solid hsl(var(--mint) / .24);
+  background: hsl(var(--mint) / .08);
+  color: var(--accent-color);
+  font-size: 13px;
+  font-weight: 550;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.hb-integrations-link:hover {
+  border-color: hsl(var(--mint) / .44);
+  background: hsl(var(--mint) / .14);
+}
+@media (max-width: 400px) {
+  .hb-integrations-link { padding-inline: 8px; gap: 5px; }
+  .hb-integrations-link svg:last-child { display: none; }
+  .hb-intro-body { gap: 6px; padding-left: 10px; font-size: 13px; }
+}
 .hb-instructions { overflow-wrap: anywhere; }
 .hb-auth input, .hb-auth button[type="submit"] { border-radius: 8px; }
 .hb-auth { background: hsl(var(--paper)); }
 @media (prefers-reduced-motion: no-preference) {
-  .hb-intro, .hb-auth-step { animation: hb-auth-step 180ms ease-out; }
+  .hb-auth-step { animation: hb-auth-step 180ms ease-out; }
   @keyframes hb-auth-step {
     from { opacity: 0; transform: translateY(4px); }
   }

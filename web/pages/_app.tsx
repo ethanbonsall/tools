@@ -10,6 +10,7 @@ import { ThemeProvider } from "@/context/themecontext";
 import { ErrorBoundary } from "@/components/homebase/ErrorBoundary";
 import "@/styles/globals.css";
 import { QueryClient, useQuery, QueryCache } from "@tanstack/react-query";
+import Router from "next/router";
 import type { AppProps } from "next/app";
 import { Analytics } from "@vercel/analytics/react";
 import "@fontsource-variable/inter";
@@ -72,9 +73,11 @@ function ScopedData({ id, children }: { id: string; children: ReactNode }) {
 }
 
 function Session({ Component, pageProps }: AppProps) {
+  const [leaving, setLeaving] = useState(false);
   const [sessions] = useState(() => new QueryClient());
   const { data: user, isError, refetch } = useQuery<Account | null>({
     queryKey: ["session"],
+    enabled: !leaving,
     queryFn: async ({ signal }) => {
       const response = await request({ action: "session" }, signal);
       if (response.status === 401) {
@@ -99,16 +102,34 @@ function Session({ Component, pageProps }: AppProps) {
       void wipeStorage();
     };
     const expire = () => { reset(); channel?.postMessage("logout"); };
+    const beginExit = () => {
+      setLeaving(true);
+      expire();
+    };
+    const failedExit = () => setLeaving(false);
+    const leave = () => {
+      // Deletion completes in one step. Logout starts clearing data immediately.
+      if (sessions.getQueryData(["session"]) !== null) beginExit();
+      void Router.replace("/")
+        .catch(() => window.location.replace("/"))
+        .finally(() => setLeaving(false));
+    };
     const login = () => { void refetch(); channel?.postMessage("login"); };
     if (channel) channel.onmessage = ({ data }) => {
       reset();
       if (data === "login") void refetch();
     };
     window.addEventListener("hb-expired", expire);
+    window.addEventListener("hb-signing-out", beginExit);
+    window.addEventListener("hb-sign-out-failed", failedExit);
+    window.addEventListener("hb-signed-out", leave);
     window.addEventListener("hb-login", login);
     return () => {
       channel?.close();
       window.removeEventListener("hb-expired", expire);
+      window.removeEventListener("hb-signing-out", beginExit);
+      window.removeEventListener("hb-sign-out-failed", failedExit);
+      window.removeEventListener("hb-signed-out", leave);
       window.removeEventListener("hb-login", login);
     };
   }, [sessions, refetch]);
@@ -122,7 +143,7 @@ function Session({ Component, pageProps }: AppProps) {
   if (isError && user === undefined) return <button onClick={() => refetch()}>Retry connection</button>;
   return (
     <ErrorBoundary>
-      <SessionUser.Provider value={user}>
+      <SessionUser.Provider value={leaving ? undefined : user}>
         <ScopedData key={user?.id ?? "guest"} id={user?.id ?? "guest"}>
           <ThemeProvider userId={user?.id}>
             <div className="font-body">

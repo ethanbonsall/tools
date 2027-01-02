@@ -10,7 +10,7 @@ import { useOptionalAuth, authenticate } from "@/lib/auth";
 export default function SignupPage() {
   const router = useRouter();
   const { user, loading: authLoading } = useOptionalAuth();
-  const [username, setUsername] = useState("");
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState(false);
@@ -28,7 +28,7 @@ export default function SignupPage() {
     setSaving(true);
 
     const em = email.trim();
-    const uname = username.trim();
+    const displayName = name.trim();
 
     const result = await authenticate(
       confirmation
@@ -43,7 +43,7 @@ export default function SignupPage() {
             "cf-turnstile-response": challenge.token,
             email: em,
             password,
-            username: uname,
+            username: displayName,
           },
     );
     challenge.reset();
@@ -149,19 +149,23 @@ export default function SignupPage() {
             <form onSubmit={onSubmit} className="mt-6 space-y-4">
               <div>
                 <label
-                  htmlFor="signup-username"
+                  htmlFor="signup-name"
                   className="mb-1.5 block text-sm font-medium text-ink"
                 >
-                  Username
+                  Name
                 </label>
                 <input
-                  id="signup-username"
+                  id="signup-name"
+                  name="name"
+                  autoCapitalize="words"
+                  maxLength={100}
+                  pattern=".*\S.*"
                   type="text"
                   required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
                   className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
-                  autoComplete="username"
+                  autoComplete="name"
                 />
               </div>
               <div>

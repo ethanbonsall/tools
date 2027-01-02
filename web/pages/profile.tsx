@@ -6,11 +6,14 @@ import {
 import { IntegrationsSettings } from "@/components/homebase/IntegrationsSettings";
 import { AccountDataCard } from "@/components/homebase/AccountDataCard";
 import { DeleteConfirm } from "@/components/homebase/DeleteConfirm";
-import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
+import {
+  GuideButton,
+  IntegrationsLink,
+  PageGuide,
+} from "@/components/homebase/PageGuide";
 import Head from "next/head";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/router";
 import { ArrowLeft, LogOut } from "lucide-react";
 import { ProfileSkeleton } from "@/components/tools/Skeleton";
 import { signOut, useRequireAuth } from "@/lib/auth";
@@ -30,12 +33,12 @@ type SuggestionRow = {
 };
 
 export default function ProfilePage() {
-  const router = useRouter();
   const { user, userId, loading } = useRequireAuth();
   const { appearance, setAppearance, resetAppearance } = useAppearance();
   const client = useQueryClient();
   const profile = useProfile(user);
-  const [draftName, setUsername] = useState<string>();
+  const [signingOut, setSigningOut] = useState(false);
+  const [draftName, setDraftName] = useState<string>();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -46,7 +49,7 @@ export default function ProfilePage() {
   const [suggestionText, setSuggestionText] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const isAdmin = userId === ADMIN_USER_ID;
-  const username = draftName ?? profile.data?.username ?? "";
+  const name = draftName ?? profile.data?.username ?? user?.username ?? "";
 
   const suggestionsQuery = useQuery<SuggestionRow[]>({
     queryKey: ["admin-suggestions", userId],
@@ -106,14 +109,14 @@ export default function ProfilePage() {
     onSuccess: (_, values) => {
       client.setQueryData(["profile", userId], values);
       window.dispatchEvent(new Event("hb-login"));
-      toast.success("Username saved");
+      toast.success("Name saved");
     },
   });
   function saveProfile(e: FormEvent) {
     e.preventDefault();
     if (userId)
       profileSave.mutate({
-        username: username.trim() || null,
+        username: name.trim() || null,
       });
   }
 
@@ -183,12 +186,14 @@ export default function ProfilePage() {
   }
 
   async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
     const { error } = await signOut();
     if (error) {
+      setSigningOut(false);
       toast.error("Could not verify sign-out. Reconnect and try again.");
       return;
     }
-    router.push("/");
   }
 
   if (loading || profile.isPending) {
@@ -211,12 +216,7 @@ export default function ProfilePage() {
           <h1 className="font-display text-2xl font-bold tracking-tight">
             Settings
           </h1>
-          <a
-            href="#integrations"
-            className="ml-auto text-sm text-mint hover:underline"
-          >
-            Integrations
-          </a>
+          <IntegrationsLink local />
         </div>
         <PageGuide userId={userId} pageId="profile" />
 
@@ -232,12 +232,18 @@ export default function ProfilePage() {
         <form onSubmit={saveProfile} className="panel mt-5 space-y-4 p-5">
           <h2 className="font-semibold">Profile</h2>
           <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
-              Username
+            <label htmlFor="profile-name" className="mb-1.5 block text-sm font-medium">
+              Name
             </label>
             <input
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              id="profile-name"
+              name="name"
+              type="text"
+              autoComplete="name"
+              autoCapitalize="words"
+              maxLength={100}
+              value={name}
+              onChange={(e) => setDraftName(e.target.value)}
               className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
             />
           </div>
@@ -246,7 +252,7 @@ export default function ProfilePage() {
             disabled={profileSave.isPending || !ready}
             className="w-full rounded-lg bg-mint py-2.5 text-sm font-semibold text-paper disabled:opacity-60"
           >
-            {profileSave.isPending ? "Saving…" : "Save username"}
+            {profileSave.isPending ? "Saving…" : "Save name"}
           </button>
         </form>
 
@@ -566,11 +572,12 @@ export default function ProfilePage() {
 
         <button
           type="button"
+          disabled={signingOut}
           onClick={handleSignOut}
           className="mt-5 flex w-full items-center justify-center gap-2 rounded-full border border-line py-3 text-sm text-muted hover:border-red-500/40 hover:text-red-400"
         >
           <LogOut className="h-4 w-4" />
-          Sign out
+          {signingOut ? "Signing out…" : "Sign out"}
         </button>
         <div className="mt-auto flex justify-end pt-4">
           <GuideButton

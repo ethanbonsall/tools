@@ -30,10 +30,23 @@ export async function authenticate(payload: object) {
   } catch { return { error: true }; }
 }
 
+// An intentional exit clears the same local data as expiry, but goes home.
+// The session owner keeps protected routes suspended until navigation settles.
+export function finishSignOut() {
+  window.dispatchEvent(new Event("hb-signed-out"));
+}
+
 export async function signOut() {
-  window.dispatchEvent(new Event("hb-expired"));
+  window.dispatchEvent(new Event("hb-signing-out"));
   try {
     const response = await request({ action: "logout" });
-    return { error: !response.ok && response.status !== 401 };
-  } catch { return { error: true }; }
+    if (response.ok || response.status === 401) {
+      finishSignOut();
+      return { error: false };
+    }
+  } catch {
+    // Do not report a successful logout if revocation could not be verified.
+  }
+  window.dispatchEvent(new Event("hb-sign-out-failed"));
+  return { error: true };
 }

@@ -48,6 +48,7 @@ import { useControls } from "@/components/tools/AppNav";
 import { Briefing, type Highlight } from "@/components/homebase/Briefing";
 import {
   GuideButton,
+  IntegrationsLink,
   PageGuide,
 } from "@/components/homebase/PageGuide";
 import { Skeleton } from "@/components/tools/Skeleton";
@@ -595,7 +596,7 @@ export default function Dashboard() {
         </button>
       )}
       <div className="mt-auto flex items-center justify-end gap-2 pt-4">
-        <Link href="/profile#integrations" className="text-sm text-muted hover:text-ink">Integrations</Link>
+        <IntegrationsLink />
         <GuideButton userId={userId} pageId="home" label="Show page overview" />
       </div>
     </main>

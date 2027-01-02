@@ -1,15 +1,13 @@
 import { useTurnstile } from "@/components/homebase/Turnstile";
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/router";
 import { Download, Trash2 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { Modal } from "@/components/homebase/Modal";
-import { wipeStorage } from "@/lib/appCache";
+import { finishSignOut } from "@/lib/auth";
 
 export function AccountDataCard() {
   const challenge = useTurnstile("delete_account");
-  const router = useRouter();
   const [exporting, setExporting] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [password, setPassword] = useState("");
@@ -71,10 +69,8 @@ export function AccountDataCard() {
         setDeleting(false);
         return;
       }
-      window.dispatchEvent(new Event("hb-expired"));
-      await wipeStorage().catch(() => {});
+      finishSignOut();
       toast.success("Your account has been permanently deleted.");
-      void router.replace("/");
     } catch {
       setDeleteError("Service unavailable. Please try again.");
       setDeleting(false);

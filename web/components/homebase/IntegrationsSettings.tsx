@@ -280,12 +280,8 @@ export function GeminiKeyCard({ owner }: { owner: string }) {
                 }
                 className="w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-mint"
               >
-                <option value="posting">
-                  Job posting only
-                </option>
-                <option value="profile">
-                  Full tailoring and PDF import
-                </option>
+                <option value="posting">Job posting only</option>
+                <option value="profile">Full tailoring and PDF import</option>
               </select>
             </label>
           </div>
@@ -425,7 +421,12 @@ export function IntegrationsSettings({ owner }: { owner: string }) {
         return;
       const section = document.getElementById(id);
       if (section instanceof HTMLDetailsElement) section.open = true;
-      section?.scrollIntoView({ block: "start", behavior: "instant" });
+      section?.scrollIntoView({
+        block: "start",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+      });
     }
     reveal();
     window.addEventListener("hashchange", reveal);
