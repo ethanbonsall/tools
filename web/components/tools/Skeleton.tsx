@@ -1,7 +1,64 @@
 import type { HTMLAttributes, ReactNode } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { games } from "@/lib/games";
 import calStyles from "@/styles/calendar.module.css";
+import finStyles from "@/styles/finances.module.css";
+import budgetStyles from "@/styles/budget.module.css";
+import careerStyles from "@/styles/career.module.css";
+import goalsStyles from "@/styles/goals.module.css";
+import ideasStyles from "@/styles/ideas.module.css";
+import healthStyles from "@/styles/health.module.css";
 import { cn } from "@/lib/utils";
+
+export function SkeletonCrossfade({
+  loading,
+  skeleton,
+  children,
+}: {
+  loading: boolean;
+  skeleton: ReactNode;
+  children: ReactNode;
+}) {
+  const reduced = useReducedMotion();
+  return (
+    <div className="relative">
+      {!loading && (
+        <motion.div
+          key="content"
+          initial={reduced ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: reduced ? 0 : 0.18, ease: "easeOut" }}
+        >
+          {children}
+        </motion.div>
+      )}
+      <AnimatePresence initial={false}>
+        {loading && (
+          <motion.div
+            key="skeleton"
+            initial={false}
+            exit={
+              reduced
+                ? undefined
+                : {
+                    opacity: 0,
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    zIndex: 5,
+                    pointerEvents: "none",
+                    transition: { duration: 0.18, ease: "easeOut" },
+                  }
+            }
+          >
+            {skeleton}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 export function Skeleton({
   className,
@@ -95,44 +152,113 @@ export function TodoSkeleton() {
 
 export function FinancesSkeleton() {
   return (
-    <main className="hb-page" aria-busy="true" aria-label="Loading Finances">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <Skeleton className="h-9 w-36" />
-        <Skeleton className="h-10 w-[348px] max-w-full" />
-      </div>
-      <div className="panel mb-5 grid gap-0 md:grid-cols-2">
-        <div className="space-y-3 border-b border-line p-6 md:border-b-0 md:border-r">
-          <Skeleton className="h-4 w-44" />
-          <Skeleton className="h-9 w-36" />
-          <Skeleton className="h-4 w-48" />
+    <main
+      className={"hb-page " + finStyles.page}
+      aria-busy="true"
+      aria-label="Loading Finances"
+    >
+      <header className={finStyles.header}>
+        <h1>Finances</h1>
+        <div className={finStyles.tabBar} aria-hidden="true">
+          {[88, 72, 76, 86].map((w, i) => (
+            <div key={i} className={finStyles.tabBtn}>
+              <Skeleton className="h-4 rounded-[var(--radius-sm)]" style={{ width: w }} />
+            </div>
+          ))}
         </div>
-        <div className="space-y-3 p-6">
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-9 w-28" />
-          <Skeleton className="h-2 w-full" />
-        </div>
-      </div>
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="panel space-y-2 p-4">
-            <Skeleton className="h-3 w-20" />
-            <Skeleton className="h-7 w-28" />
-            <Skeleton className="h-3 w-24" />
+      </header>
+
+      <section className={budgetStyles.summary}>
+        <div className={budgetStyles.primary}>
+          <div className={budgetStyles.line}>
+            <Skeleton className="h-[22px] w-48" />
+            <Skeleton className="h-4 w-16" />
           </div>
-        ))}
-      </div>
-      <div className="grid gap-4 lg:grid-cols-[1.65fr_1fr]">
-        <div className="panel space-y-4 p-5">
-          <div className="flex items-center justify-between gap-2">
-            <Skeleton className="h-5 w-40" />
-            <Skeleton className="h-7 w-32" />
+          <Skeleton className="h-[clamp(30px,3.2vw,48px)] w-44" />
+          <Skeleton className="h-[19px] w-56 max-w-full" />
+          <Skeleton className="mt-2 h-[19px] w-28" />
+        </div>
+        <div className={budgetStyles.month}>
+          <div className={budgetStyles.line}>
+            <Skeleton className="h-[22px] w-36" />
+            <Skeleton className="h-[19px] w-20" />
           </div>
-          <Skeleton className="h-52 w-full" />
+          <Skeleton className="h-[clamp(22px,2.3vw,34px)] w-32" />
+          <Skeleton className="h-[7px] w-full rounded-[var(--radius-xs)]" />
+          <Skeleton className="h-[19px] w-44" />
+          <div className={budgetStyles.stats}>
+            {[0, 1, 2].map((i) => (
+              <div key={i}>
+                <Skeleton className="h-[16px] w-16" />
+                <Skeleton className="mt-[3px] h-[20px] w-20" />
+              </div>
+            ))}
+          </div>
         </div>
-        <div className="panel space-y-4 p-5">
-          <Skeleton className="h-5 w-36" />
-          <Skeleton className="mx-auto h-40 w-40 rounded-full" />
-        </div>
+      </section>
+
+      <div className="space-y-6">
+        <section className={finStyles.kpiGrid}>
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className={`panel ${finStyles.kpiCard}`}>
+              <Skeleton className="h-[17px] w-24" />
+              <Skeleton className="h-[clamp(26px,2.4vw,33px)] w-32" />
+              <Skeleton className="h-[16px] w-36 max-w-full" />
+            </div>
+          ))}
+        </section>
+
+        <section className={finStyles.chartsGrid}>
+          <div className={`panel ${finStyles.panelCard}`}>
+            <div className={finStyles.panelHead}>
+              <div className="space-y-1.5">
+                <Skeleton className="h-[22px] w-40" />
+                <Skeleton className="h-4 w-56 max-w-full" />
+              </div>
+              <div className={finStyles.rangeGroup}>
+                <Skeleton className="h-6 w-28" />
+              </div>
+            </div>
+            <Skeleton className="h-52 w-full" />
+          </div>
+
+          <div className={`panel ${finStyles.panelCard}`}>
+            <div className={finStyles.panelHead}>
+              <Skeleton className="h-[22px] w-40" />
+              <Skeleton className="h-4 w-16" />
+            </div>
+            <div className={finStyles.donutWrap}>
+              <Skeleton className="h-[132px] w-[132px] rounded-full" />
+              <div className={finStyles.legendList}>
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className={finStyles.legendRow}>
+                    <Skeleton className="h-4 w-28" />
+                    <Skeleton className="h-4 w-14" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Skeleton className="h-[22px] w-36" />
+            <div className="flex gap-2">
+              <Skeleton className="h-9 w-36" />
+              <Skeleton className="h-9 w-40" />
+            </div>
+          </div>
+          <div className={finStyles.accountsGrid}>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className={`panel ${finStyles.accCard}`}>
+                <Skeleton className="h-5 w-16" />
+                <Skeleton className="h-[20px] w-32" />
+                <Skeleton className="mt-auto h-[28px] w-28" />
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
     </main>
   );
@@ -196,13 +322,17 @@ export function CalendarSkeleton() {
 
 export function HealthSkeleton() {
   return (
-    <main className="hb-page" aria-busy="true" aria-label="Loading Health">
+    <main
+      className={"hb-page hb-health " + healthStyles.page}
+      aria-busy="true"
+      aria-label="Loading Health"
+    >
       <header className="hb-title">
         <h1>Health</h1>
         <Skeleton className="h-9 w-24" />
       </header>
-      <div className="mb-6 flex gap-6 border-b border-line pb-3">
-        <Skeleton className="h-5 w-12" />
+      <div className={ideasStyles.filters}>
+        <Skeleton className="h-5 w-10" />
         <Skeleton className="h-5 w-20" />
         <Skeleton className="h-5 w-16" />
       </div>
@@ -226,15 +356,22 @@ export function HealthSkeleton() {
 
 export function CareerSkeleton() {
   return (
-    <main className="hb-page" aria-busy="true" aria-label="Loading Career">
+    <main
+      className={"hb-page " + careerStyles.page}
+      aria-busy="true"
+      aria-label="Loading Career"
+    >
       <header className="hb-title">
-        <h1>Career</h1>
-        <div className="hb-actions">
+        <div className="space-y-1">
+          <h1>Career</h1>
+          <Skeleton className="h-4 w-28" />
+        </div>
+        <div className={careerStyles.headerActions}>
           <Skeleton className="h-9 w-32" />
           <Skeleton className="h-9 w-36" />
         </div>
       </header>
-      <div className="mb-6 flex gap-6 overflow-hidden border-b border-line pb-3">
+      <div className={careerStyles.tabs}>
         <Skeleton className="h-5 w-20" />
         <Skeleton className="h-5 w-14" />
         <Skeleton className="h-5 w-20" />
@@ -243,13 +380,15 @@ export function CareerSkeleton() {
       </div>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="panel flex min-h-[260px] flex-col gap-3 p-4">
-            <div className="flex items-center justify-between">
+          <div key={i} className={"panel " + careerStyles.column}>
+            <div className={careerStyles.columnHead}>
               <Skeleton className="h-4 w-20" />
               <Skeleton className="h-5 w-6" />
             </div>
-            <Skeleton className="h-20 w-full" />
-            <Skeleton className="h-20 w-full" />
+            <div className="space-y-2.5 p-3">
+              <Skeleton className="h-20 w-full" />
+              <Skeleton className="h-20 w-full" />
+            </div>
           </div>
         ))}
       </div>
@@ -259,23 +398,27 @@ export function CareerSkeleton() {
 
 export function IdeasSkeleton() {
   return (
-    <main className="hb-page" aria-busy="true" aria-label="Loading Ideas">
+    <main
+      className={"hb-page hb-ideas " + ideasStyles.page}
+      aria-busy="true"
+      aria-label="Loading Ideas"
+    >
       <header className="hb-title">
         <h1>Ideas</h1>
         <Skeleton className="h-9 w-28" />
       </header>
-      <div className="mb-6 flex gap-6 border-b border-line pb-3">
+      <div className={ideasStyles.filters}>
         <Skeleton className="h-5 w-10" />
         <Skeleton className="h-5 w-14" />
         <Skeleton className="h-5 w-20" />
         <Skeleton className="h-5 w-14" />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className={ideasStyles.grid}>
         {[0, 1, 2].map((i) => (
-          <div key={i} className="panel flex min-h-[185px] flex-col gap-3 p-5">
+          <div key={i} className={"panel " + ideasStyles.card}>
             <Skeleton className="h-5 w-3/4" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="mt-3 h-4 w-full" />
+            <Skeleton className="mt-2 h-4 w-2/3" />
             <Skeleton className="mt-auto h-4 w-20" />
           </div>
         ))}
@@ -286,26 +429,30 @@ export function IdeasSkeleton() {
 
 export function GoalsSkeleton() {
   return (
-    <main className="hb-page" aria-busy="true" aria-label="Loading Goals">
+    <main
+      className={"hb-page hb-goals " + goalsStyles.page}
+      aria-busy="true"
+      aria-label="Loading Goals"
+    >
       <header className="hb-title">
         <h1>Goals</h1>
         <Skeleton className="h-9 w-28" />
       </header>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-6 border-b border-line pb-2">
+        <div className={ideasStyles.filters} style={{ marginBottom: 0 }}>
           <Skeleton className="h-5 w-10" />
           <Skeleton className="h-5 w-14" />
           <Skeleton className="h-5 w-16" />
         </div>
         <Skeleton className="h-9 w-36" />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className={ideasStyles.grid}>
         {[0, 1, 2].map((i) => (
-          <div key={i} className="panel flex min-h-[208px] flex-col gap-3 p-5">
+          <div key={i} className={"panel " + goalsStyles.card}>
             <Skeleton className="h-5 w-2/3" />
-            <Skeleton className="h-4 w-1/2" />
+            <Skeleton className="mt-2 h-4 w-1/2" />
             <Skeleton className="mt-auto h-2 w-full" />
-            <Skeleton className="h-8 w-full" />
+            <Skeleton className="mt-3 h-8 w-full" />
           </div>
         ))}
       </div>

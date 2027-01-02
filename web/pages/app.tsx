@@ -402,19 +402,18 @@ export default function Dashboard() {
       </header>
       <PageGuide userId={userId} pageId="home" />
       <Briefing highlights={highlights} pending={pending} />
-      {on("calendar") &&
-        calendar.query.isSuccess &&
-        !calendar.query.isError && (
-          <FocusPlan
-            sources={sources}
-            now={now}
-            events={events}
-            saving={calendar.save.isPending}
-            onAdd={(event) =>
-              calendar.save.mutate({ item: writeCalendarEvent(event) })
-            }
-          />
-        )}
+      {on("calendar") && (
+        <FocusPlan
+          sources={sources}
+          now={now}
+          events={events}
+          ready={calendar.query.isSuccess && !calendar.query.isError}
+          saving={calendar.save.isPending}
+          onAdd={(event) =>
+            calendar.save.mutate({ item: writeCalendarEvent(event) })
+          }
+        />
+      )}
       <div className="hb-connections">
         {on("goals") && (
           <ProgressMatches

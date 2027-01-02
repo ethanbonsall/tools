@@ -9,7 +9,7 @@ export default function Document() {
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "try{if(/(?:^|;\\s*)hb-rail=1(?:;|$)/.test(document.cookie))document.documentElement.dataset.rail='true';}catch(e){}",
+              "try{var c=document.cookie;if(/(?:^|;\\s*)hb-rail=1(?:;|$)/.test(c))document.documentElement.dataset.rail='true';var m=c.match(/(?:^|;\\s*)hb-style=(minimal|glass)(?:;|$)/);if(m)document.documentElement.dataset.style=m[1];}catch(e){}",
           }}
         />
       </Head>

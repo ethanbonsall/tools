@@ -1123,14 +1123,16 @@ export default function CalendarPage() {
       </header>
       <PageGuide userId={userId} pageId="calendar" />
 
-      {days.includes(today) && query.isSuccess && !query.isError && (
-        <CalendarSuggestion events={weekEvents} onAdd={(event)=>{
+      <CalendarSuggestion
+        ready={days.includes(today) && query.isSuccess && !query.isError}
+        events={weekEvents}
+        onAdd={(event) => {
           setEditingSeries(null);
           setMoreOptions(false);
           setConfirmAction(null);
           setDraft(event);
-        }} />
-      )}
+        }}
+      />
       {loading || query.isPending ? (
         <div className={"panel " + s.calShell} aria-busy="true" aria-label="Loading Smart Calendar">
           <div className="grid grid-cols-7 gap-px border-b border-line p-3 pl-[58px]">

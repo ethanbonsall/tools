@@ -8,6 +8,7 @@ import {
 import {
   Appearance,
   DEFAULT_APPEARANCE,
+  SurfaceStyle,
   appearanceFromRow,
   appearanceToRow,
   applyAppearance,
@@ -20,12 +21,25 @@ import { useOptionalAuth } from "@/lib/auth";
 
 type AppearanceContextValue = {
   appearance: Appearance;
+  loaded: boolean;
   setAppearance: (next: Partial<Appearance>) => void;
   resetAppearance: () => void;
 };
 
+export function readStyleCookie(): SurfaceStyle | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(/(?:^|;\s*)hb-style=(minimal|glass)(?:;|$)/);
+  return match ? (match[1] as SurfaceStyle) : null;
+}
+
+function writeStyleCookie(style: SurfaceStyle) {
+  if (typeof document === "undefined") return;
+  document.cookie = `hb-style=${style}; path=/; max-age=31536000; SameSite=Lax`;
+}
+
 const AppearanceContext = createContext<AppearanceContextValue>({
   appearance: { ...DEFAULT_APPEARANCE },
+  loaded: false,
   setAppearance: () => {},
   resetAppearance: () => {},
 });
@@ -54,7 +68,7 @@ export function ThemeProvider({ children, userId }: { children: ReactNode; userI
     return () => mq.removeEventListener("change", sync);
   }, []);
 
-  const { data: appearance = DEFAULT_APPEARANCE } = useQuery({
+  const { data: appearanceRow } = useQuery({
     queryKey: key,
     enabled: !!userId,
     queryFn: async () => {
@@ -81,10 +95,14 @@ export function ThemeProvider({ children, userId }: { children: ReactNode; userI
       return appearanceFromRow(data);
     },
   });
+  const loaded = appearanceRow !== undefined;
+  const appearance = appearanceRow ?? DEFAULT_APPEARANCE;
 
   useEffect(() => {
+    if (!loaded) return;
     applyAppearance(appearance, systemLight);
-  }, [appearance, systemLight]);
+    writeStyleCookie(appearance.style);
+  }, [loaded, appearance, systemLight]);
 
   const save = useMutation({
     mutationKey: ["appearance", userId],
@@ -131,8 +149,16 @@ export function ThemeProvider({ children, userId }: { children: ReactNode; userI
 
   const value = {
     appearance,
-    setAppearance: (patch: Partial<Appearance>) => save.mutate({ ...appearance, ...patch }),
-    resetAppearance: () => save.mutate(DEFAULT_APPEARANCE),
+    loaded,
+    setAppearance: (patch: Partial<Appearance>) => {
+      const next = { ...appearance, ...patch };
+      if (patch.style) writeStyleCookie(patch.style);
+      save.mutate(next);
+    },
+    resetAppearance: () => {
+      writeStyleCookie(DEFAULT_APPEARANCE.style);
+      save.mutate(DEFAULT_APPEARANCE);
+    },
   };
 
   return (

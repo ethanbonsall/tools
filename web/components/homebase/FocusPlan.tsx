@@ -31,6 +31,7 @@ type Props = {
   onAdd: (event: CalendarEvent) => void;
   saving?: boolean;
   review?: boolean;
+  ready?: boolean;
 };
 
 export function FocusPlan({
@@ -40,24 +41,29 @@ export function FocusPlan({
   onAdd,
   saving,
   review,
+  ready = true,
 }: Props) {
   const [index, setIndex] = useState(0);
   const reduced = useReducedMotion();
   const { tasks, goals, ideas, hidden } = sources;
   const today = dateKey(now);
-  const plan = focusPlan({
-    today,
-    minute: now.getHours() * 60 + now.getMinutes(),
-    events,
-    tasks: hidden.includes("todo") ? [] : (tasks.query.data?.todos ?? []),
-    ideas: hidden.includes("ideas") ? [] : ideas.items.map(readIdea),
-    goals: hidden.includes("goals")
-      ? []
-      : goals.items
-          .filter((g) => g.category === "Personal" && !progress(g, today).done)
-          .map((g) => g.goal_title),
-  });
-  const visible = Boolean(plan && !hidden.includes("calendar"));
+  const plan = ready
+    ? focusPlan({
+        today,
+        minute: now.getHours() * 60 + now.getMinutes(),
+        events,
+        tasks: hidden.includes("todo") ? [] : (tasks.query.data?.todos ?? []),
+        ideas: hidden.includes("ideas") ? [] : ideas.items.map(readIdea),
+        goals: hidden.includes("goals")
+          ? []
+          : goals.items
+              .filter(
+                (g) => g.category === "Personal" && !progress(g, today).done,
+              )
+              .map((g) => g.goal_title),
+      })
+    : null;
+  const visible = Boolean(ready && plan && !hidden.includes("calendar"));
   const choice = plan ? plan.choices[index % plan.choices.length] : null;
   const startTime = plan ? minutesToTime(plan.start) : "";
   const endTime = plan ? minutesToTime(plan.end) : "";
@@ -125,7 +131,8 @@ export function FocusPlan({
 export function CalendarSuggestion({
   events,
   onAdd,
-}: Pick<Props, "events" | "onAdd">) {
+  ready = true,
+}: Pick<Props, "events" | "onAdd" | "ready">) {
   const sources = usePlanningSources();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -138,6 +145,7 @@ export function CalendarSuggestion({
       events={events}
       now={now}
       onAdd={onAdd}
+      ready={ready}
       review
     />
   );

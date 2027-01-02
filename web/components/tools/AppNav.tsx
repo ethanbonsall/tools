@@ -1,5 +1,6 @@
 import { TodoMark } from "@/components/homebase/TodoMark";
 import {
+  SkeletonCrossfade,
   SectionSkeleton,
   TodoSkeleton,
   FinancesSkeleton,
@@ -48,7 +49,7 @@ import {
 } from "@/lib/workspace";
 import { useOptionalAuth } from "@/lib/auth";
 import { useProfile } from "@/lib/userCache";
-import { useAppearance } from "@/context/themecontext";
+import { useAppearance, readStyleCookie } from "@/context/themecontext";
 import { Modal } from "@/components/homebase/Modal";
 import { Brand } from "@/components/homebase/Brand";
 import { SectionControls } from "@/components/homebase/Preferences";
@@ -64,7 +65,8 @@ const spring = {
   mass: 0.85,
 };
 
-function Indicator({ axis }: { axis: "sidebar" | "dock" }) {
+function Indicator({ axis, animate }: { axis: "sidebar" | "dock"; animate: boolean }) {
+  if (!animate) return <span className="hb-active" aria-hidden="true" />;
   return (
     <motion.span
       layoutId={axis}
@@ -219,7 +221,7 @@ export default function AppNav({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { user, loading: authLoading } = useOptionalAuth();
   const { data: profile } = useProfile(user);
-  const { appearance } = useAppearance();
+  const { appearance, loaded: appearanceLoaded } = useAppearance();
   const {
     collapsed,
     loaded: workspaceLoaded,
@@ -237,6 +239,11 @@ export default function AppNav({ children }: { children: ReactNode }) {
     readRailCookie,
     () => null,
   );
+  const cookieStyle = useSyncExternalStore(
+    subscribeNoop,
+    readStyleCookie,
+    () => null,
+  );
   const current = router.pathname.slice(1);
   const target = pending && pending !== current ? pending : null;
   const route = target ?? current;
@@ -248,6 +255,9 @@ export default function AppNav({ children }: { children: ReactNode }) {
   const effectiveCollapsed = workspaceLoaded
     ? collapsed
     : (cookieRail ?? collapsed);
+  const effectiveStyle = appearanceLoaded
+    ? appearance.style
+    : (cookieStyle ?? appearance.style);
   useEffect(() => {
     if (workspaceLoaded) writeRailCookie(collapsed);
   }, [workspaceLoaded, collapsed]);
@@ -256,7 +266,10 @@ export default function AppNav({ children }: { children: ReactNode }) {
     document.documentElement.dataset.rail = effectiveCollapsed
       ? "true"
       : "false";
-  }, [showShell, effectiveCollapsed]);
+    if (appearanceLoaded || cookieStyle !== null) {
+      document.documentElement.dataset.style = effectiveStyle;
+    }
+  }, [showShell, effectiveCollapsed, appearanceLoaded, cookieStyle, effectiveStyle]);
   useEffect(() => {
     if (!showShell || (!workspaceLoaded && authLoading)) return;
     const frame = requestAnimationFrame(() => setNavReady(true));
@@ -314,7 +327,6 @@ export default function AppNav({ children }: { children: ReactNode }) {
       <Controls.Provider value={open}>
         <div
           className="hb-shell"
-          data-style={appearance.style}
           data-nav-ready={navReady || undefined}
         >
           <a
@@ -381,7 +393,7 @@ export default function AppNav({ children }: { children: ReactNode }) {
                           onFocus={() => void router.prefetch("/" + id)}
                           aria-current={active === id ? "page" : undefined}
                         >
-                          {active === id && <Indicator axis="sidebar" />}
+                          {active === id && <Indicator axis="sidebar" animate={navReady} />}
                           <Icon />
                           <span>{id === "todo" ? <TodoMark /> : label}</span>
                           {effectiveCollapsed && <em>{label}</em>}
@@ -400,7 +412,7 @@ export default function AppNav({ children }: { children: ReactNode }) {
                   aria-label="Settings"
                   aria-current={route === "profile" ? "page" : undefined}
                 >
-                  {route === "profile" && <Indicator axis="sidebar" />}
+                  {route === "profile" && <Indicator axis="sidebar" animate={navReady} />}
                   <Settings />
                   <span>Settings</span>
                   {effectiveCollapsed && <em>Settings</em>}
@@ -455,7 +467,7 @@ export default function AppNav({ children }: { children: ReactNode }) {
                     aria-current={active === id ? "page" : undefined}
                   >
                     {active === id && panel !== "hub" && (
-                      <Indicator axis="dock" />
+                      <Indicator axis="dock" animate={navReady} />
                     )}
                     <Icon />
                     <span>
@@ -472,7 +484,7 @@ export default function AppNav({ children }: { children: ReactNode }) {
               })}
               <button aria-label="All sections" onClick={() => open("hub")}>
                 {(!dock.includes(active) || panel === "hub") && (
-                  <Indicator axis="dock" />
+                  <Indicator axis="dock" animate={navReady} />
                 )}
                 <LayoutGrid />
                 <span>All</span>
@@ -480,47 +492,50 @@ export default function AppNav({ children }: { children: ReactNode }) {
             </nav>
           </LayoutGroup>
           <div id="main-content" tabIndex={-1} className="hb-content outline-none">
-            {target || authLoading ? (
-              route === "todo" ? (
-                <TodoSkeleton />
-              ) : route === "finances" ? (
-                <FinancesSkeleton />
-              ) : route === "profile" ? (
-                <ProfileSkeleton />
-              ) : route === "app" ? (
-                <DashboardSkeleton />
-              ) : route === "calendar" ? (
-                <CalendarSkeleton />
-              ) : route === "health" ? (
-                <HealthSkeleton />
-              ) : route === "career" ? (
-                <CareerSkeleton />
-              ) : route === "ideas" ? (
-                <IdeasSkeleton />
-              ) : route === "goals" ? (
-                <GoalsSkeleton />
-              ) : route === "games" ? (
-                <GamesSkeleton />
-              ) : route === "calibrate" ? (
-                <CalibrateSkeleton />
+            <SkeletonCrossfade
+              loading={Boolean(target || authLoading)}
+              skeleton={
+                route === "todo" ? (
+                  <TodoSkeleton />
+                ) : route === "finances" ? (
+                  <FinancesSkeleton />
+                ) : route === "profile" ? (
+                  <ProfileSkeleton />
+                ) : route === "app" ? (
+                  <DashboardSkeleton />
+                ) : route === "calendar" ? (
+                  <CalendarSkeleton />
+                ) : route === "health" ? (
+                  <HealthSkeleton />
+                ) : route === "career" ? (
+                  <CareerSkeleton />
+                ) : route === "ideas" ? (
+                  <IdeasSkeleton />
+                ) : route === "goals" ? (
+                  <GoalsSkeleton />
+                ) : route === "games" ? (
+                  <GamesSkeleton />
+                ) : route === "calibrate" ? (
+                  <CalibrateSkeleton />
+                ) : (
+                  <SectionSkeleton label={section(active).label} />
+                )
+              }
+            >
+              {isHidden ? (
+                <main className="hb-page">
+                  <h1>{section(active).label} is hidden</h1>
+                  <button
+                    className="hb-primary mt-5"
+                    onClick={() => toggle(active)}
+                  >
+                    Enable section <ArrowUpRight />
+                  </button>
+                </main>
               ) : (
-                <SectionSkeleton label={section(active).label} />
-              )
-            ) : isHidden ? (
-              <main className="hb-page">
-                <h1>{section(active).label} is hidden</h1>
-                <button
-                  className="hb-primary mt-5"
-                  onClick={() => toggle(active)}
-                >
-                  Enable section <ArrowUpRight />
-                </button>
-              </main>
-            ) : (
-              <div key={route} className="hb-handoff">
-                {children}
-              </div>
-            )}
+                children
+              )}
+            </SkeletonCrossfade>
           </div>
           {panel === "search" && <Palette open={open} />}
           {panel === "hub" && <Hub open={open} />}
