@@ -102,14 +102,11 @@ function Session({ Component, pageProps }: AppProps) {
       void wipeStorage();
     };
     const expire = () => { reset(); channel?.postMessage("logout"); };
-    const beginExit = () => {
-      setLeaving(true);
-      expire();
-    };
+    const beginExit = () => setLeaving(true);
     const failedExit = () => setLeaving(false);
     const leave = () => {
-      // Deletion completes in one step. Logout starts clearing data immediately.
-      if (sessions.getQueryData(["session"]) !== null) beginExit();
+      setLeaving(true);
+      expire();
       void Router.replace("/")
         .catch(() => window.location.replace("/"))
         .finally(() => setLeaving(false));
