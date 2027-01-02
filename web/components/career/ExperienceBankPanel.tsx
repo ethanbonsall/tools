@@ -349,12 +349,12 @@ export function ExperienceBankPanel({
             </select>
           </label>
           <label className={s.field}>
-            Minimum salary ({t.currency}, Raleigh base)
+            Minimum salary ({t.currency})
             <input
               type="number"
-              min={85000}
+              min={0}
               step={5000}
-              placeholder="85000"
+              placeholder="Optional, e.g. 75000"
               value={t.salaryMin ?? ""}
               onChange={(e) =>
                 updateTargeting({
@@ -363,7 +363,7 @@ export function ExperienceBankPanel({
               }
             />
             <small className={s.note}>
-              Floor is $85k in Raleigh and lower-cost cities; higher-COL cities
+              Leave blank for no minimum filter. When set, higher-COL cities
               scale up automatically.
             </small>
           </label>

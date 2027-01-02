@@ -3,6 +3,7 @@ import {
   StyleControls,
 } from "@/components/homebase/Preferences";
 import { IntegrationsSettings } from "@/components/homebase/IntegrationsSettings";
+import { PageGuide } from "@/components/homebase/PageGuide";
 import Head from "next/head";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
@@ -189,6 +190,22 @@ export default function ProfilePage() {
             Settings
           </h1>
         </div>
+        <PageGuide
+          userId={userId}
+          pageId="profile"
+          title="Settings & API keys"
+          summary="Customize your theme, choose which sections appear in your workspace, and optionally add your own encrypted API keys to unlock AI and bank syncing."
+          steps={[
+            "Use Appearance and Sections & dock to tailor Homebase to what you actually use.",
+            "Add your own Gemini API key (Google AI Studio) for Career AI tailoring & résumé import.",
+            "Add your own Plaid production credentials if you want automatic bank sync in Finances.",
+          ]}
+          links={[
+            { label: "Career", href: "/career", note: "uses your Gemini key & Chrome extension" },
+            { label: "Finances", href: "/finances", note: "uses your optional Plaid keys" },
+            { label: "Home", href: "/app", note: "reflects your chosen sections" },
+          ]}
+        />
 
         <section className="panel p-5">
           <h2 className="mb-4 font-semibold">Appearance</h2>

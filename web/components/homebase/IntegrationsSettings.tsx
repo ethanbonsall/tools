@@ -108,7 +108,15 @@ export function PlaidKeyCard({ owner }: { owner: string }) {
       {showForm && (
         <form onSubmit={(e) => void onSubmit(e)} className="space-y-3 pt-1">
           <p className="text-xs text-muted">
-            Paste your production Client ID and Secret from the Plaid Dashboard
+            Paste your production Client ID and Secret from the{" "}
+            <a
+              href="https://dashboard.plaid.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-mint underline-offset-2 hover:underline"
+            >
+              Plaid Dashboard
+            </a>{" "}
             to connect your bank accounts. Values are encrypted with AES-256-GCM
             on the server and scoped strictly to your account.
           </p>
@@ -287,8 +295,17 @@ export function GeminiKeyCard({ owner }: { owner: string }) {
       {showForm && (
         <form onSubmit={(e) => void onSubmit(e)} className="space-y-3 pt-1">
           <p className="text-xs text-muted">
-            Paste your own Gemini API key from Google AI Studio. It is encrypted
-            with AES-256-GCM on the server and never sent back to the browser.
+            Paste your own Gemini API key from{" "}
+            <a
+              href="https://aistudio.google.com/apikey"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-mint underline-offset-2 hover:underline"
+            >
+              Google AI Studio
+            </a>
+            . It is encrypted with AES-256-GCM on the server and never sent back
+            to the browser.
           </p>
           {status && !status.encryptionReady && (
             <p role="alert" className="text-xs text-amber-300">
@@ -381,8 +398,10 @@ export function IntegrationsSettings({ owner }: { owner: string }) {
       <div>
         <h2 className="font-semibold">API Keys &amp; Integrations</h2>
         <p className="mt-0.5 text-xs text-muted">
-          Connect your own production Plaid credentials for bank linking and
-          your own Gemini API key for job résumé tailoring and imports.
+          Optional—core Homebase features and manual finance tracking work
+          without keys. Add your own production Plaid credentials for bank
+          linking and your own Gemini API key for job résumé tailoring, cover
+          letters, and PDF imports.
         </p>
       </div>
       <PlaidKeyCard owner={owner} />

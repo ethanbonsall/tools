@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { DeleteConfirm } from "@/components/homebase/DeleteConfirm";
 import { Modal } from "@/components/homebase/Modal";
+import { PageGuide } from "@/components/homebase/PageGuide";
 import { Skeleton } from "@/components/tools/Skeleton";
 import { useRequireAuth } from "@/lib/auth";
 import {
@@ -385,7 +386,7 @@ function resolveTimedCreation(drag: Extract<CreatingDrag, { kind: "timed" }>) {
 }
 
 export default function CalendarPage() {
-  const { loading } = useRequireAuth();
+  const { userId, loading } = useRequireAuth();
   const { query, save, items } = useEntries("calendar");
   const today = useToday();
 
@@ -1054,6 +1055,22 @@ export default function CalendarPage() {
       <Head>
         <title>Smart Calendar · Homebase</title>
       </Head>
+      <PageGuide
+        userId={userId}
+        pageId="calendar"
+        title="Smart Calendar"
+        summary="Plan your week with timed events, all-day items, and repeating schedules. Drag to create or move blocks directly on the grid."
+        steps={[
+          "Click or drag on any time slot to create an event and set recurrence rules.",
+          "Accept suggested focus blocks to carve out time for unscheduled ToDo items.",
+          "Use color tags to group work, personal events, and interviews.",
+        ]}
+        links={[
+          { label: "ToDo", href: "/todo", note: "feeds focus block suggestions" },
+          { label: "Career", href: "/career", note: "schedule interviews straight from pipeline" },
+          { label: "Home", href: "/app", note: "shows Up next on your dashboard" },
+        ]}
+      />
 
       <header className={s.header}>
         <div className={s.titleGroup}>

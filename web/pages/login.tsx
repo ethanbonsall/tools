@@ -75,7 +75,7 @@ export default function LoginPage() {
         <p className="mt-2 text-sm text-muted">
           {mode === "reset"
             ? "Enter your email to get a password reset link."
-            : "Log in with your email."}
+            : "Sign in to your Homebase workspace."}
         </p>
         <form onSubmit={onSubmit} className="mt-8 space-y-4">
           <div>

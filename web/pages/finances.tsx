@@ -1,5 +1,6 @@
 import { useRouter } from "next/router";
 import Head from "next/head";
+import Link from "next/link";
 import { Wallet } from "lucide-react";
 import { allocate, monthlyBudget, plannedEvents } from "@/lib/budget";
 import { useBudget } from "@/lib/useBudget";
@@ -31,6 +32,7 @@ import { usePlaidSnapshot } from "@/lib/useBanks";
 import { ManualAccount } from "@/components/finance/ManualAccount";
 import BankConnections from "@/components/finance/BankConnections";
 import { Modal } from "@/components/homebase/Modal";
+import { PageGuide } from "@/components/homebase/PageGuide";
 import { FinancesSkeleton } from "@/components/tools/Skeleton";
 import { useRequireAuth } from "@/lib/auth";
 import { appleStatement } from "@/lib/appleCard";
@@ -896,6 +898,45 @@ export default function FinancesPage() {
           ))}
         </nav>
       </header>
+      <PageGuide
+        userId={userId}
+        pageId="finances"
+        title="Finances"
+        summary="Track balances, recurring bills, monthly budgets, and spending. Manual accounts work immediately—Plaid bank syncing and Apple Card CSV imports are completely optional."
+        steps={[
+          "Start in Accounts to add manual checking, savings, credit, or loan balances.",
+          "Optionally connect Plaid production keys in Settings for automatic bank sync.",
+          "Use Budget and Bills to project upcoming cash flow across the month.",
+        ]}
+        links={[
+          { label: "Home", href: "/app", note: "displays your daily spending chart" },
+          { label: "Goals", href: "/goals", note: "tracks savings goals alongside accounts" },
+          { label: "Settings", href: "/profile", note: "add optional Plaid credentials" },
+        ]}
+        setupNote={
+          <>
+            <strong>Optional bank sync:</strong> Manual accounts work with zero
+            keys. To sync banks automatically, add your own production credentials
+            from{" "}
+            <a
+              href="https://dashboard.plaid.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-mint underline-offset-2 hover:underline"
+            >
+              Plaid Dashboard
+            </a>{" "}
+            in{" "}
+            <Link
+              href="/profile"
+              className="text-mint underline-offset-2 hover:underline"
+            >
+              Settings
+            </Link>
+            .
+          </>
+        }
+      />
 
       {(plaid.isError ||
         banks.some(
@@ -1082,8 +1123,8 @@ export default function FinancesPage() {
                   <div>
                     <h3 className="font-semibold">No accounts connected yet</h3>
                     <p className="mt-1 text-sm text-muted">
-                      Connect a bank, import Apple Card activity or enter a
-                      manual balance.
+                      Add a manual account to get started right away, connect a
+                      bank via Plaid, or import an optional Apple Card CSV.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1510,10 +1551,19 @@ export default function FinancesPage() {
             {/* Apple Card Balance + CSV */}
             <section className="panel space-y-5 p-5 text-sm tabular-nums">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="flex items-center gap-2 text-base font-semibold">
-                  <CreditCard size={17} />
-                  Apple Card
-                </h2>
+                <div>
+                  <h2 className="flex items-center gap-2 text-base font-semibold">
+                    <CreditCard size={17} />
+                    Apple Card
+                    <span className="rounded-full border border-line px-2 py-0.5 text-[11px] font-medium text-muted">
+                      Optional
+                    </span>
+                  </h2>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Only needed if you use Apple Card—skip this if you track
+                    other cards manually or via Plaid.
+                  </p>
+                </div>
                 {appleTxs.length > 0 && (
                   <button
                     type="button"

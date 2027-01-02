@@ -31,6 +31,7 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
+import { PageGuide } from "@/components/homebase/PageGuide";
 import { useRequireAuth } from "@/lib/auth";
 import { useToday } from "@/lib/useToday";
 import { useWorkspace } from "@/lib/workspace";
@@ -381,6 +382,21 @@ export default function HealthPage() {
           Targets
         </button>
       </header>
+      <PageGuide
+        userId={userId}
+        pageId="health"
+        title="Health tracker"
+        summary="Log meals, workouts, sleep, mood, energy, and weight each day. Set your personal daily goals in Targets."
+        steps={[
+          "Switch between Log, Trends, and Calendar to enter data or review history.",
+          "Click Targets to customize calorie, macro, or weight goals.",
+          "Quick-log recent meals or common activities with a single click.",
+        ]}
+        links={[
+          { label: "Home", href: "/app", note: "shows your 7-day logging streak" },
+          { label: "Goals", href: "/goals", note: "workouts automatically match fitness goals" },
+        ]}
+      />
       <div className={shared.filters} role="group" aria-label="Health views">
         {(["Log", "Trends", "Calendar"] as const).map((t) => (
           <button

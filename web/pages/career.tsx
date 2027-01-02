@@ -1,5 +1,6 @@
 import { fillAnswers, contactDraft } from "@/lib/screening";
 import Head from "next/head";
+import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { activeApplication } from "@/lib/applicationTiming";
 import { useEffect, useState } from "react";
@@ -17,6 +18,7 @@ import { ApplicationDrawer } from "@/components/career/ApplicationDrawer";
 import { DiscoverPanel } from "@/components/career/DiscoverPanel";
 import { ExperienceBankPanel } from "@/components/career/ExperienceBankPanel";
 import { PipelineView } from "@/components/career/PipelineView";
+import { PageGuide } from "@/components/homebase/PageGuide";
 import { ResumeImportModal } from "@/components/career/ResumeImportModal";
 import { Skeleton } from "@/components/tools/Skeleton";
 import type {
@@ -290,6 +292,54 @@ export default function CareerPage() {
           </button>
         </div>
       </header>
+      <PageGuide
+        userId={userId}
+        pageId="career"
+        title="Career hub"
+        summary="Track applications, manage your reusable Experience Bank, discover open roles, and tailor résumés and cover letters in one workflow."
+        steps={[
+          "Start in Experience Bank to add your work history, projects, skills, and optional salary/location preferences.",
+          "Use Pipeline to track stages from Saved to Offer, and Analytics to monitor response rates.",
+          "Open Jobs to scan Greenhouse, Lever, and Ashby boards you add (plus optional daily queue).",
+          "Use Gmail sync (optional) to track email updates and draft recruiter follow-ups.",
+        ]}
+        links={[
+          { label: "Calendar", href: "/calendar", note: "plan interviews on your schedule" },
+          { label: "Settings", href: "/profile", note: "add your Gemini API key" },
+          { label: "Home", href: "/app", note: "displays active stage counts" },
+        ]}
+        setupNote={
+          <>
+            <strong>Optional setup for full AI &amp; autofill:</strong> Add a{" "}
+            <a
+              href="https://aistudio.google.com/apikey"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-mint underline-offset-2 hover:underline"
+            >
+              Gemini API key
+            </a>{" "}
+            in{" "}
+            <Link
+              href="/profile"
+              className="text-mint underline-offset-2 hover:underline"
+            >
+              Settings
+            </Link>{" "}
+            for AI tailoring, cover letters, screening drafts, and résumé PDF
+            import. For one-click application autofill,{" "}
+            <a
+              download
+              href="/jobs/homebase-review.zip"
+              className="text-mint underline-offset-2 hover:underline"
+            >
+              download the Chrome extension (v1.10.6)
+            </a>
+            , unzip it, open <code className="text-ink/85">chrome://extensions</code>
+            , enable Developer mode, and load unpacked.
+          </>
+        }
+      />
 
       <nav className={s.tabs} aria-label="Career sections">
         {TABS.map(({ id, label, icon: Icon }) => (

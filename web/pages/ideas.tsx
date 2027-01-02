@@ -28,6 +28,8 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { QuickAdd } from "@/components/homebase/QuickAdd";
+import { PageGuide } from "@/components/homebase/PageGuide";
+import { useRequireAuth } from "@/lib/auth";
 import { Modal } from "@/components/homebase/Modal";
 import { Skeleton } from "@/components/tools/Skeleton";
 import {
@@ -434,6 +436,7 @@ function Detail({
 
 export default function IdeasPage() {
   const reduced = useReducedMotion();
+  const { userId } = useRequireAuth();
   const { ideas, query, save, loading, update } = useIdeas();
   const [filter, setFilter] = useState<Status | "All">("All");
   const [selected, select] = useState<number | "new" | null>(null);
@@ -482,6 +485,21 @@ export default function IdeasPage() {
           New idea
         </button>
       </header>
+      <PageGuide
+        userId={userId}
+        pageId="ideas"
+        title="Ideas scratchpad"
+        summary="Capture rough thoughts, break them into step checklists, and drag cards to prioritize what you want to build or explore next."
+        steps={[
+          "Filter by status to focus on active ideas versus completed ones.",
+          "Open any card to edit details, status, and actionable steps.",
+          "Drag the grip handle to reorder your idea backlog.",
+        ]}
+        links={[
+          { label: "Home", href: "/app", note: "Quick add & open ideas widget" },
+          { label: "Goals", href: "/goals", note: "turn favorite ideas into tracked goals" },
+        ]}
+      />
       <div className={s.filters} role="group" aria-label="Filter ideas">
         {(["All", ...statuses] as const).map((label) => (
           <button

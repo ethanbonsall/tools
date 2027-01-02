@@ -1,6 +1,7 @@
 import Head from "next/head";
 import { ArrowUpRight, Check } from "lucide-react";
 import { Skeleton } from "@/components/tools/Skeleton";
+import { PageGuide } from "@/components/homebase/PageGuide";
 import { useRequireAuth } from "@/lib/auth";
 import { useEntries } from "@/lib/entries";
 import { games, playedGames, type Game } from "@/lib/games";
@@ -50,7 +51,7 @@ function GameTile({
 }
 
 export default function GamesPage() {
-  const { loading } = useRequireAuth();
+  const { userId, loading } = useRequireAuth();
   const today = useToday();
   const { items, query } = useEntries("games");
   const checked = playedGames(items);
@@ -86,6 +87,19 @@ export default function GamesPage() {
           </div>
         )}
       </header>
+      <PageGuide
+        userId={userId}
+        pageId="games"
+        title="Daily Games"
+        summary="A lightweight checklist for your favorite daily puzzles. Launching a game opens it in a new tab and automatically checks it off for today."
+        steps={[
+          "Click any tile to open the puzzle in a new tab.",
+          "Toggle the checkbox manually if you already played on another device.",
+        ]}
+        links={[
+          { label: "Home", href: "/app", note: "shows today’s puzzle check-off grid" },
+        ]}
+      />
       {query.isLoadingError ? (
         <button className="hb-secondary" onClick={() => query.refetch()}>
           Retry loading games

@@ -733,7 +733,7 @@ export function DiscoverPanel({
               );
               const colFactor = jobColFactor(job.remoteType === "Remote" ? "Remote" : job.location);
               const colFloor =
-                colFactor > 1
+                profile.targeting.salaryMin && colFactor > 1
                   ? formatSalary(
                       effectiveMinSalary(
                         job.location,

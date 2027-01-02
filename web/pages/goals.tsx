@@ -36,6 +36,7 @@ import {
   Target,
 } from "lucide-react";
 import { SavingsBank } from "@/components/homebase/SavingsBank";
+import { PageGuide } from "@/components/homebase/PageGuide";
 import { Modal } from "@/components/homebase/Modal";
 import { Skeleton } from "@/components/tools/Skeleton";
 import { useRequireAuth } from "@/lib/auth";
@@ -782,7 +783,7 @@ function GoalCard({
 }
 
 export default function GoalsPage() {
-  const { loading } = useRequireAuth();
+  const { userId, loading } = useRequireAuth();
   const { items, query, save } = useGoals();
   const day = useToday();
   const reduced = useReducedMotion();
@@ -898,6 +899,22 @@ export default function GoalsPage() {
           New goal
         </button>
       </header>
+      <PageGuide
+        userId={userId}
+        pageId="goals"
+        title="Goals tracker"
+        summary="Track Daily, Weekly, and One-time goals—either simple check-offs, numeric targets, or savings goals tied to your accounts."
+        steps={[
+          "Filter by cadence to check off today’s or this week’s habits.",
+          "Use Savings goals to track funds you set aside over time.",
+          "Drag goals to keep your top priorities at the top.",
+        ]}
+        links={[
+          { label: "ToDo", href: "/todo", note: "matching tasks appear on Home" },
+          { label: "Health", href: "/health", note: "workouts can match activity goals" },
+          { label: "Finances", href: "/finances", note: "connects to savings progress" },
+        ]}
+      />
       <div
         className={shared.filters + " " + s.filters}
         role="group"

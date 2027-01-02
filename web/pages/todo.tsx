@@ -35,6 +35,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { Modal } from "@/components/homebase/Modal";
+import { PageGuide } from "@/components/homebase/PageGuide";
 import { TodoSkeleton } from "@/components/tools/Skeleton";
 import { useRequireAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabaseClient";
@@ -642,6 +643,22 @@ export default function WeekTodoCalendarPage() {
         <title>ToDo · Homebase</title>
       </Head>
       <main className="task-layout">
+        <PageGuide
+          userId={userId}
+          pageId="todo"
+          title="ToDo board"
+          summary="Organize tasks across the week or keep undated items in your backlog. Drag any task onto a day column to schedule it."
+          steps={[
+            "Add tasks with a priority, due date, or repeating schedule.",
+            "Drag tasks between days and the backlog to plan your week.",
+            "Check items off to update your weekly progress bar.",
+          ]}
+          links={[
+            { label: "Calendar", href: "/calendar", note: "turn unscheduled tasks into focus blocks" },
+            { label: "Goals", href: "/goals", note: "completed tasks can match daily goals" },
+            { label: "Home", href: "/app", note: "shows today’s tasks & overdue briefing" },
+          ]}
+        />
         {errMsg ? (
           <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {errMsg}

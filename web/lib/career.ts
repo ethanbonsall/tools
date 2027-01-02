@@ -223,7 +223,7 @@ export type DiscoveredJob = {
 
 export const DEFAULT_TARGETING: TargetingPrefs = {
   targetTitles: [],
-  salaryMin: 85000,
+  salaryMin: null,
   salaryMax: null,
   currency: "USD",
   locations: [],

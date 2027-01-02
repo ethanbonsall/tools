@@ -46,6 +46,7 @@ import { progress as goalProgress } from "@/lib/goals";
 import { useEntries } from "@/lib/entries";
 import { useControls } from "@/components/tools/AppNav";
 import { Briefing, type Highlight } from "@/components/homebase/Briefing";
+import { PageGuide, SetupBanner } from "@/components/homebase/PageGuide";
 import { Skeleton } from "@/components/tools/Skeleton";
 
 function Widget({
@@ -395,6 +396,24 @@ export default function Dashboard() {
           )}
         </div>
       </header>
+      <SetupBanner userId={userId} />
+      <PageGuide
+        userId={userId}
+        pageId="home"
+        title="Home dashboard"
+        summary="Your daily overview pulls live signals from every section you enable. Dismiss anything you don’t need—none of these widgets change your saved data."
+        steps={[
+          "Check the daily briefing and focus suggestions for what needs attention today.",
+          "Click Customize to show, hide, or reorder sections in your workspace.",
+          "Use Quick add (or Search) to jump anywhere or capture a task or idea fast.",
+        ]}
+        links={[
+          { label: "ToDo", href: "/todo", note: "powers today’s tasks" },
+          { label: "Calendar", href: "/calendar", note: "powers Up next & focus blocks" },
+          { label: "Goals", href: "/goals", note: "matches progress automatically" },
+          { label: "Settings", href: "/profile", note: "API keys & sections" },
+        ]}
+      />
       <Briefing highlights={highlights} pending={pending} />
       {on("calendar") &&
         calendar.query.isSuccess &&
