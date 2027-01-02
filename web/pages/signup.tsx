@@ -105,7 +105,7 @@ export default function SignupPage() {
               <div>
                 <label
                   htmlFor="signup-code"
-                  className="mb-1.5 block text-sm font-medium text-ink"
+                  className="hb-label"
                 >
                   Confirmation code
                 </label>
@@ -117,7 +117,7 @@ export default function SignupPage() {
                   placeholder="Enter code"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
-                  className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
+                  className="hb-input"
                 />
               </div>
               <div className="hb-check-slot">
@@ -129,7 +129,7 @@ export default function SignupPage() {
               <button
                 type="submit"
                 disabled={saving || !challenge.token}
-                className="w-full rounded-lg bg-mint py-3 text-sm font-semibold text-paper transition hover:brightness-105 disabled:opacity-60"
+                className="hb-primary w-full"
               >
                 {saving ? "Confirming…" : "Confirm email"}
               </button>
@@ -150,13 +150,13 @@ export default function SignupPage() {
               <div>
                 <label
                   htmlFor="signup-name"
-                  className="mb-1.5 block text-sm font-medium text-ink"
+                  className="hb-label"
                 >
-                  Name
+                  First name
                 </label>
                 <input
                   id="signup-name"
-                  name="name"
+                  name="given-name"
                   autoCapitalize="words"
                   maxLength={100}
                   pattern=".*\S.*"
@@ -164,14 +164,14 @@ export default function SignupPage() {
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
-                  autoComplete="name"
+                  className="hb-input"
+                  autoComplete="given-name"
                 />
               </div>
               <div>
                 <label
                   htmlFor="signup-email"
-                  className="mb-1.5 block text-sm font-medium text-ink"
+                  className="hb-label"
                 >
                   Email
                 </label>
@@ -181,14 +181,14 @@ export default function SignupPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
+                  className="hb-input"
                   autoComplete="email"
                 />
               </div>
               <div>
                 <label
                   htmlFor="signup-password"
-                  className="mb-1.5 block text-sm font-medium text-ink"
+                  className="hb-label"
                 >
                   Password
                 </label>
@@ -199,7 +199,7 @@ export default function SignupPage() {
                   minLength={10}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
+                  className="hb-input"
                   autoComplete="new-password"
                 />
                 <p className="mt-1 text-xs text-muted">
@@ -211,7 +211,7 @@ export default function SignupPage() {
                 <button
                   type="submit"
                   disabled={saving || !challenge.token}
-                  className="w-full rounded-lg bg-mint py-3 text-sm font-semibold text-paper transition hover:brightness-105 disabled:opacity-60"
+                  className="hb-primary w-full"
                 >
                   {saving ? "Creating…" : "Create account"}
                 </button>

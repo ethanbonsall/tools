@@ -108,7 +108,7 @@ export function AccountDataCard() {
         </button>
         <button
           type="button"
-          className="inline-flex items-center gap-1.5 rounded-full border border-red-500/40 px-4 py-2 text-xs font-semibold text-red-400 transition hover:bg-red-500/10"
+          className="hb-danger"
           onClick={() => {
             setDeleteError(null);
             setPassword("");
@@ -139,23 +139,19 @@ export function AccountDataCard() {
               health logs, goals, ideas, career records, uploaded transcripts,
               and saved API keys. This cannot be undone.
             </p>
-            <label className="block space-y-1 text-xs">
-              <span className="font-medium uppercase tracking-wider text-muted">
-                Current password
-              </span>
+            <label className="block text-sm">
+              <span className="hb-label">Current password</span>
               <input
                 type="password"
                 required
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-red-400"
+                className="hb-input"
               />
             </label>
-            <label className="block space-y-1 text-xs">
-              <span className="font-medium uppercase tracking-wider text-muted">
-                Type DELETE to confirm
-              </span>
+            <label className="block text-sm">
+              <span className="hb-label">Type DELETE to confirm</span>
               <input
                 type="text"
                 required
@@ -163,7 +159,7 @@ export function AccountDataCard() {
                 placeholder="DELETE"
                 value={confirmText}
                 onChange={(e) => setConfirmText(e.target.value)}
-                className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-red-400"
+                className="hb-input"
               />
             </label>
             <div className="hb-check-slot">
@@ -174,10 +170,7 @@ export function AccountDataCard() {
               </p>
             </div>
             {deleteError && (
-              <p
-                role="alert"
-                className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-              >
+              <p role="alert" className="hb-alert" data-status="danger">
                 {deleteError}
               </p>
             )}
@@ -198,7 +191,7 @@ export function AccountDataCard() {
                   confirmText.trim() !== "DELETE" ||
                   !password
                 }
-                className="rounded-full bg-red-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-red-500 disabled:opacity-50"
+                className="hb-danger hb-danger-solid"
               >
                 {deleting ? "Deleting…" : "Permanently delete"}
               </button>

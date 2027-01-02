@@ -258,7 +258,7 @@ export function GuideButton({
       aria-controls={"intro-" + pageId}
       aria-label={label}
       title={label}
-      className={`inline-flex h-8 w-8 items-center justify-center text-muted hover:text-ink ${className}`}
+      className={`inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] text-muted transition-colors hover:bg-ink/5 hover:text-ink ${className}`}
     >
       <HelpCircle size={16} aria-hidden="true" />
     </button>

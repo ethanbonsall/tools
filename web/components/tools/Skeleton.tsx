@@ -7,7 +7,7 @@ export function Skeleton({
 }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("animate-pulse rounded-xl bg-line/50", className)}
+      className={cn("animate-pulse rounded-[var(--radius-control)] bg-line/60", className)}
       aria-hidden
       {...props}
     />
@@ -47,10 +47,10 @@ export function DashboardSkeleton() {
               className="panel flex min-h-[220px] flex-col p-4 sm:p-5"
             >
               <div className="flex items-center justify-between">
-                <Skeleton className="h-9 w-9 rounded-full" />
+                <Skeleton className="h-9 w-9 rounded-[var(--radius-control)]" />
                 <Skeleton className="h-7 w-14" />
               </div>
-              <Skeleton className="mt-4 h-1 w-full rounded-full" />
+              <Skeleton className="mt-4 h-1 w-full rounded-[var(--radius-xs)]" />
               <div className="mt-4 flex-1 space-y-2.5">
                 <Skeleton className="h-8 w-full" />
                 <Skeleton className="h-8 w-[90%]" />
@@ -86,13 +86,13 @@ export function FinancesSkeleton() {
           <section>
             <div className="flex items-center justify-between gap-2">
               <Skeleton className="h-6 w-28" />
-              <Skeleton className="h-8 w-8 rounded-full" />
+              <Skeleton className="h-8 w-8 rounded-[var(--radius-control)]" />
             </div>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {[0, 1, 2].map((i) => (
                 <div
                   key={i}
-                  className="flex min-h-[7.5rem] flex-col rounded-2xl border border-line bg-surface p-4"
+                  className="panel flex min-h-[7.5rem] flex-col p-4"
                 >
                   <Skeleton className="h-3 w-14" />
                   <Skeleton className="mt-2 h-5 w-28" />
@@ -106,12 +106,12 @@ export function FinancesSkeleton() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <Skeleton className="h-6 w-28" />
               <div className="flex gap-2">
-                <Skeleton className="h-7 w-16 rounded-full" />
-                <Skeleton className="h-7 w-20 rounded-full" />
-                <Skeleton className="h-7 w-28 rounded-full" />
+                <Skeleton className="h-7 w-16 rounded-[var(--radius-sm)]" />
+                <Skeleton className="h-7 w-20 rounded-[var(--radius-sm)]" />
+                <Skeleton className="h-7 w-28 rounded-[var(--radius-sm)]" />
               </div>
             </div>
-            <div className="mt-3 overflow-hidden rounded-2xl border border-line bg-surface">
+            <div className="panel mt-3 overflow-hidden">
               {[0, 1, 2, 3, 4].map((i) => (
                 <div
                   key={i}
@@ -130,9 +130,9 @@ export function FinancesSkeleton() {
           <section>
             <div className="flex items-center justify-between gap-2">
               <Skeleton className="h-6 w-28" />
-              <Skeleton className="h-8 w-8 rounded-full" />
+              <Skeleton className="h-8 w-8 rounded-[var(--radius-control)]" />
             </div>
-            <div className="mt-3 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+            <div className="panel mt-3 divide-y divide-line overflow-hidden">
               {[0, 1, 2].map((i) => (
                 <div
                   key={i}
@@ -168,7 +168,7 @@ export function ProfileSkeleton() {
     <PageShell>
       <main className="mx-auto max-w-lg px-4 py-6 sm:px-6">
         <div className="mb-8 flex items-center gap-3">
-          <Skeleton className="h-9 w-9 rounded-full" />
+          <Skeleton className="h-9 w-9 rounded-[var(--radius-control)]" />
           <Skeleton className="h-7 w-28" />
         </div>
 
@@ -181,7 +181,7 @@ export function ProfileSkeleton() {
             <Skeleton className="h-3 w-14" />
             <Skeleton className="h-11 w-full" />
           </div>
-          <Skeleton className="h-11 w-full rounded-full" />
+          <Skeleton className="h-10 w-full rounded-[var(--radius-control)]" />
         </div>
 
         <div className="panel mt-5 space-y-5 p-5">

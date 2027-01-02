@@ -101,7 +101,7 @@ export default function LoginPage() {
           <div>
             <label
               htmlFor="login-email"
-              className="mb-1.5 block text-sm font-medium text-ink"
+              className="hb-label"
             >
               Email
             </label>
@@ -111,8 +111,8 @@ export default function LoginPage() {
               required
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
-              autoComplete="username"
+              className="hb-input"
+              autoComplete="email"
             />
           </div>
           {mode === "login" && (
@@ -142,13 +142,13 @@ export default function LoginPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
+                className="hb-input"
                 autoComplete="current-password"
               />
             </div>
           )}
           {notice ? (
-            <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-ink">
+            <p className="hb-alert" data-status="success">
               {notice}
             </p>
           ) : null}
@@ -157,7 +157,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={saving || !challenge.token}
-              className="w-full rounded-lg bg-mint py-3 text-sm font-semibold text-paper transition hover:bg-mint/90 disabled:opacity-60"
+              className="hb-primary w-full"
             >
               {saving
                 ? mode === "reset"

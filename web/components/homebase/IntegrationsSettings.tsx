@@ -94,24 +94,24 @@ export function PlaidKeyCard({ owner }: { owner: string }) {
       {showForm && (
         <form onSubmit={(e) => void onSubmit(e)} className="space-y-3 pt-1">
           {status && !status.encryptionReady && (
-            <p role="alert" className="text-xs text-amber-300">
+            <p role="alert" className="hb-alert" data-status="warning">
               Saving credentials is unavailable. Contact the site administrator.
             </p>
           )}
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block space-y-1 text-xs">
-              <span className="font-medium text-muted">Client ID</span>
+            <label className="block">
+              <span className="hb-label">Client ID</span>
               <input
                 required
                 autoComplete="off"
                 placeholder="Plaid client_id"
                 value={clientId}
                 onChange={(e) => setClientId(e.target.value)}
-                className="w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-mint"
+                className="hb-input"
               />
             </label>
-            <label className="block space-y-1 text-xs">
-              <span className="font-medium text-muted">Production secret</span>
+            <label className="block">
+              <span className="hb-label">Production secret</span>
               <input
                 required
                 type="password"
@@ -119,12 +119,12 @@ export function PlaidKeyCard({ owner }: { owner: string }) {
                 placeholder="Plaid production secret"
                 value={secret}
                 onChange={(e) => setSecret(e.target.value)}
-                className="w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-mint"
+                className="hb-input"
               />
             </label>
           </div>
-          <label className="block space-y-1 text-xs">
-            <span className="font-medium text-muted">
+          <label className="block">
+            <span className="hb-label">
               OAuth redirect URI (optional)
             </span>
             <input
@@ -132,7 +132,7 @@ export function PlaidKeyCard({ owner }: { owner: string }) {
               placeholder="https://tools.ethanbonsall.com/finances"
               value={redirect}
               onChange={(e) => setRedirect(e.target.value)}
-              className="w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-mint"
+              className="hb-input"
             />
           </label>
           <div className="flex flex-wrap items-center gap-2">
@@ -167,7 +167,6 @@ export function GeminiKeyCard({ owner }: { owner: string }) {
   const gemini = status?.gemini;
   const [editing, setEditing] = useState(false);
   const [apiKey, setApiKey] = useState("");
-  const [mode, setMode] = useState<"posting" | "profile">("posting");
   const [model, setModel] = useState("");
   const [confirmRemove, setConfirmRemove] = useState(false);
 
@@ -179,7 +178,7 @@ export function GeminiKeyCard({ owner }: { owner: string }) {
     try {
       await saveGemini.mutateAsync({
         api_key: apiKey,
-        mode,
+        mode: "profile",
         model: model.trim() || undefined,
       });
       setApiKey("");
@@ -219,7 +218,6 @@ export function GeminiKeyCard({ owner }: { owner: string }) {
               type="button"
               className="hb-secondary"
               onClick={() => {
-                setMode(gemini.mode === "profile" ? "profile" : "posting");
                 setModel(gemini.model ?? "");
                 setEditing(true);
               }}
@@ -241,24 +239,25 @@ export function GeminiKeyCard({ owner }: { owner: string }) {
 
       {gemini?.source === "user" && !showForm && (
         <p className="text-xs text-muted">
-          Saved · {gemini.mode === "profile" ? "Full tailoring" : "Job posting"}{" "}
-          · Key {gemini.hint}
-          {gemini.model ? ` · Model ${gemini.model}` : ""}. Used for résumé
-          tailoring, job analysis, and résumé import when you opt in. Stored
-          encrypted on the server.
+          Saved · Key {gemini.hint}
+          {gemini.model ? ` · Model ${gemini.model}` : ""}. Stored encrypted on
+          the server.
+          {gemini.mode !== "profile"
+            ? " Update your key to enable full résumé tailoring and PDF import."
+            : ""}
         </p>
       )}
 
       {showForm && (
         <form onSubmit={(e) => void onSubmit(e)} className="space-y-3 pt-1">
           {status && !status.encryptionReady && (
-            <p role="alert" className="text-xs text-amber-300">
+            <p role="alert" className="hb-alert" data-status="warning">
               Saving credentials is unavailable. Contact the site administrator.
             </p>
           )}
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block space-y-1 text-xs">
-              <span className="font-medium text-muted">Gemini API key</span>
+            <label className="block">
+              <span className="hb-label">Gemini API key</span>
               <input
                 required
                 type="password"
@@ -266,35 +265,20 @@ export function GeminiKeyCard({ owner }: { owner: string }) {
                 placeholder="Paste your API key"
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
-                className="w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-mint"
+                className="hb-input"
               />
             </label>
-            <label className="block space-y-1 text-xs">
-              <span className="font-medium text-muted">
-                Résumé tailoring mode
-              </span>
-              <select
-                value={mode}
-                onChange={(e) =>
-                  setMode(e.target.value === "profile" ? "profile" : "posting")
-                }
-                className="w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-mint"
-              >
-                <option value="posting">Job posting only</option>
-                <option value="profile">Full tailoring and PDF import</option>
-              </select>
+            <label className="block">
+              <span className="hb-label">Model (optional)</span>
+              <input
+                autoComplete="off"
+                placeholder="Default Gemini model"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                className="hb-input"
+              />
             </label>
           </div>
-          <label className="block space-y-1 text-xs">
-            <span className="font-medium text-muted">Model (optional)</span>
-            <input
-              autoComplete="off"
-              placeholder="Default Gemini model"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              className="w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-mint"
-            />
-          </label>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="submit"
@@ -479,16 +463,16 @@ export function IntegrationsSettings({ owner }: { owner: string }) {
           </li>
           {status && !status.isOwner && (
             <li>
-              Paste the key below and choose a résumé tailoring mode. Leave
-              Model blank to use the default. Select{" "}
+              Paste the key below. Leave Model blank to use the default. Select{" "}
               <strong>Save Gemini API key</strong>.
             </li>
           )}
         </ol>
         <p className="text-muted">
-          Drafting answers and cover letters can send details from your
-          Experience Bank to Gemini. Google may charge for usage depending on
-          your project.
+          When you connect Gemini, Homebase sends information you put in your
+          Experience Bank to Google Gemini to tailor résumés, draft cover
+          letters, and answer application questions. Google may charge for usage
+          depending on your project.
         </p>
         {status?.isOwner ? (
           <p>

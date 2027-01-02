@@ -206,14 +206,15 @@ export default function ProfilePage() {
         <title>Settings · Homebase</title>
       </Head>
       <main className="mx-auto flex min-h-svh max-w-2xl flex-col px-4 py-6 sm:px-6">
-        <div className="mb-8 flex items-center gap-3">
+        <div className="mb-6 flex items-center gap-3">
           <Link
             href="/app"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-line text-muted hover:text-ink"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-line text-muted transition-colors hover:bg-ink/5 hover:text-ink"
+            aria-label="Back to Home"
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
-          <h1 className="font-display text-2xl font-bold tracking-tight">
+          <h1 className="font-display text-2xl font-semibold tracking-tight">
             Settings
           </h1>
           <IntegrationsLink local />
@@ -232,7 +233,7 @@ export default function ProfilePage() {
         <form onSubmit={saveProfile} className="panel mt-5 space-y-4 p-5">
           <h2 className="font-semibold">Profile</h2>
           <div>
-            <label htmlFor="profile-name" className="mb-1.5 block text-sm font-medium">
+            <label htmlFor="profile-name" className="hb-label">
               Name
             </label>
             <input
@@ -244,13 +245,13 @@ export default function ProfilePage() {
               maxLength={100}
               value={name}
               onChange={(e) => setDraftName(e.target.value)}
-              className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
+              className="hb-input"
             />
           </div>
           <button
             type="submit"
             disabled={profileSave.isPending || !ready}
-            className="w-full rounded-lg bg-mint py-2.5 text-sm font-semibold text-paper disabled:opacity-60"
+            className="hb-primary w-full"
           >
             {profileSave.isPending ? "Saving…" : "Save name"}
           </button>
@@ -289,7 +290,7 @@ export default function ProfilePage() {
               <div>
                 <label
                   htmlFor="profile-current"
-                  className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted"
+                  className="hb-label"
                 >
                   Current password
                 </label>
@@ -300,14 +301,14 @@ export default function ProfilePage() {
                   autoComplete="current-password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
+                  className="hb-input"
                 />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="profile-new"
-                    className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted"
+                    className="hb-label"
                   >
                     New password
                   </label>
@@ -319,13 +320,13 @@ export default function ProfilePage() {
                     autoComplete="new-password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
+                    className="hb-input"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="profile-confirm"
-                    className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted"
+                    className="hb-label"
                   >
                     Confirm new password
                   </label>
@@ -337,7 +338,7 @@ export default function ProfilePage() {
                     autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
+                    className="hb-input"
                   />
                 </div>
               </div>
@@ -354,7 +355,7 @@ export default function ProfilePage() {
           <button
             type="submit"
             disabled={changingPassword || sendingReset || !challenge.token}
-            className="w-full rounded-lg bg-mint py-2.5 text-sm font-semibold text-paper disabled:opacity-60"
+            className="hb-primary w-full"
           >
             {emailReset
               ? sendingReset
@@ -465,10 +466,10 @@ export default function ProfilePage() {
           <button
             type="button"
             onClick={resetAppearance}
-            className="w-full rounded-full border border-line py-2.5 text-sm text-muted hover:text-ink"
+            className="hb-secondary w-full"
           >
             Reset to default
-            <span className="ml-2 text-[10px] opacity-60">
+            <span className="ml-2 text-xs text-muted">
               {DEFAULT_APPEARANCE.background} / {DEFAULT_APPEARANCE.accent}
             </span>
           </button>
@@ -488,7 +489,7 @@ export default function ProfilePage() {
               <button
                 type="button"
                 onClick={() => suggestionsQuery.refetch()}
-                className="rounded-full border border-line px-4 py-1.5 text-xs text-muted hover:text-ink"
+                className="hb-secondary"
               >
                 Retry loading suggestions
               </button>
@@ -545,23 +546,24 @@ export default function ProfilePage() {
           >
             <h2 className="font-semibold">Suggestions</h2>
             <div>
-              <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
+              <label htmlFor="suggestion-desc" className="hb-label">
                 Description
               </label>
               <textarea
+                id="suggestion-desc"
                 required
                 rows={3}
                 maxLength={2000}
                 placeholder="Share a suggestion or improvement…"
                 value={suggestionText}
                 onChange={(e) => setSuggestionText(e.target.value)}
-                className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
+                className="hb-textarea"
               />
             </div>
             <button
               type="submit"
               disabled={submitSuggestion.isPending || !suggestionText.trim()}
-              className="w-full rounded-lg bg-mint py-2.5 text-sm font-semibold text-paper disabled:opacity-60"
+              className="hb-primary w-full"
             >
               {submitSuggestion.isPending ? "Sending…" : "Submit suggestion"}
             </button>
@@ -574,7 +576,7 @@ export default function ProfilePage() {
           type="button"
           disabled={signingOut}
           onClick={handleSignOut}
-          className="mt-5 flex w-full items-center justify-center gap-2 rounded-full border border-line py-3 text-sm text-muted hover:border-red-500/40 hover:text-red-400"
+          className="hb-secondary mt-5 w-full hover:border-[var(--status-danger-border)] hover:text-[var(--status-danger)]"
         >
           <LogOut className="h-4 w-4" />
           {signingOut ? "Signing out…" : "Sign out"}

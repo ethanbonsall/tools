@@ -3,23 +3,25 @@
 @tailwind utilities;
 
 :root {
-  /* Default: black sleek dashboard */
+  /* Default: charcoal and indigo */
   --ink: 240 5% 96%;
-  --paper: 0 0% 4%;
-  --mint: 166 72% 65%;
-  --mint-soft: 166 30% 14%;
-  --muted: 240 5% 55%;
-  --surface: 0 0% 12%;
-  --line: 240 4% 18%;
+  --paper: 220 12% 5%;
+  --mint: 239 100% 79%;
+  --mint-soft: 239 36% 18%;
+  --muted: 220 9% 62%;
+  --surface: 220 13% 9%;
+  --line: 220 10% 18%;
   --text: 240 5% 96%;
-  --background: 0 0% 4%;
-  --primary: 166 72% 65%;
-  --secondary: 0 0% 12%;
-  --accent: 166 72% 65%;
-  --reverse: 0 0% 4%;
-  --pop: 166 72% 65%;
-  --scroll: #5eead466;
-  --radius: 1rem;
+  --background: 220 12% 5%;
+  --primary: 239 100% 79%;
+  --secondary: 220 13% 9%;
+  --accent: 239 100% 79%;
+  --accent-fg: #0b0c0e;
+  --accent-hover: #a7a9ff;
+  --reverse: 220 12% 5%;
+  --pop: 239 100% 79%;
+  --scroll: #9395ff55;
+  --radius: 0.5rem;
 }
 
 html {
@@ -98,7 +100,9 @@ button:active {
 }
 
 .panel {
-  @apply rounded-2xl border border-line bg-surface;
+  border-radius: var(--radius-card, 12px);
+  border: 1px solid var(--border, hsl(var(--line)));
+  background: var(--tile, hsl(var(--surface)));
 }
 
 /* Apple-style liquid glass segmented control */

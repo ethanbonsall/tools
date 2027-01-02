@@ -232,6 +232,28 @@ function mixToward(hex: string, towardWhite: boolean, amount: number): string {
   return `#${[r, g, b].map((x) => x.toString(16).padStart(2, "0")).join("")}`;
 }
 
+function contrastText(hex: string): string {
+  const cleaned = hex.replace("#", "").trim();
+  const full =
+    cleaned.length === 3
+      ? cleaned
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : cleaned;
+  const n = parseInt(full, 16);
+  if (Number.isNaN(n) || full.length !== 6) return "#ffffff";
+  const channel = (v: number) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const lum =
+    0.2126 * channel((n >> 16) & 255) +
+    0.7152 * channel((n >> 8) & 255) +
+    0.0722 * channel(n & 255);
+  return lum > 0.32 ? "#0b0c0e" : "#ffffff";
+}
+
 export function applyAppearance(a: Appearance, systemLight = false) {
   const root = document.documentElement;
   const resolved = resolveAppearanceColors(a, systemLight);
@@ -240,6 +262,8 @@ export function applyAppearance(a: Appearance, systemLight = false) {
   root.dataset.style = a.style;
   const bg = hexToHslChannels(resolved.background);
   const accent = hexToHslChannels(resolved.accent);
+  const accentFg = contrastText(resolved.accent);
+  const accentHover = mixToward(resolved.accent, light ? false : true, light ? 0.12 : 0.08);
   const text = hexToHslChannels(resolved.text);
   const surface = hexToHslChannels(resolved.boxes);
   const lineHex = mixToward(resolved.text, light, light ? 0.88 : 0.83);
@@ -254,6 +278,8 @@ export function applyAppearance(a: Appearance, systemLight = false) {
   root.style.setProperty("--primary", accent);
   root.style.setProperty("--accent", accent);
   root.style.setProperty("--pop", accent);
+  root.style.setProperty("--accent-fg", accentFg);
+  root.style.setProperty("--accent-hover", accentHover);
   root.style.setProperty("--surface", surface);
   root.style.setProperty("--secondary", surface);
   root.style.setProperty("--line", hexToHslChannels(lineHex));

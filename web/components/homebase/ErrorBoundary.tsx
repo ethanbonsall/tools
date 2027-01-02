@@ -23,7 +23,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     return (
       <div className="paper-atmosphere flex min-h-screen items-center justify-center px-6">
         <div className="panel max-w-md space-y-4 p-6 text-center">
-          <h1 className="font-display text-2xl font-bold text-ink">
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-ink">
             Something went wrong
           </h1>
           <p className="text-sm text-muted">
