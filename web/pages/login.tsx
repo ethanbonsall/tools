@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { useTurnstile } from "@/components/homebase/Turnstile";
 import { Brand } from "@/components/homebase/Brand";
 import Head from "next/head";
@@ -14,7 +15,6 @@ export default function LoginPage() {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState<"login" | "reset">("login");
-  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const challenge = useTurnstile(mode === "reset" ? "recover" : "login");
@@ -27,7 +27,6 @@ export default function LoginPage() {
     e.preventDefault();
     if (saving || !challenge.token) return;
     setSaving(true);
-    setError(null);
     setNotice(null);
 
     if (mode === "reset") {
@@ -39,7 +38,7 @@ export default function LoginPage() {
         });
         if (!res.ok) {
           if (res.status === 403) return challenge.notifyFailure();
-          setError(
+          toast.error(
             res.status === 429
               ? "Too many reset requests. Wait a moment and try again."
               : "Could not send a reset email. Check your email address and try again.",
@@ -50,7 +49,7 @@ export default function LoginPage() {
           "If an account exists for that email, a reset link is on the way.",
         );
       } catch {
-        setError("Could not send a reset email. Please try again.");
+        toast.error("Could not send a reset email. Please try again.");
       } finally {
         challenge.reset();
         setSaving(false);
@@ -68,8 +67,12 @@ export default function LoginPage() {
     setSaving(false);
     if (err) {
       if (status === 403) return challenge.notifyFailure();
-      setError(
-        "Unable to sign in. Check your email and password and try again.",
+      toast.error(
+        status === 429
+          ? "Too many attempts. Wait a minute and try again."
+          : !status || status >= 500
+            ? "We couldn’t reach Homebase. Please try again shortly."
+            : "We couldn’t log you in. Check your email and password.",
       );
       return;
     }
@@ -92,7 +95,7 @@ export default function LoginPage() {
       </header>
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-6 pb-16">
         <h1 className="font-display text-3xl font-bold text-ink">
-          {mode === "reset" ? "Reset password" : "Log in"}
+          {mode === "reset" ? "Reset your password" : "Welcome back"}
         </h1>
         <form onSubmit={onSubmit} className="mt-6 space-y-4">
           <div>
@@ -126,7 +129,6 @@ export default function LoginPage() {
                   onClick={() => {
                     challenge.reset();
                     setMode("reset");
-                    setError(null);
                     setNotice(null);
                   }}
                   className="text-xs text-muted hover:text-ink hover:underline"
@@ -145,11 +147,6 @@ export default function LoginPage() {
               />
             </div>
           )}
-          {error ? (
-            <p className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-sm text-ink">
-              {error}
-            </p>
-          ) : null}
           {notice ? (
             <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-ink">
               {notice}
@@ -178,7 +175,6 @@ export default function LoginPage() {
                 onClick={() => {
                   challenge.reset();
                   setMode("login");
-                  setError(null);
                   setNotice(null);
                 }}
                 className="hover:text-ink hover:underline"

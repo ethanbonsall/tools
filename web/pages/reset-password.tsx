@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { useTurnstile } from "@/components/homebase/Turnstile";
 import { Brand } from "@/components/homebase/Brand";
 import Head from "next/head";
@@ -20,7 +21,6 @@ export default function ResetPasswordPage() {
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [saving, setSaving] = useState(false);
   const challenge = useTurnstile("reset_password");
@@ -55,13 +55,12 @@ export default function ResetPasswordPage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (saving || !challenge.token) return;
-    setError(null);
     if (password.length < 10) {
-      setError("Password must be at least 10 characters.");
+      toast.error("Password must be at least 10 characters.");
       return;
     }
     if (password !== confirm) {
-      setError("Passwords do not match.");
+      toast.error("Passwords do not match.");
       return;
     }
     setSaving(true);
@@ -90,7 +89,7 @@ export default function ResetPasswordPage() {
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (res.status === 403) return challenge.notifyFailure();
-        setError(
+        toast.error(
           body.error || "Could not reset password. Request a new reset link.",
         );
         return;
@@ -101,7 +100,7 @@ export default function ResetPasswordPage() {
         window.setTimeout(() => void router.replace("/app"), 900);
       }
     } catch {
-      setError("Could not reset password. Please try again.");
+      toast.error("Could not reset password. Please try again.");
     } finally {
       challenge.reset();
       setSaving(false);
@@ -221,11 +220,6 @@ export default function ResetPasswordPage() {
                 autoComplete="new-password"
               />
             </div>
-            {error && (
-              <p className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-sm text-ink">
-                {error}
-              </p>
-            )}
             <div className="hb-check-slot">
               {challenge.widget}
               <p className="text-sm text-muted">

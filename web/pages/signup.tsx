@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { useTurnstile } from "@/components/homebase/Turnstile";
 import { Brand } from "@/components/homebase/Brand";
 import Head from "next/head";
@@ -12,7 +13,6 @@ export default function SignupPage() {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState(false);
   const [code, setCode] = useState("");
   const [saving, setSaving] = useState(false);
@@ -26,7 +26,6 @@ export default function SignupPage() {
     e.preventDefault();
     if (saving || !challenge.token) return;
     setSaving(true);
-    setError(null);
 
     const em = email.trim();
     const uname = username.trim();
@@ -51,11 +50,25 @@ export default function SignupPage() {
     setSaving(false);
     if (result.error) {
       if (result.status === 403) return challenge.notifyFailure();
-      setError(
-        confirmation
-          ? "That code did not work. Double-check the email and try again."
-          : "Could not create your account. Check your details and try again.",
-      );
+      if (result.status === 429) {
+        toast.error("Too many attempts. Wait a minute and try again.");
+      } else if (!result.status || result.status >= 500) {
+        toast.error("We couldn’t reach Homebase. Please try again shortly.");
+      } else if (confirmation) {
+        toast.error(
+          "That code didn’t work. Check the latest email from Homebase.",
+        );
+      } else {
+        toast.error("We couldn’t create your account.", {
+          description: "Already signed up? Log in or reset your password.",
+          duration: 6500,
+          id: "signup-error",
+          action: {
+            label: "Log in",
+            onClick: () => void router.push("/login"),
+          },
+        });
+      }
       return;
     }
     if (result.confirmation) {
@@ -84,7 +97,7 @@ export default function SignupPage() {
           className={confirmation ? "hb-auth-step" : undefined}
         >
           <h1 className="font-display text-3xl font-bold tracking-tight text-ink">
-            {confirmation ? "Check your email" : "Create your account"}
+            {confirmation ? "Check your email" : "Welcome to Homebase"}
           </h1>
 
           {confirmation ? (
@@ -107,14 +120,6 @@ export default function SignupPage() {
                   className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
                 />
               </div>
-              {error && (
-                <p
-                  role="alert"
-                  className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-sm text-ink"
-                >
-                  {error}
-                </p>
-              )}
               <div className="hb-check-slot">
                 {challenge.widget}
                 <p className="break-words text-sm text-muted">
@@ -134,7 +139,6 @@ export default function SignupPage() {
                   challenge.reset();
                   setConfirmation(false);
                   setCode("");
-                  setError(null);
                 }}
                 className="w-full text-center text-xs text-muted hover:text-ink hover:underline"
               >
@@ -198,14 +202,6 @@ export default function SignupPage() {
                   At least 10 characters.
                 </p>
               </div>
-              {error ? (
-                <p
-                  role="alert"
-                  className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-sm text-ink"
-                >
-                  {error}
-                </p>
-              ) : null}
               <div className="hb-check-slot">
                 {challenge.widget}
                 <button
