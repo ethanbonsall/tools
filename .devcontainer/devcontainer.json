@@ -3,7 +3,7 @@
     "dockerFile": "Dockerfile",
     
     // Forward ports
-    "forwardPorts": [4260],
+    "forwardPorts": [3000],
 
     "customizations": {
         "vscode": {

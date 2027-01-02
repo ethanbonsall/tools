@@ -1,0 +1,1 @@
+{"name":"homebase-private-recovery","private":true,"type":"module","dependencies":{"@electric-sql/pglite":"0.6.3","openpgp":"6.3.3"}}

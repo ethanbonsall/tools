@@ -1,1 +1,18 @@
 .DS_Store
+node_modules/
+.env*
+.next/
+*.tsbuildinfo
+
+# Local database exports and CLI link metadata
+*.dump
+*.backup
+*.sql.gz
+**/supabase/.temp/
+**/supabase/.branches/
+
+*.pgp
+*.pgp.sha256
+
+# Local unpacked extension copy (source is web/extension/, archive is homebase-review.zip)
+web/public/jobs/homebase-review/
