@@ -186,19 +186,9 @@ export default function BankConnections({
           </h2>
           {data?.mode === "disabled" && (
             <p className="mt-0.5 text-xs text-muted">
-              Manual accounts work without Plaid. To sync banks automatically,
-              get production keys from{" "}
-              <a
-                href="https://dashboard.plaid.com/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline hover:text-ink"
-              >
-                Plaid Dashboard
-              </a>{" "}
-              and add them in{" "}
-              <Link href="/profile" className="underline hover:text-ink">
-                Settings
+              You can add accounts manually or{" "}
+              <Link href="/profile#plaid" className="underline hover:text-ink">
+                set up Plaid for bank syncing
               </Link>
               .
             </p>

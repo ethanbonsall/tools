@@ -382,22 +382,7 @@ export default function HealthPage() {
           Targets
         </button>
       </header>
-      <PageGuide
-        userId={userId}
-        pageId="health"
-        hideTrigger
-        title="Health tracker"
-        summary="Log meals, workouts, sleep, mood, energy, and weight each day. Set your personal daily goals in Targets."
-        steps={[
-          "Switch between Log, Trends, and Calendar to enter data or review history.",
-          "Click Targets to customize calorie, macro, or weight goals.",
-          "Quick-log recent meals or common activities with a single click.",
-        ]}
-        links={[
-          { label: "Home", href: "/app", note: "shows your 7-day logging streak" },
-          { label: "Goals", href: "/goals", note: "workouts automatically match fitness goals" },
-        ]}
-      />
+      <PageGuide userId={userId} pageId="health" />
       <div className={shared.filters} role="group" aria-label="Health views">
         {(["Log", "Trends", "Calendar"] as const).map((t) => (
           <button
@@ -699,7 +684,7 @@ export default function HealthPage() {
         />
       )}
       <div className="mt-auto flex justify-end pt-4">
-        <GuideButton userId={userId} pageId="health" label="Guide" />
+        <GuideButton userId={userId} pageId="health" label="Show page overview" />
       </div>
     </main>
   );

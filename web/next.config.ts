@@ -12,6 +12,18 @@ const nextConfig: NextConfig = {
   env: { RESUME_REGULAR: garamond(400), RESUME_BOLD: garamond(700) },
   devIndicators: false,
   poweredByHeader: false,
+  webpack(config, { dev, isServer, webpack }) {
+    // Next uses eval for browser source maps in development. Keep debugging
+    // available with separate map files under the same CSP as production.
+    if (dev && !isServer) {
+      config.plugins = config.plugins.map((plugin: unknown) =>
+        plugin?.constructor.name === "EvalSourceMapDevToolPlugin"
+          ? new webpack.SourceMapDevToolPlugin({ filename: "[file].map[query]" })
+          : plugin,
+      );
+    }
+    return config;
+  },
   turbopack: { root: path.join(__dirname) },
   async headers() {
     // Vercel already sends Strict-Transport-Security (max-age=63072000).

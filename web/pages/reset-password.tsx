@@ -27,7 +27,9 @@ export default function ResetPasswordPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const hashParams = new URLSearchParams(
+      window.location.hash.replace(/^#/, ""),
+    );
     const accessToken = hashParams.get("access_token");
     const refreshToken = hashParams.get("refresh_token") ?? "";
     const expiresIn = Number(hashParams.get("expires_in") ?? "3600");
@@ -35,7 +37,11 @@ export default function ResetPasswordPage() {
       queueMicrotask(() =>
         setTokens({ accessToken, refreshToken, expiresIn: expiresIn || 3600 }),
       );
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      window.history.replaceState(
+        null,
+        "",
+        window.location.pathname + window.location.search,
+      );
       return;
     }
     const queryParams = new URLSearchParams(window.location.search);
@@ -70,12 +76,23 @@ export default function ResetPasswordPage() {
           }
         : tokenHash
           ? { action: "reset_password", password, tokenHash }
-          : { action: "reset_password", password, email: email.trim(), code: code.trim() };
+          : {
+              action: "reset_password",
+              password,
+              email: email.trim(),
+              code: code.trim(),
+            };
 
-      const res = await request({ ...payload, "cf-turnstile-response": challenge.token });
+      const res = await request({
+        ...payload,
+        "cf-turnstile-response": challenge.token,
+      });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(body.error || "Could not reset password. Request a new reset link.");
+        if (res.status === 403) return challenge.notifyFailure();
+        setError(
+          body.error || "Could not reset password. Request a new reset link.",
+        );
         return;
       }
       setDone(true);
@@ -94,7 +111,7 @@ export default function ResetPasswordPage() {
   const hasLinkToken = Boolean(tokens || tokenHash);
 
   return (
-    <div className="paper-atmosphere flex min-h-screen flex-col">
+    <div className="hb-auth flex min-h-svh flex-col">
       <Head>
         <title>Set new password · Homebase</title>
       </Head>
@@ -107,7 +124,9 @@ export default function ResetPasswordPage() {
         </Link>
       </header>
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-6 pb-16">
-        <h1 className="font-display text-3xl font-bold text-ink">Set a new password</h1>
+        <h1 className="font-display text-3xl font-bold text-ink">
+          Set a new password
+        </h1>
         <p className="mt-2 text-sm text-muted">
           {hasLinkToken
             ? "Choose a new password for your account."
@@ -115,79 +134,108 @@ export default function ResetPasswordPage() {
         </p>
 
         {done ? (
-          <div className="mt-8 space-y-4">
-            <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-ink">
+          <div className="mt-6 space-y-4">
+            <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-ink">
               Password updated. Taking you back to Homebase…
             </p>
             <Link
               href="/login"
-              className="block w-full rounded-full bg-ink py-3 text-center text-sm font-semibold text-paper"
+              className="block w-full rounded-lg bg-mint py-3 text-center text-sm font-semibold text-paper"
             >
               Continue
             </Link>
           </div>
         ) : (
-          <form onSubmit={onSubmit} className="mt-8 space-y-4">
+          <form onSubmit={onSubmit} className="mt-6 space-y-4">
             {!hasLinkToken && (
               <>
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-ink">Email</label>
+                  <label
+                    htmlFor="reset-password-email"
+                    className="mb-1.5 block text-sm font-medium text-ink"
+                  >
+                    Email
+                  </label>
                   <input
+                    id="reset-password-email"
                     type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
+                    className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
                     autoComplete="email"
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-ink">Recovery code</label>
+                  <label
+                    htmlFor="reset-password-code"
+                    className="mb-1.5 block text-sm font-medium text-ink"
+                  >
+                    Recovery code
+                  </label>
                   <input
+                    id="reset-password-code"
                     type="text"
                     required
                     value={code}
                     onChange={(e) => setCode(e.target.value)}
-                    className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
+                    className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
                     autoComplete="one-time-code"
                   />
                 </div>
               </>
             )}
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-ink">New password</label>
+              <label
+                htmlFor="reset-password-new"
+                className="mb-1.5 block text-sm font-medium text-ink"
+              >
+                New password
+              </label>
               <input
+                id="reset-password-new"
                 type="password"
                 required
                 minLength={10}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
+                className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
                 autoComplete="new-password"
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-ink">Confirm new password</label>
+              <label
+                htmlFor="reset-password-confirm"
+                className="mb-1.5 block text-sm font-medium text-ink"
+              >
+                Confirm new password
+              </label>
               <input
+                id="reset-password-confirm"
                 type="password"
                 required
                 minLength={10}
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
-                className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
+                className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-ink outline-none ring-mint/40 focus:ring-2"
                 autoComplete="new-password"
               />
             </div>
             {error && (
-              <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              <p className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-sm text-ink">
                 {error}
               </p>
             )}
-            {challenge.widget}
+            <div className="hb-check-slot">
+              {challenge.widget}
+              <p className="text-sm text-muted">
+                Use at least 10 characters for your new password.
+              </p>
+            </div>
             <button
               type="submit"
               disabled={saving || !challenge.token}
-              className="w-full rounded-full bg-ink py-3 text-sm font-semibold text-paper transition hover:bg-ink/90 disabled:opacity-60"
+              className="w-full rounded-lg bg-mint py-3 text-sm font-semibold text-paper transition hover:bg-mint/90 disabled:opacity-60"
             >
               {saving ? "Updating…" : "Update password"}
             </button>

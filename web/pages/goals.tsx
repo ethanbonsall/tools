@@ -899,23 +899,7 @@ export default function GoalsPage() {
           New goal
         </button>
       </header>
-      <PageGuide
-        userId={userId}
-        pageId="goals"
-        hideTrigger
-        title="Goals tracker"
-        summary="Track Daily, Weekly, and One-time goals—either simple check-offs, numeric targets, or savings goals tied to your accounts."
-        steps={[
-          "Filter by cadence to check off today’s or this week’s habits.",
-          "Use Savings goals to track funds you set aside over time.",
-          "Drag goals to keep your top priorities at the top.",
-        ]}
-        links={[
-          { label: "ToDo", href: "/todo", note: "matching tasks appear on Home" },
-          { label: "Health", href: "/health", note: "workouts can match activity goals" },
-          { label: "Finances", href: "/finances", note: "connects to savings progress" },
-        ]}
-      />
+      <PageGuide userId={userId} pageId="goals" />
       <div
         className={shared.filters + " " + s.filters}
         role="group"
@@ -1068,7 +1052,7 @@ export default function GoalsPage() {
         )}
       </AnimatePresence>
       <div className="mt-auto flex justify-end pt-4">
-        <GuideButton userId={userId} pageId="goals" label="Guide" />
+        <GuideButton userId={userId} pageId="goals" label="Show page overview" />
       </div>
     </main>
   );

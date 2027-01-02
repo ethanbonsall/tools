@@ -87,20 +87,7 @@ export default function GamesPage() {
           </div>
         )}
       </header>
-      <PageGuide
-        userId={userId}
-        pageId="games"
-        hideTrigger
-        title="Daily Games"
-        summary="A lightweight checklist for your favorite daily puzzles. Launching a game opens it in a new tab and automatically checks it off for today."
-        steps={[
-          "Click any tile to open the puzzle in a new tab.",
-          "Toggle the checkbox manually if you already played on another device.",
-        ]}
-        links={[
-          { label: "Home", href: "/app", note: "shows today’s puzzle check-off grid" },
-        ]}
-      />
+      <PageGuide userId={userId} pageId="games" />
       {query.isLoadingError ? (
         <button className="hb-secondary" onClick={() => query.refetch()}>
           Retry loading games
@@ -122,7 +109,7 @@ export default function GamesPage() {
         </div>
       )}
       <div className="mt-auto flex justify-end pt-4">
-        <GuideButton userId={userId} pageId="games" label="Guide" />
+        <GuideButton userId={userId} pageId="games" label="Show page overview" />
       </div>
     </main>
   );

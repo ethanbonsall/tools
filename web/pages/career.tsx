@@ -111,6 +111,14 @@ export default function CareerPage() {
 
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<CareerTab>("pipeline");
+  useEffect(() => {
+    const openGmail = () => {
+      if (window.location.hash === "#gmail") setTab("gmail");
+    };
+    openGmail();
+    window.addEventListener("hashchange", openGmail);
+    return () => window.removeEventListener("hashchange", openGmail);
+  }, []);
   const [bankSection, setBankSection] = useState<BankSectionId>("profile");
   const [scanNonce, setScanNonce] = useState(0);
   const [selected, setSelected] = useState<CareerApplication | null>(null);
@@ -275,7 +283,10 @@ export default function CareerPage() {
         <title>Career · Homebase</title>
       </Head>
       <header className="hb-title">
-        <h1>Career</h1>
+        <div>
+          <h1>Career</h1>
+          <Link href="/profile#extension" className="text-sm text-mint hover:underline">Install extension</Link>
+        </div>
         <div className={s.headerActions}>
           <button
             className="hb-secondary"
@@ -297,55 +308,7 @@ export default function CareerPage() {
           </button>
         </div>
       </header>
-      <PageGuide
-        userId={userId}
-        pageId="career"
-        hideTrigger
-        title="Career hub"
-        summary="Track applications, manage your reusable Experience Bank, discover open roles, and tailor résumés and cover letters in one workflow."
-        steps={[
-          "Start in Experience Bank to add your work history, projects, skills, and optional salary/location preferences.",
-          "Use Pipeline to track stages from Saved to Offer, and Analytics to monitor response rates.",
-          "Open Jobs to scan Greenhouse, Lever, and Ashby boards you add (plus optional daily queue).",
-          "Use Gmail sync (optional) to track email updates and draft recruiter follow-ups.",
-        ]}
-        links={[
-          { label: "Calendar", href: "/calendar", note: "plan interviews on your schedule" },
-          { label: "Settings", href: "/profile", note: "add your Gemini API key" },
-          { label: "Home", href: "/app", note: "displays active stage counts" },
-        ]}
-        setupNote={
-          <>
-            <strong>Optional setup for full AI &amp; autofill:</strong> Add a{" "}
-            <a
-              href="https://aistudio.google.com/apikey"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-mint underline-offset-2 hover:underline"
-            >
-              Gemini API key
-            </a>{" "}
-            in{" "}
-            <Link
-              href="/profile"
-              className="text-mint underline-offset-2 hover:underline"
-            >
-              Settings
-            </Link>{" "}
-            for AI tailoring, cover letters, screening drafts, and résumé PDF
-            import. For one-click application autofill,{" "}
-            <a
-              download
-              href="/jobs/homebase-review.zip"
-              className="text-mint underline-offset-2 hover:underline"
-            >
-              download the Chrome extension (v1.10.6)
-            </a>
-            , unzip it, open <code className="text-ink/85">chrome://extensions</code>
-            , enable Developer mode, and load unpacked.
-          </>
-        }
-      />
+      <PageGuide userId={userId} pageId="career" />
 
       <nav className={s.tabs} aria-label="Career sections">
         {TABS.map(({ id, label, icon: Icon }) => (
@@ -568,7 +531,7 @@ export default function CareerPage() {
         )}
       </AnimatePresence>
       <div className="mt-auto flex justify-end pt-4">
-        <GuideButton userId={userId} pageId="career" label="Guide" />
+        <GuideButton userId={userId} pageId="career" label="Show page overview" />
       </div>
     </main>
   );

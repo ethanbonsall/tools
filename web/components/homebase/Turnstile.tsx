@@ -1,7 +1,15 @@
+import { toast } from "sonner";
 import Script from "next/script";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type Action = "login" | "signup" | "verify" | "recover" | "reset_password" | "change_password" | "delete_account";
+type Action =
+  | "login"
+  | "signup"
+  | "verify"
+  | "recover"
+  | "reset_password"
+  | "change_password"
+  | "delete_account";
 type Api = {
   render(element: HTMLElement, options: Record<string, unknown>): string;
   reset(id: string): void;
@@ -11,6 +19,16 @@ declare global {
   interface Window {
     turnstile?: Api;
   }
+}
+
+function verificationToast(
+  action: Action,
+  message = "Security check failed. Please try again.",
+) {
+  toast.error(message, {
+    id: "security-" + action,
+    toasterId: action === "delete_account" ? "account-delete" : undefined,
+  });
 }
 
 function Challenge({
@@ -24,7 +42,15 @@ function Challenge({
 }) {
   const element = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
+  const [interactive, setInteractive] = useState(false);
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (failed)
+      verificationToast(
+        action,
+        "Cloudflare couldn’t verify this browser. Retry the check or reload the page.",
+      );
+  }, [failed, action]);
   useEffect(() => {
     const api = window.turnstile;
     if (!ready || !api || !element.current) return;
@@ -35,6 +61,7 @@ function Challenge({
     const fail = () => {
       if (live) {
         clear();
+        setInteractive(false);
         setFailed(true);
       }
     };
@@ -49,11 +76,23 @@ function Challenge({
           : "0x4AAAAAAHNkUzY1IF3sutr3",
         action,
         size: "flexible",
+        appearance: "interaction-only",
+        "before-interactive-callback": () => {
+          if (live) {
+            clear();
+            setFailed(false);
+            setInteractive(true);
+          }
+        },
+        "after-interactive-callback": () => {
+          if (live) setInteractive(false);
+        },
         theme: "auto",
         "response-field": false,
         callback: (token: string) => {
           if (live) {
             setFailed(false);
+            setInteractive(false);
             update(action, token);
           }
         },
@@ -81,13 +120,26 @@ function Challenge({
         onReady={() => setReady(true)}
         onError={() => setFailed(true)}
       />
-      <div ref={element} />
-      {failed && (
-        <p role="alert" className="text-xs text-muted">
-          Security check failed. Allow Cloudflare challenges and reload this
-          page.
-        </p>
-      )}
+      <div className="hb-verification" data-visible={interactive || failed}>
+        <div ref={element} className="hb-verification-host" />
+        {failed && (
+          <button
+            type="button"
+            className="relative text-sm text-mint hover:underline"
+            onClick={() => {
+              const id = widgetIdRef.current;
+              if (id === null || !window.turnstile) {
+                window.location.reload();
+                return;
+              }
+              setFailed(false);
+              window.turnstile.reset(id);
+            }}
+          >
+            Retry security check
+          </button>
+        )}
+      </div>
     </>
   );
 }
@@ -102,11 +154,13 @@ export function useTurnstile(action: Action) {
   const token = proof?.action === action ? proof.token : "";
   function reset() {
     setProof(undefined);
-    if (widgetIdRef.current !== null) window.turnstile?.reset(widgetIdRef.current);
+    if (widgetIdRef.current !== null)
+      window.turnstile?.reset(widgetIdRef.current);
   }
   return {
     token,
     reset,
+    notifyFailure: () => verificationToast(action),
     widget: (
       <Challenge
         key={action}

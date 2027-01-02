@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { Download, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { toast, Toaster } from "sonner";
 import { Modal } from "@/components/homebase/Modal";
 import { wipeStorage } from "@/lib/appCache";
 
@@ -55,11 +55,19 @@ export function AccountDataCard() {
       const resp = await fetch("/api/account/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-homebase": "1" },
-        body: JSON.stringify({ password, "cf-turnstile-response": challenge.token, confirm: "DELETE" }),
+        body: JSON.stringify({
+          password,
+          "cf-turnstile-response": challenge.token,
+          confirm: "DELETE",
+        }),
       });
-      const body = (await resp.json().catch(() => ({}))) as { error?: string; deleted?: boolean };
+      const body = (await resp.json().catch(() => ({}))) as {
+        error?: string;
+        deleted?: boolean;
+      };
       if (!resp.ok || body?.deleted !== true) {
-        setDeleteError(body.error || "Could not delete account.");
+        if (resp.status === 403) challenge.notifyFailure();
+        else setDeleteError(body.error || "Could not delete account.");
         setDeleting(false);
         return;
       }
@@ -76,7 +84,7 @@ export function AccountDataCard() {
   }
 
   return (
-    <section className="panel mt-5 space-y-4 p-5">
+    <section className="panel mt-5 p-5">
       <div>
         <h2 className="font-semibold">Data &amp; Account</h2>
         <p className="mt-0.5 text-xs text-muted">
@@ -92,7 +100,7 @@ export function AccountDataCard() {
           .
         </p>
       </div>
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="mt-4 flex flex-wrap items-center gap-2.5">
         <button
           type="button"
           className="hb-secondary"
@@ -125,12 +133,15 @@ export function AccountDataCard() {
             if (!deleting) setShowDelete(false);
           }}
         >
-          <form onSubmit={(e) => void onDelete(e)} className="space-y-4 text-sm">
+          <Toaster id="account-delete" position="top-center" duration={3500} />
+          <form
+            onSubmit={(e) => void onDelete(e)}
+            className="space-y-4 text-sm"
+          >
             <p className="text-xs leading-relaxed text-muted">
               This permanently removes your login, tasks, calendar, finances,
               health logs, goals, ideas, career records, uploaded transcripts,
-              and saved API keys. This cannot be undone. Bank links and files
-              may be removed before deletion finishes. If interrupted, retry here.
+              and saved API keys. This cannot be undone.
             </p>
             <label className="block space-y-1 text-xs">
               <span className="font-medium uppercase tracking-wider text-muted">
@@ -159,7 +170,13 @@ export function AccountDataCard() {
                 className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-red-400"
               />
             </label>
-            {challenge.widget}
+            <div className="hb-check-slot">
+              {challenge.widget}
+              <p className="text-xs leading-relaxed text-muted">
+                If deletion is interrupted, try again here. Some bank links and
+                files may already have been removed.
+              </p>
+            </div>
             {deleteError && (
               <p
                 role="alert"
@@ -179,7 +196,12 @@ export function AccountDataCard() {
               </button>
               <button
                 type="submit"
-                disabled={deleting || !challenge.token || confirmText.trim() !== "DELETE" || !password}
+                disabled={
+                  deleting ||
+                  !challenge.token ||
+                  confirmText.trim() !== "DELETE" ||
+                  !password
+                }
                 className="rounded-full bg-red-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-red-500 disabled:opacity-50"
               >
                 {deleting ? "Deleting…" : "Permanently delete"}

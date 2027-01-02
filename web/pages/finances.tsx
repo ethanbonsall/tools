@@ -1,6 +1,5 @@
 import { useRouter } from "next/router";
 import Head from "next/head";
-import Link from "next/link";
 import { Wallet } from "lucide-react";
 import { allocate, monthlyBudget, plannedEvents } from "@/lib/budget";
 import { useBudget } from "@/lib/useBudget";
@@ -895,46 +894,7 @@ export default function FinancesPage() {
           ))}
         </nav>
       </header>
-      <PageGuide
-        userId={userId}
-        pageId="finances"
-        hideTrigger
-        title="Finances"
-        summary="Track balances, recurring bills, monthly budgets, and spending. Manual accounts work immediately—Plaid bank syncing and Apple Card CSV imports are completely optional."
-        steps={[
-          "Start in Accounts to add manual checking, savings, credit, or loan balances.",
-          "Optionally connect Plaid production keys in Settings for automatic bank sync.",
-          "Use Budget and Bills to project upcoming cash flow across the month.",
-        ]}
-        links={[
-          { label: "Home", href: "/app", note: "displays your daily spending chart" },
-          { label: "Goals", href: "/goals", note: "tracks savings goals alongside accounts" },
-          { label: "Settings", href: "/profile", note: "add optional Plaid credentials" },
-        ]}
-        setupNote={
-          <>
-            <strong>Optional bank sync:</strong> Manual accounts work with zero
-            keys. To sync banks automatically, add your own production credentials
-            from{" "}
-            <a
-              href="https://dashboard.plaid.com/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-mint underline-offset-2 hover:underline"
-            >
-              Plaid Dashboard
-            </a>{" "}
-            in{" "}
-            <Link
-              href="/profile"
-              className="text-mint underline-offset-2 hover:underline"
-            >
-              Settings
-            </Link>
-            .
-          </>
-        }
-      />
+      <PageGuide userId={userId} pageId="finances" />
 
       {(plaid.isError ||
         banks.some(
@@ -1121,8 +1081,7 @@ export default function FinancesPage() {
                   <div>
                     <h3 className="font-semibold">No accounts connected yet</h3>
                     <p className="mt-1 text-sm text-muted">
-                      Add a manual account to get started right away, connect a
-                      bank via Plaid, or import an optional Apple Card CSV.
+                      Add an account manually, connect a bank or import an Apple Card CSV.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1824,7 +1783,7 @@ export default function FinancesPage() {
         </Modal>
       )}
       <div className="mt-auto flex justify-end pt-4">
-        <GuideButton userId={userId} pageId="finances" label="Guide" />
+        <GuideButton userId={userId} pageId="finances" label="Show page overview" />
       </div>
     </main>
   );

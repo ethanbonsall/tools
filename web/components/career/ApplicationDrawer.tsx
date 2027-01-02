@@ -303,8 +303,8 @@ export function ApplicationDrawer({
 
           {aiMode === "off" ? (
             <p className="text-xs text-muted">
-              Want AI-assisted tailoring? Add your own Gemini API key in{" "}
-              <Link href="/profile" className="underline hover:text-ink">
+              To tailor your résumé with Gemini, add an API key in{" "}
+              <Link href="/profile#gemini" className="underline hover:text-ink">
                 Settings
               </Link>
               .

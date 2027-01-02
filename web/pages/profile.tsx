@@ -41,8 +41,8 @@ export default function ProfilePage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [changingPassword, setChangingPassword] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
-  const passwordChallenge = useTurnstile("change_password");
-  const challenge = useTurnstile("recover");
+  const [emailReset, setEmailReset] = useState(false);
+  const challenge = useTurnstile(emailReset ? "recover" : "change_password");
   const [suggestionText, setSuggestionText] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const isAdmin = userId === ADMIN_USER_ID;
@@ -77,13 +77,17 @@ export default function ProfilePage() {
 
   const deleteSuggestion = useMutation({
     mutationFn: async (id: number) => {
-      const { error } = await supabase.from("suggestions").delete().eq("id", id);
+      const { error } = await supabase
+        .from("suggestions")
+        .delete()
+        .eq("id", id);
       if (error) throw error;
     },
     onError: () => toast.error("Couldn’t remove suggestion."),
     onSuccess: (_, id) => {
-      client.setQueryData<SuggestionRow[]>(["admin-suggestions", userId], (rows) =>
-        rows?.filter((r) => r.id !== id),
+      client.setQueryData<SuggestionRow[]>(
+        ["admin-suggestions", userId],
+        (rows) => rows?.filter((r) => r.id !== id),
       );
     },
   });
@@ -123,17 +127,18 @@ export default function ProfilePage() {
       toast.error("New passwords do not match.");
       return;
     }
-    if (!passwordChallenge.token || changingPassword) return;
+    if (emailReset || !challenge.token || changingPassword) return;
     setChangingPassword(true);
     try {
       const res = await request({
         action: "change_password",
-        "cf-turnstile-response": passwordChallenge.token,
+        "cf-turnstile-response": challenge.token,
         currentPassword,
         newPassword,
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status === 403) return challenge.notifyFailure();
         toast.error(body.error || "Could not update password.");
         return;
       }
@@ -144,17 +149,22 @@ export default function ProfilePage() {
     } catch {
       toast.error("Could not update password. Please try again.");
     } finally {
-      passwordChallenge.reset();
+      challenge.reset();
       setChangingPassword(false);
     }
   }
 
   async function sendPasswordReset() {
-    if (!challenge.token || sendingReset) return;
+    if (!emailReset || !challenge.token || sendingReset) return;
     setSendingReset(true);
     try {
-      const res = await request({ action: "recover", "cf-turnstile-response": challenge.token, email: user?.email });
+      const res = await request({
+        action: "recover",
+        "cf-turnstile-response": challenge.token,
+        email: user?.email,
+      });
       if (!res.ok) {
+        if (res.status === 403) return challenge.notifyFailure();
         toast.error(
           res.status === 429
             ? "Too many reset emails sent. Wait a moment and try again."
@@ -163,6 +173,7 @@ export default function ProfilePage() {
         return;
       }
       toast.success("Password reset email sent");
+      setEmailReset(false);
     } catch {
       toast.error("Could not send password reset email.");
     } finally {
@@ -200,24 +211,14 @@ export default function ProfilePage() {
           <h1 className="font-display text-2xl font-bold tracking-tight">
             Settings
           </h1>
+          <a
+            href="#integrations"
+            className="ml-auto text-sm text-mint hover:underline"
+          >
+            Integrations
+          </a>
         </div>
-        <PageGuide
-          userId={userId}
-          pageId="profile"
-          hideTrigger
-          title="Settings & API keys"
-          summary="Customize your theme, choose which sections appear in your workspace, and optionally add your own encrypted API keys to unlock AI and bank syncing."
-          steps={[
-            "Use Appearance and Sections & dock to tailor Homebase to what you actually use.",
-            "Add your own Gemini API key (Google AI Studio) for Career AI tailoring & résumé import.",
-            "Add your own Plaid production credentials if you want automatic bank sync in Finances.",
-          ]}
-          links={[
-            { label: "Career", href: "/career", note: "uses your Gemini key & Chrome extension" },
-            { label: "Finances", href: "/finances", note: "uses your optional Plaid keys" },
-            { label: "Home", href: "/app", note: "reflects your chosen sections" },
-          ]}
-        />
+        <PageGuide userId={userId} pageId="profile" />
 
         <section className="panel p-5">
           <h2 className="mb-4 font-semibold">Appearance</h2>
@@ -243,77 +244,119 @@ export default function ProfilePage() {
           <button
             type="submit"
             disabled={profileSave.isPending || !ready}
-            className="w-full rounded-full bg-mint py-2.5 text-sm font-semibold text-paper disabled:opacity-60"
+            className="w-full rounded-lg bg-mint py-2.5 text-sm font-semibold text-paper disabled:opacity-60"
           >
             {profileSave.isPending ? "Saving…" : "Save username"}
           </button>
         </form>
 
-        <form onSubmit={savePassword} className="panel mt-5 space-y-4 p-5">
+        <form
+          id="password"
+          onSubmit={
+            emailReset
+              ? (e) => {
+                  e.preventDefault();
+                  void sendPasswordReset();
+                }
+              : savePassword
+          }
+          className="panel mt-5 space-y-4 p-5"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold">Password</h2>
             {user?.email && (
               <button
                 type="button"
-                disabled={sendingReset || !challenge.token}
-                onClick={sendPasswordReset}
+                disabled={sendingReset || changingPassword}
+                onClick={() => {
+                  challenge.reset();
+                  setEmailReset(!emailReset);
+                }}
                 className="text-xs text-muted hover:text-ink hover:underline disabled:opacity-50"
               >
-                {sendingReset ? "Sending reset email…" : "Reset via email"}
+                {emailReset ? "Back to password change" : "Reset via email"}
               </button>
             )}
           </div>
-          {user?.email && challenge.widget}
-          <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
-              Current password
-            </label>
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
-            />
+          {!emailReset && (
+            <>
+              <div>
+                <label
+                  htmlFor="profile-current"
+                  className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted"
+                >
+                  Current password
+                </label>
+                <input
+                  id="profile-current"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="profile-new"
+                    className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted"
+                  >
+                    New password
+                  </label>
+                  <input
+                    id="profile-new"
+                    type="password"
+                    required
+                    minLength={10}
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="profile-confirm"
+                    className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted"
+                  >
+                    Confirm new password
+                  </label>
+                  <input
+                    id="profile-confirm"
+                    type="password"
+                    required
+                    minLength={10}
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+          <div className="hb-check-slot">
+            {challenge.widget}
+            <p className="break-words text-sm text-muted">
+              {emailReset
+                ? `Send a password reset link to ${user?.email}.`
+                : "Use at least 10 characters for your new password."}
+            </p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
-                New password
-              </label>
-              <input
-                type="password"
-                required
-                minLength={10}
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
-                Confirm new password
-              </label>
-              <input
-                type="password"
-                required
-                minLength={10}
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-ink outline-none focus:border-mint"
-              />
-            </div>
-          </div>
-          {passwordChallenge.widget}
           <button
             type="submit"
-            disabled={changingPassword || !passwordChallenge.token}
-            className="w-full rounded-full bg-mint py-2.5 text-sm font-semibold text-paper disabled:opacity-60"
+            disabled={changingPassword || sendingReset || !challenge.token}
+            className="w-full rounded-lg bg-mint py-2.5 text-sm font-semibold text-paper disabled:opacity-60"
           >
-            {changingPassword ? "Updating…" : "Change password"}
+            {emailReset
+              ? sendingReset
+                ? "Sending…"
+                : "Send reset link"
+              : changingPassword
+                ? "Updating…"
+                : "Change password"}
           </button>
         </form>
         <details className="panel mt-5 space-y-5 p-5">
@@ -512,7 +555,7 @@ export default function ProfilePage() {
             <button
               type="submit"
               disabled={submitSuggestion.isPending || !suggestionText.trim()}
-              className="w-full rounded-full bg-mint py-2.5 text-sm font-semibold text-paper disabled:opacity-60"
+              className="w-full rounded-lg bg-mint py-2.5 text-sm font-semibold text-paper disabled:opacity-60"
             >
               {submitSuggestion.isPending ? "Sending…" : "Submit suggestion"}
             </button>
@@ -530,7 +573,11 @@ export default function ProfilePage() {
           Sign out
         </button>
         <div className="mt-auto flex justify-end pt-4">
-          <GuideButton userId={userId} pageId="profile" label="Guide" />
+          <GuideButton
+            userId={userId}
+            pageId="profile"
+            label="Show page overview"
+          />
         </div>
       </main>
     </div>

@@ -1508,3 +1508,37 @@ body {
   gap: 8px;
   margin-bottom: var(--gap);
 }
+
+/* The panel's sibling spacing must not position a top-layer dialog. */
+.hb-modal:not(.hb-sheet, .hb-drawer) {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Turnstile flexible mode uses 65px. Keep both states in the same grid cell. */
+.hb-check-slot, .hb-verification {
+  display: grid;
+  align-items: center;
+  min-height: 65px;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+}
+.hb-check-slot > *, .hb-verification > * { grid-area: 1 / 1; }
+.hb-verification-host { line-height: 0; }
+.hb-verification-host iframe { display: block; }
+.hb-verification[data-visible="false"] { pointer-events: none; }
+.hb-verification[data-visible="true"] + * { visibility: hidden; }
+.task-layout .hb-intro { padding: 8px 16px; margin: 0; border-bottom: 1px solid var(--border); }
+.hb-instructions { overflow-wrap: anywhere; }
+.hb-auth input, .hb-auth button[type="submit"] { border-radius: 8px; }
+.hb-auth { background: hsl(var(--paper)); }
+@media (prefers-reduced-motion: no-preference) {
+  .hb-intro, .hb-auth-step { animation: hb-auth-step 180ms ease-out; }
+  @keyframes hb-auth-step {
+    from { opacity: 0; transform: translateY(4px); }
+  }
+}

@@ -388,13 +388,10 @@ function Review({
       )}
       {setup && (
         <small className={s.note}>
-          Install or update Homebase Review 1.10.6. In desktop Chrome,{" "}
-          <a download href="/jobs/homebase-review.zip">
-            download the extension
-          </a>{" "}
-          and unzip it. Open chrome://extensions, enable Developer mode, choose
-          Load unpacked and select the extracted folder. Reload Homebase in
-          Chrome. Employers may save uploaded files before submission.
+          <a href="/profile#extension" target="_blank" rel="noopener noreferrer">
+            Install or update the Chrome extension
+          </a>
+          . Employers may save uploaded files before submission.
         </small>
       )}
     </>

@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useOptionalAuth } from "./auth";
 import {
   House,
@@ -52,7 +52,7 @@ export function useWorkspace() {
   const key = ["appearance", userId, "workspace"];
   const { data = defaults } = useQuery<Preferences>({
     queryKey: key,
-    enabled: false,
+    queryFn: skipToken,
   });
   function update(patch: Partial<Preferences>) {
     client.setQueryData<Preferences>(key, (prev) => {

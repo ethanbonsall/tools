@@ -49,7 +49,6 @@ import { Briefing, type Highlight } from "@/components/homebase/Briefing";
 import {
   GuideButton,
   PageGuide,
-  SetupBanner,
 } from "@/components/homebase/PageGuide";
 import { Skeleton } from "@/components/tools/Skeleton";
 
@@ -400,25 +399,7 @@ export default function Dashboard() {
           )}
         </div>
       </header>
-      <SetupBanner userId={userId} hideTrigger />
-      <PageGuide
-        userId={userId}
-        pageId="home"
-        hideTrigger
-        title="Home dashboard"
-        summary="Your daily overview pulls live signals from every section you enable. Dismiss anything you don’t need—none of these widgets change your saved data."
-        steps={[
-          "Check the daily briefing and focus suggestions for what needs attention today.",
-          "Click Customize to show, hide, or reorder sections in your workspace.",
-          "Use Quick add (or Search) to jump anywhere or capture a task or idea fast.",
-        ]}
-        links={[
-          { label: "ToDo", href: "/todo", note: "powers today’s tasks" },
-          { label: "Calendar", href: "/calendar", note: "powers Up next & focus blocks" },
-          { label: "Goals", href: "/goals", note: "matches progress automatically" },
-          { label: "Settings", href: "/profile", note: "API keys & sections" },
-        ]}
-      />
+      <PageGuide userId={userId} pageId="home" />
       <Briefing highlights={highlights} pending={pending} />
       {on("calendar") &&
         calendar.query.isSuccess &&
@@ -614,13 +595,8 @@ export default function Dashboard() {
         </button>
       )}
       <div className="mt-auto flex items-center justify-end gap-2 pt-4">
-        <GuideButton
-          userId={userId}
-          pageId="setup-overview"
-          label="Setup info"
-          icon="info"
-        />
-        <GuideButton userId={userId} pageId="home" label="Guide" />
+        <Link href="/profile#integrations" className="text-sm text-muted hover:text-ink">Integrations</Link>
+        <GuideButton userId={userId} pageId="home" label="Show page overview" />
       </div>
     </main>
   );

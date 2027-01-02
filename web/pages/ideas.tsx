@@ -485,22 +485,7 @@ export default function IdeasPage() {
           New idea
         </button>
       </header>
-      <PageGuide
-        userId={userId}
-        pageId="ideas"
-        hideTrigger
-        title="Ideas scratchpad"
-        summary="Capture rough thoughts, break them into step checklists, and drag cards to prioritize what you want to build or explore next."
-        steps={[
-          "Filter by status to focus on active ideas versus completed ones.",
-          "Open any card to edit details, status, and actionable steps.",
-          "Drag the grip handle to reorder your idea backlog.",
-        ]}
-        links={[
-          { label: "Home", href: "/app", note: "Quick add & open ideas widget" },
-          { label: "Goals", href: "/goals", note: "turn favorite ideas into tracked goals" },
-        ]}
-      />
+      <PageGuide userId={userId} pageId="ideas" />
       <div className={s.filters} role="group" aria-label="Filter ideas">
         {(["All", ...statuses] as const).map((label) => (
           <button
@@ -603,7 +588,7 @@ export default function IdeasPage() {
         )}
       </AnimatePresence>
       <div className="mt-auto flex justify-end pt-4">
-        <GuideButton userId={userId} pageId="ideas" label="Guide" />
+        <GuideButton userId={userId} pageId="ideas" label="Show page overview" />
       </div>
     </main>
   );
