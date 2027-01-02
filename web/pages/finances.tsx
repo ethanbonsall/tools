@@ -928,27 +928,23 @@ export default function FinancesPage() {
           close={() => setEdit(null)}
         />
       )}
-      {(tab === "overview" || tab === "budget") && store.query.isSuccess && (
-        <BudgetSummary
-          plan={plan}
-          b={budget}
-          today={today}
-          complete={complete}
-          overview={tab === "overview"}
-          open={() =>
-            tab === "overview" ? setTab("budget") : setEdit({ kind: "plan" })
-          }
-        />
-      )}
       <AnimatePresence mode="wait" initial={false}>
         {tab === "budget" && store.query.isSuccess && (
           <motion.div
             key="budget"
             initial={{ opacity: 0, y: 5 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: "easeOut" }}
           >
+            <BudgetSummary
+              plan={plan}
+              b={budget}
+              today={today}
+              complete={complete}
+              overview={false}
+              open={() => setEdit({ kind: "plan" })}
+            />
             <BudgetPanel
               plan={plan}
               edit={setEdit}
@@ -972,8 +968,18 @@ export default function FinancesPage() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.16, ease: "easeOut" }}
-            className="space-y-6"
           >
+            {store.query.isSuccess && (
+              <BudgetSummary
+                plan={plan}
+                b={budget}
+                today={today}
+                complete={complete}
+                overview
+                open={() => setTab("budget")}
+              />
+            )}
+            <div className="space-y-6">
             {/* KPI strip */}
             <section className={s.kpiGrid}>
               <div className={`panel ${s.kpiCard}`}>
@@ -1152,6 +1158,7 @@ export default function FinancesPage() {
                 </div>
               )}
             </section>
+            </div>
           </motion.div>
         )}
 
