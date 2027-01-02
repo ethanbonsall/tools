@@ -1,3 +1,7 @@
 [functions.swelist-inbox]
 verify_jwt = false
 entrypoint = "./functions/swelist-inbox/index.js"
+
+[functions.delete-account]
+verify_jwt = false
+entrypoint = "./functions/delete-account/index.ts"

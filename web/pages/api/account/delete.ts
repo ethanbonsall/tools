@@ -38,7 +38,7 @@ export default async function handler(
   if (confirm !== "DELETE") {
     return res
       .status(400)
-      .json({ error: 'Type DELETE to confirm account deletion.' });
+      .json({ error: "Type DELETE to confirm account deletion." });
   }
   if (typeof password !== "string" || !password || password.length > 1024) {
     return res
@@ -56,7 +56,7 @@ export default async function handler(
   }
 
   try {
-    // 1. Re-authenticate with password before performing destructive deletion.
+    // 1. Re-authenticate password before disconnecting Plaid items.
     const authResp = await fetch(base + "/auth/v1/token?grant_type=password", {
       method: "POST",
       headers: { apikey, "Content-Type": "application/json" },
@@ -70,7 +70,7 @@ export default async function handler(
         .json({ error: "Password is incorrect." });
     }
 
-    // 2. Best-effort disconnect of any linked Plaid items.
+    // 2. Best-effort disconnect of any linked Plaid items (encryption keys live here, not in Edge Functions).
     try {
       const userCreds = await getUserCredential<PlaidUserCreds>(
         user.id,
@@ -86,48 +86,33 @@ export default async function handler(
         );
       }
     } catch {
-      // Continue account deletion even if an external Plaid item fails to revoke.
+      // Continue deletion even if an external Plaid item fails to revoke.
     }
 
-    // 3. Best-effort delete private Storage transcript object.
-    await fetch(
-      new URL(
-        `/storage/v1/object/career-documents/${user.id}/transcript.pdf`,
-        base,
-      ),
-      {
-        method: "DELETE",
-        headers: { apikey, Authorization: "Bearer " + jwt },
-        cache: "no-store",
-        redirect: "error",
-        signal: AbortSignal.timeout(10000),
-      },
-    ).catch(() => {});
-
-    // 4. Delete auth.users row (cascades across all public.* and career_private.* tables).
-    const rpcResp = await fetch(base + "/rest/v1/rpc/delete_my_account", {
+    // 3. Call the delete-account Edge Function (verifies JWT + password again,
+    // deletes auth.users via service_role cascading all DB rows, and cleans up Storage).
+    const fnResp = await fetch(base + "/functions/v1/delete-account", {
       method: "POST",
       headers: {
         apikey,
         Authorization: "Bearer " + jwt,
         "Content-Type": "application/json",
       },
-      body: "{}",
+      body: JSON.stringify({ password, confirm: "DELETE" }),
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(20000),
     });
-    if (!rpcResp.ok) {
-      const text = await rpcResp.text().catch(() => "");
-      if (/PGRST202|42883|does not exist/i.test(text)) {
-        return res.status(503).json({
-          error:
-            "Account deletion has not been enabled on the database yet. Apply the latest migration.",
-        });
-      }
+    if (!fnResp.ok) {
+      const errBody = (await fnResp.json().catch(() => ({}))) as {
+        error?: string;
+      };
       return res
-        .status(502)
-        .json({ error: "Could not delete account. Please try again." });
+        .status(fnResp.status >= 400 && fnResp.status < 600 ? fnResp.status : 502)
+        .json({
+          error:
+            errBody.error || "Could not delete account. Please try again.",
+        });
     }
 
     clearCookies(res);
