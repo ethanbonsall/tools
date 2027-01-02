@@ -63,24 +63,88 @@ body {
   min-height: 100dvh;
 }
 .hb-shell[data-style="glass"] {
-  --tile: hsl(var(--surface) / 0.72);
+  --tile: hsl(var(--surface) / 0.68);
   --radius-card: 12px;
   --pill: var(--radius-control);
   --pad: 20px;
   --gap: 16px;
-  --elevation: none;
+  --glass-spec: inset 0 1px 0 hsl(0 0% 100% / 0.14);
+  --glass-sheen: linear-gradient(
+    160deg,
+    hsl(var(--ink) / 0.14) 0%,
+    hsl(var(--mint) / 0.24) 100%
+  );
+  --elevation: var(--glass-spec);
   background:
     radial-gradient(
-      ellipse at 85% 5%,
-      hsl(var(--mint) / 0.14),
+      ellipse at 85% 4%,
+      hsl(var(--mint) / 0.18),
       transparent 52%
     ),
-    radial-gradient(ellipse at 10% 88%, hsl(var(--mint) / 0.07), transparent 58%);
+    radial-gradient(
+      ellipse at 10% 88%,
+      hsl(var(--mint) / 0.1),
+      transparent 58%
+    );
   background-attachment: fixed;
+}
+:root[data-mode="light"] .hb-shell[data-style="glass"] {
+  --tile: hsl(var(--surface) / 0.76);
+  --glass-spec: inset 0 1px 0 hsl(0 0% 100% / 0.8), 0 1px 3px hsl(220 24% 12% / 0.04);
+  --glass-sheen: linear-gradient(
+    160deg,
+    hsl(0 0% 100% / 0.85) 0%,
+    hsl(var(--mint) / 0.18) 100%
+  );
 }
 .hb-shell[data-style="glass"]
   :is(.hb-widget, .panel, .hb-side, .hb-dialog, .hb-dock) {
-  backdrop-filter: blur(18px);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+}
+.hb-shell[data-style="glass"] :is(.hb-widget, .panel) {
+  box-shadow: var(--glass-spec);
+}
+.hb-shell[data-style="glass"] .hb-active {
+  border-radius: 999px;
+  background: var(--glass-sheen);
+  border: 1px solid hsl(var(--ink) / 0.14);
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.22);
+}
+.hb-shell[data-style="glass"] .hb-navlink {
+  border-radius: 999px;
+}
+.hb-shell[data-style="glass"] .hb-dock {
+  border-radius: 999px;
+  background: linear-gradient(
+    135deg,
+    hsl(var(--surface) / 0.82) 0%,
+    hsl(var(--surface) / 0.68) 100%
+  );
+  box-shadow: var(--shadow-overlay), inset 0 1px 0 hsl(0 0% 100% / 0.18);
+}
+.hb-shell[data-style="glass"] .hb-brief {
+  background: linear-gradient(
+    135deg,
+    hsl(var(--surface) / 0.78) 0%,
+    hsl(var(--mint) / 0.1) 100%
+  );
+  box-shadow: var(--glass-spec);
+}
+.hb-shell[data-style="glass"] .hb-choice > * {
+  border-radius: 999px;
+}
+.hb-shell[data-style="glass"] .hb-choice [aria-pressed="true"] {
+  background: var(--glass-sheen);
+  border-color: hsl(var(--mint) / 0.34);
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.2);
+}
+.hb-shell[data-style="glass"] .game-tile {
+  box-shadow: var(--glass-spec);
+}
+.hb-shell[data-style="glass"] .hb-search {
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.1);
 }
 .hb-shell .dashboard-shell {
   background: transparent;
@@ -1145,6 +1209,17 @@ a.hb-ghost:hover {
   }
   .hb-reveal-delay-2 {
     animation-delay: 120ms;
+  }
+  @keyframes hb-handoff-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  .hb-handoff {
+    animation: hb-handoff-in 180ms ease-out both;
   }
 }
 .hb-dialog {

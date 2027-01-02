@@ -853,7 +853,7 @@ export default function FinancesPage() {
   }
 
   return (
-    <main className={"hb-page " + s.page}>
+    <main className={"hb-page hb-handoff " + s.page}>
       <Head>
         <title>Finances · Homebase</title>
       </Head>

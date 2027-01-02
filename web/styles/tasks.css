@@ -676,6 +676,36 @@
 [data-backlog="true"] .task-switch::before {
   transform: translateX(100%);
 }
+[data-style="glass"] .task-switch {
+  border-radius: 999px;
+  border: 1px solid hsl(var(--ink) / 0.12);
+  background: linear-gradient(
+    135deg,
+    hsl(var(--ink) / 0.08) 0%,
+    hsl(var(--ink) / 0.03) 100%
+  );
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.14);
+}
+[data-style="glass"] .task-switch::before {
+  border-radius: 999px;
+  background: linear-gradient(
+    160deg,
+    hsl(var(--ink) / 0.16) 0%,
+    hsl(var(--mint) / 0.22) 100%
+  );
+  border-color: hsl(var(--ink) / 0.18);
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.22);
+}
+[data-mode="light"][data-style="glass"] .task-switch::before {
+  background: linear-gradient(
+    160deg,
+    hsl(0 0% 100% / 0.92) 0%,
+    hsl(var(--mint) / 0.14) 100%
+  );
+  border-color: hsl(var(--mint) / 0.2);
+}
 .task-switch label {
   position: relative;
   display: grid;

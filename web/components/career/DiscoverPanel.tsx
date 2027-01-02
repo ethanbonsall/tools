@@ -562,7 +562,23 @@ export function DiscoverPanel({
             (config.isPending ||
               (config.data && dates.isPending) ||
               (selected && daily.isPending))) ? (
-          <Skeleton className="h-64" />
+          <div className="space-y-3" aria-busy="true" aria-label="Loading jobs">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="panel space-y-3 p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-2">
+                    <Skeleton className="h-5 w-52 max-w-full" />
+                    <Skeleton className="h-3.5 w-36" />
+                  </div>
+                  <Skeleton className="h-6 w-14" />
+                </div>
+                <div className="flex gap-2">
+                  <Skeleton className="h-5 w-20" />
+                  <Skeleton className="h-5 w-24" />
+                </div>
+              </div>
+            ))}
+          </div>
         ) : !searched && config.data ? (
           <div className="panel hb-empty">
             <h2>

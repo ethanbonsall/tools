@@ -5,6 +5,13 @@ import {
   FinancesSkeleton,
   ProfileSkeleton,
   DashboardSkeleton,
+  CalendarSkeleton,
+  HealthSkeleton,
+  CareerSkeleton,
+  IdeasSkeleton,
+  GoalsSkeleton,
+  GamesSkeleton,
+  CalibrateSkeleton,
 } from "./Skeleton";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -440,6 +447,20 @@ export default function AppNav({ children }: { children: ReactNode }) {
                 <ProfileSkeleton />
               ) : target === "app" ? (
                 <DashboardSkeleton />
+              ) : target === "calendar" ? (
+                <CalendarSkeleton />
+              ) : target === "health" ? (
+                <HealthSkeleton />
+              ) : target === "career" ? (
+                <CareerSkeleton />
+              ) : target === "ideas" ? (
+                <IdeasSkeleton />
+              ) : target === "goals" ? (
+                <GoalsSkeleton />
+              ) : target === "games" ? (
+                <GamesSkeleton />
+              ) : target === "calibrate" ? (
+                <CalibrateSkeleton />
               ) : (
                 <SectionSkeleton label={section(active).label} />
               )
@@ -454,7 +475,9 @@ export default function AppNav({ children }: { children: ReactNode }) {
                 </button>
               </main>
             ) : (
-              children
+              <div key={route} className="hb-handoff">
+                {children}
+              </div>
             )}
           </div>
           {panel === "search" && <Palette open={open} />}

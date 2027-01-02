@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { useState, useEffect, type ReactNode, type FormEvent } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { DeleteConfirm } from "@/components/homebase/DeleteConfirm";
@@ -310,30 +311,60 @@ function Integration({
   id,
   title,
   description,
+  open,
+  onToggle,
   children,
 }: {
   id: string;
   title: string;
   description: string;
+  open: boolean;
+  onToggle: () => void;
   children: ReactNode;
 }) {
+  const reduced = useReducedMotion();
   return (
-    <details id={id} className="group scroll-mt-6 border-t border-line">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 [&::-webkit-details-marker]:hidden">
+    <div id={id} className="scroll-mt-6 border-t border-line">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={`${id}-panel`}
+        onClick={onToggle}
+        className="flex w-full cursor-pointer items-center justify-between gap-4 py-4 text-left transition-colors hover:text-ink"
+      >
         <span>
           <span className="block text-sm font-medium">{title}</span>
           <span className="mt-1 block text-sm text-muted">{description}</span>
         </span>
-        <ChevronDown
+        <motion.span
           aria-hidden
-          size={16}
-          className="shrink-0 text-muted motion-safe:transition-transform group-open:rotate-180"
-        />
-      </summary>
-      <div className="hb-instructions space-y-4 pb-5 text-sm leading-relaxed">
-        {children}
-      </div>
-    </details>
+          animate={{ rotate: open ? 180 : 0 }}
+          transition={{ duration: reduced ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className="grid shrink-0 place-items-center text-muted"
+        >
+          <ChevronDown size={16} />
+        </motion.span>
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            key={`${id}-panel`}
+            id={`${id}-panel`}
+            role="region"
+            aria-label={title}
+            initial={reduced ? false : { height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={reduced ? undefined : { height: 0, opacity: 0 }}
+            transition={{ duration: reduced ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="hb-instructions space-y-4 pb-5 text-sm leading-relaxed">
+              {children}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -396,6 +427,10 @@ function ExtensionGuide() {
 
 export function IntegrationsSettings({ owner }: { owner: string }) {
   const { status, query } = useIntegrations(owner);
+  const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
+  const toggle = (id: string) =>
+    setOpenIds((prev) => ({ ...prev, [id]: !prev[id] }));
+
   useEffect(() => {
     function reveal() {
       const id = window.location.hash.slice(1);
@@ -403,13 +438,16 @@ export function IntegrationsSettings({ owner }: { owner: string }) {
         !["integrations", "extension", "gemini", "plaid", "gmail"].includes(id)
       )
         return;
-      const section = document.getElementById(id);
-      if (section instanceof HTMLDetailsElement) section.open = true;
-      section?.scrollIntoView({
-        block: "start",
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "instant"
-          : "smooth",
+      if (id !== "integrations") {
+        setOpenIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+      }
+      requestAnimationFrame(() => {
+        document.getElementById(id)?.scrollIntoView({
+          block: "start",
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "instant"
+            : "smooth",
+        });
       });
     }
     reveal();
@@ -424,6 +462,8 @@ export function IntegrationsSettings({ owner }: { owner: string }) {
         id="extension"
         title="Chrome extension"
         description="Fill out job applications with information from your Experience Bank."
+        open={!!openIds.extension}
+        onToggle={() => toggle("extension")}
       >
         <ExtensionGuide />
       </Integration>
@@ -443,6 +483,8 @@ export function IntegrationsSettings({ owner }: { owner: string }) {
         id="gemini"
         title="Google Gemini"
         description="Tailor résumés and draft cover letters and application answers."
+        open={!!openIds.gemini}
+        onToggle={() => toggle("gemini")}
       >
         <ol className="list-decimal space-y-2 pl-5">
           <li>
@@ -489,6 +531,8 @@ export function IntegrationsSettings({ owner }: { owner: string }) {
         id="plaid"
         title="Plaid"
         description="Sync balances and transactions from linked accounts."
+        open={!!openIds.plaid}
+        onToggle={() => toggle("plaid")}
       >
         <ol className="list-decimal space-y-2 pl-5">
           <li>
@@ -532,6 +576,8 @@ export function IntegrationsSettings({ owner }: { owner: string }) {
         id="gmail"
         title="Gmail"
         description="Track application updates and prepare follow-up drafts."
+        open={!!openIds.gmail}
+        onToggle={() => toggle("gmail")}
       >
         <p>
           Open Career to create a private Google Apps Script project, copy the

@@ -250,7 +250,24 @@ export function GmailPanel({
       toast.error("Copy failed. Select the file contents below or retry.");
     }
   }
-  if (query.isPending) return <Skeleton className="h-64" />;
+  if (query.isPending)
+    return (
+      <section className={"panel " + s.bankSection} aria-busy="true" aria-label="Loading Gmail">
+        <div className={s.sectionTitleRow}>
+          <Skeleton className="h-5 w-28" />
+          <Skeleton className="h-9 w-24" />
+        </div>
+        <Skeleton className="h-4 w-56 max-w-full" />
+        <div className="space-y-3 pt-2">
+          {[0, 1].map((i) => (
+            <div key={i} className="space-y-2 border-t border-line pt-3">
+              <Skeleton className="h-4 w-64 max-w-full" />
+              <Skeleton className="h-3.5 w-40" />
+            </div>
+          ))}
+        </div>
+      </section>
+    );
   if (!query.data)
     return (
       <button className="hb-secondary" onClick={() => void query.refetch()}>

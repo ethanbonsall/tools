@@ -1132,7 +1132,21 @@ export default function CalendarPage() {
         }} />
       )}
       {loading || query.isPending ? (
-        <Skeleton className="h-96" />
+        <div className="panel overflow-hidden">
+          <div className="grid grid-cols-7 gap-px border-b border-line p-3">
+            {Array.from({ length: 7 }, (_, i) => (
+              <Skeleton key={i} className="mx-auto h-5 w-12" />
+            ))}
+          </div>
+          <div className="grid h-[420px] grid-cols-7 gap-3 p-4">
+            {Array.from({ length: 7 }, (_, i) => (
+              <div key={i} className="space-y-3">
+                <Skeleton className="h-14 w-full" />
+                {i % 2 === 0 && <Skeleton className="h-20 w-full" />}
+              </div>
+            ))}
+          </div>
+        </div>
       ) : query.isLoadingError ? (
         <button className="hb-secondary" onClick={() => query.refetch()}>
           Retry loading calendar

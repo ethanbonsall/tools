@@ -23,7 +23,7 @@ import {
   History,
 } from "lucide-react";
 import { Modal } from "@/components/homebase/Modal";
-import { Skeleton } from "@/components/tools/Skeleton";
+import { CalibrateSkeleton } from "@/components/tools/Skeleton";
 import s from "@/styles/calibrate.module.css";
 
 const KEY = "homebase.calibrate.v7";
@@ -1562,7 +1562,7 @@ function Summary({ run, back }: { run: Run; back?: () => void }) {
 const subscribeHydration = () => () => {};
 export default function CalibratePage() {
   const ready = useSyncExternalStore(subscribeHydration, () => true, () => false);
-  return ready ? <CalibrateGame /> : <main className={"hb-page " + s.page}><Skeleton className="h-48" /></main>;
+  return ready ? <CalibrateGame /> : <CalibrateSkeleton />;
 }
 
 function CalibrateGame() {

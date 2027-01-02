@@ -23,7 +23,7 @@ import {
 import { PipelineView } from "@/components/career/PipelineView";
 import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
 import { ResumeImportModal } from "@/components/career/ResumeImportModal";
-import { Skeleton } from "@/components/tools/Skeleton";
+import { CareerSkeleton } from "@/components/tools/Skeleton";
 import type {
   CareerApplication,
   CareerStatus,
@@ -277,8 +277,10 @@ export default function CareerPage() {
     }
   }
 
+  if (loading) return <CareerSkeleton />;
+
   return (
-    <main className={"hb-page " + s.page}>
+    <main className={"hb-page hb-handoff " + s.page}>
       <Head>
         <title>Career · Homebase</title>
       </Head>
@@ -353,9 +355,7 @@ export default function CareerPage() {
         </div>
       )}
 
-      {loading ? (
-        <Skeleton className="h-64" />
-      ) : isError ? (
+      {isError ? (
         <button className="hb-secondary" onClick={refetch}>
           Retry loading career
         </button>

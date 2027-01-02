@@ -59,7 +59,14 @@ export function EntryPage({
         </button>
       </header>
       {loading || query.isPending ? (
-        <Skeleton className="h-48" />
+        <div className="space-y-3" aria-busy="true" aria-label={`Loading ${label}`}>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="panel space-y-2 p-5">
+              <Skeleton className="h-5 w-48 max-w-full" />
+              <Skeleton className="h-3.5 w-3/4" />
+            </div>
+          ))}
+        </div>
       ) : query.isLoadingError ? (
         <button className="hb-secondary" onClick={() => query.refetch()}>
           Retry loading {label}

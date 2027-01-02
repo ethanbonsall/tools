@@ -286,7 +286,17 @@ export function FoodFields({
   }, [finalEntries, legacyOffset]);
 
   if (loading && meal?.description?.includes(" × "))
-    return <Skeleton className="h-56" />;
+    return (
+      <div className="space-y-4" aria-busy="true" aria-label="Loading meal">
+        <Skeleton className="h-10 w-full" />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-10 w-full" />
+          ))}
+        </div>
+        <Skeleton className="h-9 w-28" />
+      </div>
+    );
 
   // Single-item serving macro helpers
   const singleServingMacros =

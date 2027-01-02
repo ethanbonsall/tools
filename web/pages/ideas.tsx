@@ -547,9 +547,14 @@ export default function IdeasPage() {
         ))}
       </div>
       {loading || query.isPending ? (
-        <div className={s.grid}>
+        <div className={s.grid} aria-busy="true" aria-label="Loading ideas">
           {[1, 2, 3].map((n) => (
-            <Skeleton key={n} className="h-48" />
+            <div key={n} className="panel flex min-h-[185px] flex-col gap-3 p-5">
+              <Skeleton className="h-5 w-3/4" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="mt-auto h-4 w-20" />
+            </div>
           ))}
         </div>
       ) : query.isLoadingError ? (

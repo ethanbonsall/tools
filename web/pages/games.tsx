@@ -1,6 +1,6 @@
 import Head from "next/head";
 import { ArrowUpRight, Check } from "lucide-react";
-import { Skeleton } from "@/components/tools/Skeleton";
+import { GamesSkeleton } from "@/components/tools/Skeleton";
 import { GuideButton, PageGuide } from "@/components/homebase/PageGuide";
 import { useRequireAuth } from "@/lib/auth";
 import { useEntries } from "@/lib/entries";
@@ -55,8 +55,18 @@ export default function GamesPage() {
   const today = useToday();
   const { items, query } = useEntries("games");
   const checked = playedGames(items);
+  if (loading || query.isPending) {
+    return (
+      <>
+        <Head>
+          <title>Daily Games · Homebase</title>
+        </Head>
+        <GamesSkeleton />
+      </>
+    );
+  }
   return (
-    <main className="hb-page game-room">
+    <main className="hb-page hb-handoff game-room">
       <Head>
         <title>Daily Games · Homebase</title>
       </Head>
@@ -94,18 +104,14 @@ export default function GamesPage() {
         </button>
       ) : (
         <div className="game-grid">
-          {games.map((game) =>
-            loading || query.isPending ? (
-              <Skeleton key={game.title} className="h-36" />
-            ) : (
-              <GameTile
-                key={game.title}
-                day={today}
-                game={game}
-                played={checked.has(game.title)}
-              />
-            ),
-          )}
+          {games.map((game) => (
+            <GameTile
+              key={game.title}
+              day={today}
+              game={game}
+              played={checked.has(game.title)}
+            />
+          ))}
         </div>
       )}
       <div className="mt-auto flex justify-end pt-4">

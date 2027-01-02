@@ -205,7 +205,7 @@ export default function ProfilePage() {
       <Head>
         <title>Settings · Homebase</title>
       </Head>
-      <main className="mx-auto flex min-h-svh max-w-2xl flex-col px-4 py-6 sm:px-6">
+      <main className="hb-handoff mx-auto flex min-h-svh max-w-2xl flex-col px-4 py-6 sm:px-6">
         <div className="mb-6 flex items-center gap-3">
           <Link
             href="/app"

@@ -893,7 +893,7 @@ export default function GoalsPage() {
     );
   const drawer = panel && panel.mode !== "create";
   return (
-    <main className={"hb-page hb-goals " + shared.page}>
+    <main className={"hb-page hb-handoff hb-goals " + shared.page}>
       <Head>
         <title>Goals · Homebase</title>
       </Head>
@@ -951,9 +951,14 @@ export default function GoalsPage() {
         </label>
       </div>
       {loading || query.isPending ? (
-        <div className={shared.grid}>
+        <div className={shared.grid} aria-busy="true" aria-label="Loading goals">
           {[1, 2, 3].map((n) => (
-            <Skeleton key={n} className="h-52" />
+            <div key={n} className="panel flex min-h-[208px] flex-col gap-3 p-5">
+              <Skeleton className="h-5 w-2/3" />
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="mt-auto h-2 w-full" />
+              <Skeleton className="h-8 w-full" />
+            </div>
           ))}
         </div>
       ) : query.isLoadingError ? (

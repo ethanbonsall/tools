@@ -642,7 +642,7 @@ export default function WeekTodoCalendarPage() {
       <Head>
         <title>ToDo · Homebase</title>
       </Head>
-      <main className="task-layout">
+      <main className="task-layout hb-handoff">
 
         {errMsg ? (
           <div role="alert" className="hb-alert mx-4 mt-3" data-status="danger">

@@ -56,7 +56,7 @@ import {
 } from "@/lib/health";
 import { dayView, foodText } from "@/lib/healthEntry";
 import { useHealthEntry } from "@/lib/useHealthEntry";
-import { SectionSkeleton, Skeleton } from "@/components/tools/Skeleton";
+import { HealthSkeleton, Skeleton } from "@/components/tools/Skeleton";
 import SettingsPanel, {
   type HealthTargets,
 } from "@/components/health/SettingsPanel";
@@ -71,11 +71,36 @@ import shared from "@/styles/ideas.module.css";
 
 const DashboardPanel = dynamic(
   () => import("@/components/health/DashboardPanel"),
-  { loading: () => <Skeleton className="h-64" /> },
+  {
+    loading: () => (
+      <div className="grid gap-4 md:grid-cols-2" aria-busy="true" aria-label="Loading trends">
+        {[0, 1].map((i) => (
+          <div key={i} className="panel space-y-3 p-5">
+            <Skeleton className="h-5 w-32" />
+            <Skeleton className="h-44 w-full" />
+          </div>
+        ))}
+      </div>
+    ),
+  },
 );
 const CalendarPanel = dynamic(
   () => import("@/components/health/CalendarPanel"),
-  { loading: () => <Skeleton className="h-64" /> },
+  {
+    loading: () => (
+      <div className="panel space-y-3 p-5" aria-busy="true" aria-label="Loading calendar">
+        <div className="flex items-center justify-between gap-2">
+          <Skeleton className="h-5 w-28" />
+          <Skeleton className="h-8 w-36" />
+        </div>
+        <div className="grid grid-cols-7 gap-2">
+          {Array.from({ length: 7 }, (_, i) => (
+            <Skeleton key={i} className="h-24 w-full" />
+          ))}
+        </div>
+      </div>
+    ),
+  },
 );
 const types = Object.keys(mealNames) as MealType[];
 const mealIcons = {
@@ -332,7 +357,7 @@ export default function HealthPage() {
         </button>
       </main>
     );
-  if (health.isPending) return <SectionSkeleton label="Health" />;
+  if (health.isPending) return <HealthSkeleton />;
   const energy = logOverallEnergy(day),
     mood = logOverallMood(day);
   const tiles = [
@@ -371,7 +396,7 @@ export default function HealthPage() {
     0,
   );
   return (
-    <main className={"hb-page hb-health " + s.page}>
+    <main className={"hb-page hb-health hb-handoff " + s.page}>
       <Head>
         <title>Health · Homebase</title>
       </Head>
