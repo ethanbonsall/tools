@@ -1,0 +1,3 @@
+[functions.swelist-inbox]
+verify_jwt = false
+entrypoint = "./functions/swelist-inbox/index.js"
