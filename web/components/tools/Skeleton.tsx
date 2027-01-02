@@ -1,4 +1,6 @@
 import type { HTMLAttributes, ReactNode } from "react";
+import { games } from "@/lib/games";
+import calStyles from "@/styles/calendar.module.css";
 import { cn } from "@/lib/utils";
 
 export function Skeleton({
@@ -35,38 +37,40 @@ function PageShell({
 export function DashboardSkeleton() {
   return (
     <main className="hb-page" aria-busy="true" aria-label="Loading Home">
-      <div className="hb-title">
+      <header className="hb-title">
         <div className="space-y-2">
-          <Skeleton className="h-8 w-56 max-w-full" />
-          <Skeleton className="h-4 w-44" />
+          <Skeleton className="h-9 w-64 max-w-full" />
+          <Skeleton className="h-4 w-48" />
         </div>
         <div className="hb-actions">
           <Skeleton className="h-9 w-9" />
           <Skeleton className="h-9 w-28" />
           <Skeleton className="h-9 w-28" />
         </div>
-      </div>
-      <div className="panel mb-5 space-y-3 p-6">
+      </header>
+      <div className="hb-brief flex min-h-[146px] flex-col justify-between">
         <Skeleton className="h-4 w-28" />
         <Skeleton className="h-6 w-3/4 max-w-lg" />
         <Skeleton className="h-4 w-32" />
       </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        {[0, 1].map((i) => (
-          <div key={i} className="panel flex min-h-[208px] flex-col gap-3 p-5">
-            <Skeleton className="h-5 w-32" />
-            <Skeleton className="h-2 w-full" />
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-[88%]" />
-            <Skeleton className="h-8 w-[76%]" />
-          </div>
-        ))}
-      </div>
-      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="hb-grid">
+        <div className="hb-widget hb-todo flex min-h-[208px] flex-col gap-3">
+          <Skeleton className="h-5 w-36" />
+          <Skeleton className="h-2 w-full" />
+          <Skeleton className="h-7 w-full" />
+          <Skeleton className="h-7 w-[88%]" />
+          <Skeleton className="h-7 w-[76%]" />
+        </div>
+        <div className="hb-widget hb-calendar flex min-h-[208px] flex-col gap-3">
+          <Skeleton className="h-5 w-28" />
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-9 w-[85%]" />
+        </div>
         {[0, 1, 2].map((i) => (
-          <div key={i} className="panel flex min-h-[140px] flex-col gap-3 p-5">
+          <div key={i} className="hb-widget flex min-h-[156px] flex-col gap-3">
             <Skeleton className="h-5 w-24" />
-            <Skeleton className="h-7 w-20" />
+            <Skeleton className="h-8 w-20" />
             <Skeleton className="mt-auto h-10 w-full" />
           </div>
         ))}
@@ -152,27 +156,36 @@ export function SectionSkeleton({ label }: { label: string }) {
 
 export function CalendarSkeleton() {
   return (
-    <main className="hb-page" aria-busy="true" aria-label="Loading Calendar">
-      <header className="hb-title">
-        <div className="flex items-center gap-3">
-          <Skeleton className="h-9 w-24" />
-          <Skeleton className="h-7 w-40" />
+    <main
+      className={"hb-page " + calStyles.page}
+      aria-busy="true"
+      aria-label="Loading Smart Calendar"
+    >
+      <header className={calStyles.header}>
+        <div className={calStyles.titleGroup}>
+          <h1>Smart Calendar</h1>
+          <div className={calStyles.navGroup}>
+            <Skeleton className="h-9 w-16" />
+            <Skeleton className="h-8 w-8" />
+            <Skeleton className="h-8 w-8" />
+            <Skeleton className="h-6 w-40" />
+          </div>
         </div>
-        <div className="hb-actions">
+        <div className="flex items-center gap-2">
           <Skeleton className="h-9 w-28" />
         </div>
       </header>
-      <div className="panel overflow-hidden">
-        <div className="grid grid-cols-7 gap-px border-b border-line p-3">
+      <div className={"panel " + calStyles.calShell}>
+        <div className="grid grid-cols-7 gap-px border-b border-line p-3 pl-[58px]">
           {Array.from({ length: 7 }, (_, i) => (
             <Skeleton key={i} className="mx-auto h-5 w-12" />
           ))}
         </div>
-        <div className="grid h-[420px] grid-cols-7 gap-3 p-4">
+        <div className="grid flex-1 grid-cols-7 gap-3 p-4 pl-[70px]">
           {Array.from({ length: 7 }, (_, i) => (
             <div key={i} className="space-y-3">
-              <Skeleton className="h-14 w-full" />
-              {i % 2 === 0 && <Skeleton className="h-20 w-full" />}
+              <Skeleton className="h-16 w-full" />
+              {i % 2 === 0 && <Skeleton className="h-24 w-full" />}
             </div>
           ))}
         </div>
@@ -314,8 +327,11 @@ export function GamesSkeleton() {
         </div>
       </header>
       <div className="game-grid">
-        {Array.from({ length: 10 }, (_, i) => (
-          <div key={i} className="panel flex min-h-[140px] flex-col justify-between p-4">
+        {games.map(({ title }) => (
+          <div
+            key={title}
+            className="game-tile panel flex min-h-[clamp(130px,14cqw,165px)] flex-col justify-between p-[20px_18px_16px]"
+          >
             <Skeleton className="h-7 w-7" />
             <Skeleton className="h-5 w-3/4" />
           </div>

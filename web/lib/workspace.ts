@@ -45,44 +45,58 @@ const defaults: Preferences = {
   ai: false,
 };
 
+export function readRailCookie(): boolean | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(/(?:^|;\s*)hb-rail=([01])(?:;|$)/);
+  return match ? match[1] === "1" : null;
+}
+
+function writeRailCookie(collapsed: boolean) {
+  if (typeof document === "undefined") return;
+  document.cookie = `hb-rail=${collapsed ? "1" : "0"}; path=/; max-age=31536000; SameSite=Lax`;
+}
+
 // Local UI preferences share TanStack's per-account IndexedDB lifecycle.
 export function useWorkspace() {
   const { userId } = useOptionalAuth();
   const client = useQueryClient();
   const key = ["appearance", userId, "workspace"];
-  const { data = defaults } = useQuery<Preferences>({
+  const { data } = useQuery<Preferences>({
     queryKey: key,
     queryFn: skipToken,
   });
+  const current: Preferences = data ?? defaults;
   function update(patch: Partial<Preferences>) {
     client.setQueryData<Preferences>(key, (prev) => {
-      const next = { ...defaults, ...prev, ...patch };
+      const base = prev ?? current;
+      const next = { ...defaults, ...base, ...patch };
       next.pins = next.pins
         .filter((p) => p !== "app" && !next.hidden.includes(p))
         .slice(0, 3);
+      if (patch.collapsed !== undefined) writeRailCookie(next.collapsed);
       return next;
     });
   }
   const enabled = sections.filter(
-    (s) => s.id === "app" || !data.hidden.includes(s.id),
+    (s) => s.id === "app" || !current.hidden.includes(s.id),
   );
   function toggle(id: Section) {
     if (id === "app") return;
     update({
-      hidden: data.hidden.includes(id)
-        ? data.hidden.filter((p) => p !== id)
-        : [...data.hidden, id],
+      hidden: current.hidden.includes(id)
+        ? current.hidden.filter((p) => p !== id)
+        : [...current.hidden, id],
     });
   }
   function pin(id: Section) {
-    const pins = data.pins;
+    const pins = current.pins;
     update({
       pins: pins.includes(id)
         ? pins.filter((p) => p !== id)
         : [...pins.slice(0, 2), id],
     });
   }
-  return { ...data, enabled, update, toggle, pin };
+  return { ...current, enabled, update, toggle, pin };
 }
 
 export function dateKey(date = new Date()) {

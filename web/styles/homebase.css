@@ -367,8 +367,8 @@ body {
 [data-rail="true"] {
   --side: 76px;
 }
-.hb-side,
-.hb-content {
+[data-nav-ready="true"] .hb-side,
+[data-nav-ready="true"] .hb-content {
   transition:
     width 280ms cubic-bezier(0.22, 0.8, 0.24, 1),
     margin-left 280ms cubic-bezier(0.22, 0.8, 0.24, 1);
@@ -380,6 +380,8 @@ body {
 .hb-brand-row > a {
   overflow: hidden;
   white-space: nowrap;
+}
+[data-nav-ready="true"] .hb-brand-row > a {
   transition: opacity 140ms;
 }
 .hb-brand-row svg {
@@ -389,6 +391,8 @@ body {
   position: absolute;
   right: 0;
   background: hsl(var(--surface));
+}
+[data-nav-ready="true"] .hb-brand-row button {
   transition: right 280ms cubic-bezier(0.22, 0.8, 0.24, 1);
 }
 .hb-side
@@ -1737,10 +1741,13 @@ a.hb-ghost:hover {
   flex: none;
   gap: 8px;
   padding: 14px 18px;
-  margin-bottom: var(--gap);
   background: var(--tile);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
+}
+.hb-focus-wrap {
+  flex: none;
+  overflow: hidden;
 }
 .hb-focus > div { min-width: 0; flex: 1; }
 .hb-focus small { color: var(--accent-color); font-size: 12px; font-weight: 550; }

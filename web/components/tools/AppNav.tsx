@@ -20,6 +20,7 @@ import {
   useContext,
   useEffect,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from "framer-motion";
@@ -38,6 +39,7 @@ import {
 } from "lucide-react";
 import {
   groups,
+  readRailCookie,
   section,
   sections,
   useWorkspace,
@@ -210,22 +212,37 @@ function Hub({ open }: { open: (panel: Overlay) => void }) {
   );
 }
 
+const subscribeNoop = () => () => {};
+
 export default function AppNav({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const { user } = useOptionalAuth();
+  const { user, loading: authLoading } = useOptionalAuth();
   const { data: profile } = useProfile(user);
   const { appearance } = useAppearance();
   const { collapsed, enabled, hidden, pins, update, toggle } =
     useWorkspace();
   const [panel, open] = useState<Overlay>(null);
   const [pending, setPending] = useState<string | null>(null);
+  const [navReady, setNavReady] = useState(false);
+  const cookieRail = useSyncExternalStore(
+    subscribeNoop,
+    readRailCookie,
+    () => null,
+  );
   const current = router.pathname.slice(1);
   const target = pending && pending !== current ? pending : null;
   const route = target ?? current;
   const active = route as Section;
   const privatePage =
     sections.some((s) => s.id === current) || router.pathname === "/profile";
+  const showShell = privatePage && (!!user || authLoading);
   const signedIn = privatePage && !!user;
+  const effectiveCollapsed = authLoading && cookieRail !== null ? cookieRail : collapsed;
+  useEffect(() => {
+    if (!showShell) return;
+    const frame = requestAnimationFrame(() => setNavReady(true));
+    return () => cancelAnimationFrame(frame);
+  }, [showShell]);
   useEffect(() => {
     if (!signedIn) return;
     function onKey(event: KeyboardEvent) {
@@ -256,25 +273,32 @@ export default function AppNav({ children }: { children: ReactNode }) {
       router.events.off("routeChangeError", cancel);
     };
   }, [signedIn, router.events]);
-  if (!signedIn) return children;
+  if (!showShell) return children;
   const name =
     profile?.username ||
-    user.username ||
-    user.email?.split("@")[0] ||
-    "My account";
-  const initials = name
-    .split(/[ ._-]+/)
-    .slice(0, 2)
-    .map((n: string) => n[0])
-    .join("")
-    .toUpperCase();
+    user?.username ||
+    user?.email?.split("@")[0] ||
+    (authLoading ? "Loading…" : "My account");
+  const initials = authLoading
+    ? "…"
+    : name
+        .split(/[ ._-]+/)
+        .slice(0, 2)
+        .map((n: string) => n[0])
+        .join("")
+        .toUpperCase();
   const dock = ["app" as const, ...pins];
-  const Collapse = collapsed ? PanelLeftOpen : PanelLeftClose;
-  const isHidden = hidden.includes(active);
+  const Collapse = effectiveCollapsed ? PanelLeftOpen : PanelLeftClose;
+  const isHidden = !authLoading && hidden.includes(active);
   return (
     <MotionConfig reducedMotion="user">
       <Controls.Provider value={open}>
-        <div className="hb-shell" data-style={appearance.style} data-rail={collapsed}>
+        <div
+          className="hb-shell"
+          data-style={appearance.style}
+          data-rail={effectiveCollapsed}
+          data-nav-ready={navReady || undefined}
+        >
           <a
             href="#main-content"
             className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[999] focus:rounded-lg focus:bg-mint focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-[var(--accent-fg)] focus:outline-none"
@@ -373,7 +397,7 @@ export default function AppNav({ children }: { children: ReactNode }) {
                   {collapsed && <em>Profile</em>}
                   <span>
                     {name}
-                    <small>{user.email}</small>
+                    <small>{user?.email ?? ""}</small>
                   </span>
                   <ChevronRight />
                 </Link>
@@ -438,28 +462,28 @@ export default function AppNav({ children }: { children: ReactNode }) {
             </nav>
           </LayoutGroup>
           <div id="main-content" tabIndex={-1} className="hb-content outline-none">
-            {target ? (
-              target === "todo" ? (
+            {target || authLoading ? (
+              route === "todo" ? (
                 <TodoSkeleton />
-              ) : target === "finances" ? (
+              ) : route === "finances" ? (
                 <FinancesSkeleton />
-              ) : target === "profile" ? (
+              ) : route === "profile" ? (
                 <ProfileSkeleton />
-              ) : target === "app" ? (
+              ) : route === "app" ? (
                 <DashboardSkeleton />
-              ) : target === "calendar" ? (
+              ) : route === "calendar" ? (
                 <CalendarSkeleton />
-              ) : target === "health" ? (
+              ) : route === "health" ? (
                 <HealthSkeleton />
-              ) : target === "career" ? (
+              ) : route === "career" ? (
                 <CareerSkeleton />
-              ) : target === "ideas" ? (
+              ) : route === "ideas" ? (
                 <IdeasSkeleton />
-              ) : target === "goals" ? (
+              ) : route === "goals" ? (
                 <GoalsSkeleton />
-              ) : target === "games" ? (
+              ) : route === "games" ? (
                 <GamesSkeleton />
-              ) : target === "calibrate" ? (
+              ) : route === "calibrate" ? (
                 <CalibrateSkeleton />
               ) : (
                 <SectionSkeleton label={section(active).label} />
